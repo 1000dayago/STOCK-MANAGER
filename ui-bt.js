@@ -632,13 +632,13 @@
       <div class="rp-row"><button type="button" class="btn selbtn ${rp.sel ? 'cancel' : ''}" data-act="rpSel" aria-pressed="${rp.sel}">${rp.sel ? '구간 지정 취소' : '<span class="se-ico"><i class="s">S</i><i class="ar">⟷</i><i class="e">E</i></span> 재생 구간 지정'}</button>
         <button type="button" class="btn primary" data-act="rpStart">▶ 재생</button></div>
       <div class="rp-row"><span class="rp-rng"><input type="date" data-rp="start" value="${rp.start}" aria-label="재생 시작일"><i>~</i><input type="date" data-rp="end" value="${rp.end}" aria-label="재생 종료일"></span>
-        ${rp.sel ? '<span class="rp-se"><button type="button" class="se s" data-act="rpSetS" title="차트에서 고른 날짜를 시작으로">S 지정</button><button type="button" class="se e" data-act="rpSetE" title="차트에서 고른 날짜를 끝으로">E 지정</button></span>' : ''}</div>
-      ${rp.sel ? `<canvas id="rpTimeline" class="rp-tl" aria-label="재생 구간 선택 막대"></canvas><span class="rp-hint">막대의 <b>S</b>·<b>E</b>를 끌거나, 차트에서 날짜를 고른 뒤 S·E 지정을 누르세요.</span>` : '<span class="rp-hint">날짜를 넣어 바로 재생하거나, “재생 구간 지정”으로 전체 막대에서 시작·끝을 고르세요.</span>'}</div>`;
+        ${rp.sel ? `<span class="rp-se"><button type="button" class="se s ${rp.pick === 's' ? 'on' : ''}" data-act="rpSetS" aria-pressed="${rp.pick === 's'}" title="누른 뒤 차트에서 시작일을 누르세요">S 지정</button><button type="button" class="se e ${rp.pick === 'e' ? 'on' : ''}" data-act="rpSetE" aria-pressed="${rp.pick === 'e'}" title="누른 뒤 차트에서 종료일을 누르세요">E 지정</button></span>` : ''}</div>
+      ${rp.sel ? `<canvas id="rpTimeline" class="rp-tl" aria-label="재생 구간 선택 막대"></canvas><span class="rp-hint">막대의 <b>S</b>·<b>E</b>를 끌거나, <b>S 지정</b>·<b>E 지정</b>을 누른 뒤 차트에서 날짜를 누르세요.</span>` : '<span class="rp-hint">날짜를 넣어 바로 재생하거나, “재생 구간 지정”으로 전체 막대에서 시작·끝을 고르세요.</span>'}</div>`;
     return `<div class="rp-bar">
         <button type="button" class="rpb" data-act="rpRestart" title="처음으로" aria-label="처음으로">⏮</button><button type="button" class="rpb" data-act="rpStep" data-v="-1" title="뒤로" aria-label="한 봉 뒤로">◀</button>
         <button type="button" class="rpb play" data-act="rpPlay" id="rpPlayBtn" aria-label="${rp.playing ? '일시정지' : '재생'}">${rp.playing ? '⏸' : '▶'}</button><button type="button" class="rpb" data-act="rpStep" data-v="1" title="앞으로" aria-label="한 봉 앞으로">▶❘</button>
         <button type="button" class="rpb stop" data-act="rpEnd" title="재생 끝내고 전체 보기">■ 종료</button></div>
-      <div class="rp-opts"><span class="rp-se"><button type="button" class="se s" data-act="rpSetS" title="차트에서 고른 날짜를 시작으로">S 지정</button><button type="button" class="se e" data-act="rpSetE" title="차트에서 고른 날짜를 끝으로">E 지정</button></span><span class="chips" aria-label="배속">${[1, 2, 5, 10, 30].map((v) => `<button type="button" class="chip ${rp.speed === v ? 'on' : ''}" data-act="rpSpeed" data-v="${v}">${v}×</button>`).join('')}</span>
+      <div class="rp-opts"><span class="rp-se"><button type="button" class="se s ${rp.pick === 's' ? 'on' : ''}" data-act="rpSetS" aria-pressed="${rp.pick === 's'}" title="누른 뒤 차트에서 시작일을 누르세요">S 지정</button><button type="button" class="se e ${rp.pick === 'e' ? 'on' : ''}" data-act="rpSetE" aria-pressed="${rp.pick === 'e'}" title="누른 뒤 차트에서 종료일을 누르세요">E 지정</button></span><span class="chips" aria-label="배속">${[1, 2, 5, 10, 30].map((v) => `<button type="button" class="chip ${rp.speed === v ? 'on' : ''}" data-act="rpSpeed" data-v="${v}">${v}×</button>`).join('')}</span>
         <span class="chips" aria-label="한 번에 움직이는 단위">${[['day', '하루씩'], ['week', '한 주씩']].map(([k, l]) => `<button type="button" class="chip ${rp.unit === k ? 'on' : ''}" data-act="rpUnit" data-v="${k}">${l}</button>`).join('')}</span></div>
       <canvas id="rpTimeline" class="rp-tl" aria-label="재생 구간과 진행 위치(S·E 손잡이를 끌어 구간 수정)"></canvas>
       <input type="range" class="rp-slider" id="rpSlider" data-rp="slider" min="${si}" max="${ei}" value="${ci}" aria-label="재생 위치"><div class="rp-lbl"><span>${data.d[si]}</span><span>${data.d[ei]}</span></div>`;
@@ -697,9 +697,19 @@
     } else if (!rp.on) rp.cur = rp.start;
     rpDrawTL(); rpApplyRange();
   }
-  function rpSetFromChart(which) {
-    const x = rpData(); if (!x) return; const date = A.chartCrossDate && A.chartCrossDate();
-    if (!date) return toast('차트를 눌러 날짜를 먼저 고르세요', true);
+  function rpPickCancel() { if (rp.pick) { rp.pick = null; if (A.chartPick) A.chartPick(null); rpRefresh(); } }
+  function rpPickStart(which) { // S 지정 / E 지정: 누르면 차트가 선택 모드가 되고, 차트에서 누른 날짜가 시작·끝이 됨(같은 버튼을 다시 누르면 취소)
+    if (rp.pick === which) return rpPickCancel();
+    if (!A.chartPick) return;
+    const msg = which === 's' ? '차트에서 시작일(S)을 누르세요' : '차트에서 종료일(E)을 누르세요';
+    if (!A.chartPick(which, (d, w) => { rp.pick = null; rpSetFromChart(w, d); }, msg)) return toast('차트가 아직 준비되지 않았습니다', true);
+    rp.pick = which; rpRefresh(); toast(msg);
+    const c = document.getElementById('chartHost'); if (c && c.scrollIntoView) { const r = c.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && rp.pick) rpPickCancel(); });
+  function rpSetFromChart(which, picked) {
+    const x = rpData(); if (!x) return; const date = picked || (A.chartCrossDate && A.chartCrossDate());
+    if (!date) return toast('차트에서 날짜를 누르세요', true);
     const { r, data } = x, i = Math.max(r.startIdx, Math.min(r.endIdx, rpIdx(date))), d = data.d;
     if (which === 's') { rp.start = d[i]; if (rpIdx(rp.end) <= i + 1) rp.end = d[r.endIdx]; } else { rp.end = d[i]; if (rpIdx(rp.start) >= i - 1) rp.start = d[r.startIdx]; }
     if (rpIdx(rp.end) - rpIdx(rp.start) < 2) { toast('구간이 너무 짧습니다', true); rp.start = d[Math.max(r.startIdx, rpIdx(rp.end) - 5)]; }
@@ -741,10 +751,10 @@
   A.rpReset = () => { rpStop(); rp.on = false; rp.sel = false; }; // 새 결과가 나오면 재생 상태 초기화
   A._rp = rp; // 테스트용
   Object.assign(A.handlers, {
-    rpSetS: () => rpSetFromChart('s'), rpSetE: () => rpSetFromChart('e'),
-    rpSel: () => { rpInit(); rp.sel = !rp.sel; rp.open = true; rpRefresh(); rpApplyRange(); }, // 구간 지정 켜기(전체 막대 표시) / 취소(막대와 차트의 선택 구간이 사라짐)
+    rpSetS: () => rpPickStart('s'), rpSetE: () => rpPickStart('e'),
+    rpSel: () => { rpPickCancel(); rpInit(); rp.sel = !rp.sel; rp.open = true; rpRefresh(); rpApplyRange(); }, // 구간 지정 켜기(전체 막대 표시) / 취소(막대와 차트의 선택 구간이 사라짐)
     rpStart: () => { rpInit(); rp.on = true; rp.cur = rp.start; rpRefresh(); rpApplyRange(); rpSync(); },
-    rpEnd: () => { rpStop(); rp.on = false; if (A.chartReveal) A.chartReveal(null); rpRefresh(); rpApplyRange(); },
+    rpEnd: () => { rpPickCancel(); rpStop(); rp.on = false; if (A.chartReveal) A.chartReveal(null); rpRefresh(); rpApplyRange(); },
     rpPlay: () => { if (rp.playing) rpStop(); else rpPlay(); },
     rpRestart: () => { rpStop(); rp.cur = rp.start; rpSync(); },
     rpStep: (el) => { rpStop(); const x = rpData(); if (!x) return; rp.cur = x.data.d[rpNext(+el.dataset.v)]; rpSync(); },

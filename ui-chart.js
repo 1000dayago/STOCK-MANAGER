@@ -179,6 +179,15 @@
   // 시뮬레이션 결과 등에서 차트를 특정 날짜(구간)로 옮김. scroll이면 차트가 화면에 보이게 스크롤
   A.chartFocus = (from, to, opt) => { if (!chart) return false; const ok = chart.focusRange(from, to, opt); if (ok && opt && opt.scroll) { const c = document.getElementById('chartCard'); if (c && c.scrollIntoView) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } return ok; };
   A.chartRange = (from, to) => { if (chart) chart.setRange(from, to); }; // 재생 구간(S~E) 음영
+  // S·E 지정 등: which('s'|'e'|null)를 주면 다음 한 번 누른 봉의 날짜를 cb(date, which)로 돌려줌. null이면 취소
+  A.chartPick = (which, cb, msg) => {
+    const host = document.getElementById('chartHost'); if (!chart) return false;
+    const clear = () => { const h = document.getElementById('chartHost'); if (h) { h.classList.remove('picking'); h.removeAttribute('data-pick'); } };
+    if (!which) { chart.setPickMode(null); clear(); return true; }
+    chart.setPickMode(which, (d, w) => { clear(); cb && cb(d, w); });
+    if (host) { host.classList.add('picking'); host.setAttribute('data-pick', msg || '차트에서 날짜를 누르세요'); }
+    return true;
+  };
   A.chartCrossDate = () => { if (!chart) return null; const st = chart.state; return st.cross != null && st.bars ? st.bars.d[st.cross] : st.lastCrossDate || null; }; // 십자선(없으면 마지막으로 가리킨 날짜)
   A.chartReveal = (date) => { if (chart) chart.setReveal(date); }; // 시뮬레이션 재생: date까지만 표시(null이면 전체)
   A.chartSetTf = (tf) => { if (!chart) return; prefs.tf = tf; savePrefs(); chart.setTf(tf); };

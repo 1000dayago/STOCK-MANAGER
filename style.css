@@ -1096,3 +1096,8 @@ table.cyc table.cycmini th.c-why, table.cyc table.cycmini td.c-why { min-width: 
 .stratsave .stratact select#stratFolder { flex: 1 1 130px; width: auto; max-width: none; min-width: 110px; }
 .stratsave .stratact .btn { flex: 0 0 auto; white-space: nowrap; }
 .stratsave .stratnote, .stratsave + .stratnote { margin: 0 0 6px; }
+
+/* S·E 지정: 차트에서 날짜 고르기 모드 */
+.chartwrap.picking { outline: 2px dashed #5b21b6; outline-offset: -2px; }
+.chartwrap.picking::after { content: attr(data-pick); position: absolute; left: 50%; top: 8px; transform: translateX(-50%); background: rgba(17, 24, 39, .88); color: #fff; padding: 5px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600; pointer-events: none; z-index: 5; white-space: nowrap; }
+.rp-se .se.on { box-shadow: 0 0 0 2px #5b21b6; }

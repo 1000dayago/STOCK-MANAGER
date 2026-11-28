@@ -217,11 +217,18 @@ function fixtures() {
         // 차트에서 날짜를 고른 뒤 S·E 지정
         await page.evaluate(() => { document.querySelector('#chartHost canvas').scrollIntoView({ block: 'start' }); window.scrollBy(0, -80); }); await page.waitForTimeout(200);
         const cvb = await (await page.$('#chartHost canvas')).boundingBox(), geo = await page.evaluate(() => { const g = SM.app._chart().state.geom; return { PL: g.PL, bw: g.bw, from: g.from, to: g.to }; });
-        await page.mouse.move(cvb.x + geo.PL + (geo.from + 20 - geo.from + 0.5) * geo.bw, cvb.y + 120); await page.waitForTimeout(120);
-        const cd = await page.evaluate(() => SM.app._chart().state.bars.d[SM.app._chart().state.cross]);
-        await page.evaluate(() => document.querySelector('[data-act=rpSetS]').scrollIntoView({ block: 'center' })); await page.click('[data-act=rpSetS]'); await page.waitForTimeout(120);
+        const clickBar = async (k) => { await page.evaluate(() => { document.querySelector('#chartHost canvas').scrollIntoView({ block: 'start' }); window.scrollBy(0, -80); }); await page.waitForTimeout(150); const bb = await (await page.$('#chartHost canvas')).boundingBox(); await page.mouse.click(bb.x + geo.PL + (k + 0.5) * geo.bw, bb.y + 120); await page.waitForTimeout(150); return page.evaluate((kk) => { const st = SM.app._chart().state; return st.bars.d[Math.floor(st.geom.from + kk)]; }, k); };
+        await page.evaluate(() => document.querySelector('[data-act=rpSetS]').scrollIntoView({ block: 'center' })); await page.click('[data-act=rpSetS]'); await page.waitForTimeout(150);
+        ok('S 지정을 누르면 차트가 날짜 선택 모드(점선 테두리·안내 문구)가 되고 버튼이 눌린 표시', (await page.evaluate(() => document.getElementById('chartHost').classList.contains('picking'))) && /시작일\(S\)/.test(await page.getAttribute('#chartHost', 'data-pick')) && (await page.$eval('[data-act=rpSetS]', (b) => b.classList.contains('on'))));
+        const cd = await clickBar(20);
+        const sset = await page.evaluate(() => SM.app._rp.start); ok('차트의 날짜를 한 번 누르면 그 날이 S(시작일)로 지정되고 선택 모드가 끝남', (sset === cd || (sset <= cd && cd <= sset.replace(/\d$/, '9'))) && !(await page.evaluate(() => document.getElementById('chartHost').classList.contains('picking'))) && (await page.evaluate(() => SM.app._rp.pick)) === null, [sset, cd]);
+        await page.evaluate(() => document.querySelector('[data-act=rpSetE]').scrollIntoView({ block: 'center' })); await page.click('[data-act=rpSetE]'); await page.waitForTimeout(100);
+        const ed = await clickBar(Math.min(geo.to - geo.from - 2, 60)); const eset = await page.evaluate(() => SM.app._rp.end); ok('E 지정도 차트에서 누른 날짜가 종료일이 됨', eset === ed || (eset <= ed && ed <= eset.replace(/\d$/, '9')), [eset, ed]);
+        await page.evaluate(() => document.querySelector('[data-act=rpSetS]').scrollIntoView({ block: 'center' })); await page.click('[data-act=rpSetS]'); await page.waitForTimeout(100); await page.click('[data-act=rpSetS]'); await page.waitForTimeout(100);
+        ok('같은 버튼을 다시 누르면 선택 모드 취소', !(await page.evaluate(() => document.getElementById('chartHost').classList.contains('picking'))));
+        await page.click('[data-act=rpSetE]'); await page.waitForTimeout(100); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+        ok('Esc로도 선택 모드 취소', !(await page.evaluate(() => document.getElementById('chartHost').classList.contains('picking'))) && (await page.evaluate(() => SM.app._rp.pick)) === null);
         if (process.env.RNG_SHOT) { await page.evaluate(() => { document.querySelector('.chartfirst').scrollIntoView({ block: 'start' }); window.scrollBy(0, -70); }); await page.waitForTimeout(200); await (await page.$('.chartfirst')).screenshot({ path: process.env.RNG_SHOT }); }
-        const sset = await page.evaluate(() => SM.app._rp.start); ok('차트에서 고른 날짜(십자선)로 S 지정', sset === cd || sset <= cd && cd <= sset.replace(/\d$/, '9'), [sset, cd]);
         await page.evaluate(() => { const r = SM.app.ui.bt.result, d = SM.app._chart().state.rawFull.d, set = (k, v) => { const el = document.querySelector('[data-rp=' + k + ']'); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }; set('end', d[r.endIdx]); set('start', d[Math.max(r.startIdx, r.endIdx - 15)]); }); // 뒤의 재생 검사를 위해 구간을 기본값으로 되돌림
         await page.waitForTimeout(100);
         await page.click('[data-act=rpSel]'); await page.waitForTimeout(100);

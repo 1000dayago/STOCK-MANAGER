@@ -585,7 +585,8 @@
       if (zsel) { ptrs.delete(e.pointerId); finishZoom(e); if (!ptrs.size) { pan = null; dragCross = false; } return; }
       if (ptrs.size === 1 && !moved && S.bars) {
         const hit = hitAt(e);
-        if (hit && S.cfg.onMarkerClick) S.cfg.onMarkerClick({ no: hit.no, seq: hit.seq, kind: hit.kind }); // B·S 원을 누르면 그 사이클을 펼쳐 보여 줌
+        if (S.pick) { const i = xToIdx(e.clientX), which = S.pick, cb = S.pickCb; S.pick = null; S.pickCb = null; S.cross = i; canvas.style.cursor = 'crosshair'; draw(); if (cb && S.bars.d[i]) cb(S.bars.d[i], which); } // S·E 지정: 누른 봉의 날짜를 한 번 돌려줌
+        else if (hit && S.cfg.onMarkerClick) S.cfg.onMarkerClick({ no: hit.no, seq: hit.seq, kind: hit.kind }); // B·S 원을 누르면 그 사이클을 펼쳐 보여 줌
         else { const i = xToIdx(e.clientX); S.cross = S.cross === i && e.pointerType !== 'mouse' ? null : i; draw(); }
       }
       ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; if (!ptrs.size) { pan = null; dragCross = false; }
@@ -619,6 +620,7 @@
       },
       setMonths(months) { if (!S.bars) return; S.homeView = null; S.count = barsForMonths(S.tf, months, S.bars.d.length); S.end = S.bars.d.length - 1; const w = windowRange(S.bars.d.length, S.count, S.end); S.count = w.count; S.end = w.to; S.cross = null; draw(); },
       setConfig(c) { Object.assign(S.cfg, c); rebuild(true); draw(); },
+      setPickMode(which, cb) { S.pick = which || null; S.pickCb = which ? cb || null : null; canvas.style.cursor = which ? 'copy' : 'crosshair'; if (which) { S.zoomSel = false; S.selRect = null; } draw(); },
       setZoomMode(on) { S.zoomSel = !!on; S.selRect = null; draw(); },
       resetZoom() { if (S.homeView) { const v = S.homeView; S.homeView = null; setWindow(v.count, v.end); } },
       setRange(from, to) { S.range = from && to ? { from, to } : null; draw(); },
