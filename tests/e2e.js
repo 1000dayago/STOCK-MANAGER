@@ -145,6 +145,7 @@ function fixtures() {
       await page.click('[data-act=btRun]'); await page.waitForSelector('table.cyc', { timeout: 10000 });
       const cf = await page.evaluate(() => { const c = SM.app.ui.bt.result.cfg; return { ml: c.maxLots, q: c.qty, g: c.growth, mi: c.maxInvest, e: SM.exprLeaves(SM.exprOf(c.entries)).map((x) => [x.type, x.pct, x.basis]), x: SM.exprLeaves(SM.exprOf(c.exits)).map((x) => [x.type, x.dir, x.pct]) }; });
       ok('실행: 10주·2배·3% 하락마다 추가·평단 +2% 전량 매도·손절 −20%·최대 5회·투입금 한도', Number(cf.q) === 10 && Number(cf.g) === 2 && cf.mi === '50,000,000' || Number(cf.mi) === 50000000 || cf.mi === '50000000', cf);
+      ok('시뮬레이션 차트 옆에 종목 이름·코드(대한항공 003490)', /대한항공/.test(await page.textContent('#chartName')) && /003490/.test(await page.textContent('#chartName')), await page.textContent('#chartName'));
       ok('실행 조건 문장이 그대로 엔진에 전달됨', JSON.stringify(cf.e) === '[["dropLast",3,"last"]]' && JSON.stringify(cf.x) === '[["avgPct","up",2],["avgPct","down",20]]' && String(cf.ml) === '5', cf);
       await page.evaluate(() => { const b = SM.app.ui.bt.cfg; b.exits.expr = { op: 'OR', items: [{ op: 'AND', items: [{ type: 'maCross', ma: 'sma', s: 5, l: 15, dir: 'down' }, { type: 'maSlope', ma: 'sma', n: 30, k: 5, dir: 'down' }] }, { type: 'avgPct', dir: 'down', pct: 20 }] }; b.exits.conds = SM.exprLeaves(b.exits.expr); SM.app.render(); });
       await page.click('[data-act=btRun]'); await page.waitForSelector('table.cyc', { timeout: 10000 });
@@ -429,6 +430,7 @@ function fixtures() {
     await page.evaluate(() => { const A = SM.app; A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.stockId = A.getState().stocks[0].id; A.render(); });
     await page.waitForSelector('canvas.stockchart', { timeout: 10000 }); await page.waitForFunction(() => /실적\(DART\)/.test(document.querySelector('#chartMsg').textContent), null, { timeout: 10000 }); await page.waitForTimeout(800);
     const hWith = await page.$eval('canvas.stockchart', (c) => c.clientHeight);
+    ok('종목 화면 차트 옆에 종목 이름·코드', /대한항공/.test(await page.textContent('#chartName')) && /003490/.test(await page.textContent('#chartName')), await page.textContent('#chartName'));
     ok('영업이익 패널: 데이터 줄에 실적(DART) 분기 수 표시', /실적\(DART\) 2025-03 ~ 2026-12 8분기/.test(await page.textContent('#chartMsg')), await page.textContent('#chartMsg'));
     const rd = await page.textContent('#chartRead'); ok('읽기 상자: 그 시점까지 공시된 실적·전년 동기 대비(+122%)·이익률', /실적/.test(rd) && /2026 3분기/.test(rd) && /3,492억/.test(rd) && /\+122%/.test(rd) && /공시 2026-11-13/.test(rd), rd.slice(-160));
     await page.click('[data-act=chartMonths][data-v="12"]'); await (await page.$('canvas.stockchart')).scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollBy(0, -250)); let bx = await (await page.$('canvas.stockchart')).boundingBox();

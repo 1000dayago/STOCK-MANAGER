@@ -35,6 +35,7 @@
     const seg = (attr, items, cur) => `<div class="seg2 chartseg" role="group">${items.map(([v, l]) => `<button type="button" class="${String(cur) === String(v) ? 'on' : ''}" data-act="${attr}" data-v="${v}">${l}</button>`).join('')}</div>`;
     return `<details class="card sec chartcard" id="chartCard" data-sec="chart" ${open ? 'open' : ''}><summary><span class="st">차트 <small class="muted">가격 · 수급</small></span><span class="chev"></span></summary><div class="sec-b">
       <div class="chartbar">
+        <span class="chartname" id="chartName">${st && st.name ? `<b>${esc(st.name)}</b>${st.code ? `<small>${esc(st.code)}</small>` : ''}` : ''}</span>
         ${seg('chartTf', [['D', '일'], ['W', '주'], ['M', '월']], prefs.tf)}
         ${seg('chartMonths', MONTHS, prefs.months)}
         <button type="button" class="btn sm" data-act="chartZoomSel" id="zoomBtn" title="켠 뒤 차트를 드래그: 시작점에서 오른쪽으로 = 그 구간 확대, 왼쪽으로 = 원래 화면 (마우스는 우클릭 드래그·Shift+드래그도 가능)">구간 확대</button>
@@ -113,6 +114,8 @@
       msg.innerHTML = `<p class="hint warn">${ic('alert')} 이 종목의 가격 데이터가 없습니다. ${st.market === 'KR' ? '국내 종목이면 설정 › 자동 수집에서 <b>수집 대상 반영</b>을 하거나, ' : ''}시뮬레이션에서 CSV 파일을 불러와 이 종목에 연결하세요.</p><div class="btns"><button class="btn sm" data-act="simForStock">${ic('lab')}시뮬레이션으로 이동</button></div>`;
       return;
     }
+    { const el = document.getElementById('chartName'), nm = bt ? String(ds.name || '').replace(/\s*·\s*자동 수집\s*$/, '') : st.name, cd = bt ? bt.code : st.code; // 차트 옆 종목 이름·코드
+      if (el) el.innerHTML = nm ? `<b>${esc(nm)}</b>${cd ? `<small>${esc(cd)}</small>` : ''}` : ''; }
     const target = document.getElementById('chartHost');
     chart = SM.mountStockChart(target, read, Object.assign({ onChange: null }, bt ? btOpts(bt) : optsFor(st)));
     mountedFor = st.id;
