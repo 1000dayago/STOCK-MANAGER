@@ -617,7 +617,11 @@
     const ctx = {};
     const eExpr = exprOf(cfg.entries), xExpr = exprOf(cfg.exits);
     // 매수 규칙: 기본 규칙(cfg.entries · cfg.qty) + 추가 규칙(cfg.rules: 조건식과 수량). 여러 규칙이 같은 날 참이면 수량이 큰 쪽 하나만 매수
-    const rules = [{ expr: eExpr, qty: num(cfg.qty, 1) }].concat((Array.isArray(cfg.rules) ? cfg.rules : []).map((r) => ({ expr: exprOf(r), qty: num(r.qty, num(cfg.qty, 1)) })));
+    // 규칙마다 수량·수량 배수·최대 횟수·매수 간격을 따로 가짐(추가 규칙에 값이 없으면 기본 규칙 값을 이어받음). 최대 투입금·청산 후 쉬는 날은 전략 전체 공통
+    const rset = (o, d) => ({ qty: num(o.qty, d.qty), growth: num(o.growth, d.growth) > 0 ? num(o.growth, d.growth) : 1, maxLots: Math.floor(num(o.maxLots, d.maxLots)), minGap: Math.max(0, Math.floor(num(o.minGap, d.minGap))) });
+    const base0 = rset(cfg, { qty: 1, growth: 1, maxLots: 0, minGap: 0 });
+    const rules = [Object.assign({ expr: eExpr }, base0)].concat((Array.isArray(cfg.rules) ? cfg.rules : []).map((r) => Object.assign({ expr: exprOf(r) }, rset(r, base0))));
+    rules.forEach((r, k) => { r.k = k; r.last = -1e9; });
     rules.forEach((r) => { r.leaves = exprLeaves(r.expr).filter((c) => COND_DEFS[c.type] && COND_DEFS[c.type].use !== 'exit'); });
     const entryConds = [...new Set([].concat(...rules.map((r) => r.leaves)))];
     const exitConds = exprLeaves(xExpr).filter((c) => COND_DEFS[c.type] && COND_DEFS[c.type].use !== 'entry');
@@ -644,28 +648,26 @@
     const from = cfg.from || data.d[0], to = cfg.to || data.d[n - 1];
     const fillClose = cfg.fill === 'close';
     const qtyCfg = num(cfg.qty, 1);
-    const growth = num(cfg.growth, 1) > 0 ? num(cfg.growth, 1) : 1;
     const maxInvest = num(cfg.maxInvest, 0);
-    const maxLots = Math.floor(num(cfg.maxLots, 0));
 
     const open = [], trades = [], buys = [], sells = [], equity = [];
     let pending = [], lotNo = 0, realized = 0, feesTotal = 0, peakInvested = 0, firstBuyIdx = -1, skipped = 0;
     let startIdx = -1, endIdx = -1, lastBuyIdx = -1e9, lastCloseIdx = -1e9;
-    const cooldown = Math.max(0, Math.floor(num(cfg.cooldown, 0))), minGap = Math.max(0, Math.floor(num(cfg.minGap, 0))); // 청산 뒤 쉬는 거래일 · 같은 사이클 안 매수 최소 간격(거래일)
+    const cooldown = Math.max(0, Math.floor(num(cfg.cooldown, 0))); // 청산 뒤 쉬는 거래일(공통). 매수 간격·최대 횟수·배수는 규칙마다(rules)
     const cycles = []; let cyc = null; // 사이클 = 첫 매수 ~ 보유 순번이 모두 팔릴 때까지(물타기 전략이 ‘언제 본전·이익이 되는지’ 보기 위함)
 
     const invested = () => open.reduce((a, l) => a + l.qty * l.price + l.fee, 0);
-    function buyQty(price, base) {
-      const g = Math.pow(growth, open.length), q0 = base != null ? base : qtyCfg;
+    function buyQty(price, base, rk) {
+      const r = rules[rk || 0], g = Math.pow(r.growth, open.filter((l) => (l.rule || 0) === r.k).length), q0 = base != null ? base : qtyCfg; // 배수는 그 규칙으로 산(보유 중인) 횟수 기준
       if (cfg.qtyMode === 'amount') return Math.floor((q0 * g) / price);
       return Math.max(1, Math.round(q0 * g));
     }
-    function execBuy(i, price, wc, base) {
-      const qty = buyQty(price, base);
+    function execBuy(i, price, wc, base, rk) {
+      const qty = buyQty(price, base, rk);
       if (!(qty > 0)) return;
       const fee = qty * price * (rates.buyFee / 100);
       if (maxInvest > 0 && invested() + qty * price + fee > maxInvest) { skipped++; return; }
-      open.push({ no: ++lotNo, idx: i, date: data.d[i], price, qty, fee, peak: price });
+      open.push({ no: ++lotNo, idx: i, date: data.d[i], price, qty, fee, peak: price, rule: rk || 0 }); rules[rk || 0].last = i;
       feesTotal += fee;
       const seq = (cyc ? cyc.lots : 0) + 1;
       buys.push({ i, price, qty, cyc: cycles.length + 1, seq }); // cyc: 사이클 번호, seq: 그 사이클의 몇 번째 매수
@@ -711,7 +713,7 @@
       if (d > to) break;
       if (!fillClose && pending.length) {
         const orders = pending; pending = [];
-        for (const o of orders) { if (o.t === 'buy') execBuy(i, data.o[i], o.wc, o.qty); else execSell(o.lot, i, data.o[i], o.why, o.wc); }
+        for (const o of orders) { if (o.t === 'buy') execBuy(i, data.o[i], o.wc, o.qty, o.rule); else execSell(o.lot, i, data.o[i], o.why, o.wc); }
       }
       if (!inP) continue;
       if (startIdx < 0) startIdx = i;
@@ -744,13 +746,15 @@
       }
       const pendBuys = pending.filter((o) => o.t === 'buy').length;
       const leafOn = (cd) => (entryArr.has(cd) ? entryArr.get(cd)[i] : entryDyn(cd, i));
-      const hit = rules.filter((r) => !!evalExpr(r.expr, leafOn, entrySet)), sig = hit.length > 0, ruleQty = sig ? Math.max(...hit.map((r) => r.qty)) : 0, winners = hit.filter((r) => r.qty === ruleQty);
-      const holdNow = open.length - sellOrders.length + pendBuys > 0; // 쉬는 날 규칙: 보유가 없을 때는 마지막 청산 뒤 cooldown일, 보유 중에는 마지막 매수 뒤 minGap일이 지나야 매수
-      const rest = (cooldown > 0 && !holdNow && i - lastCloseIdx < cooldown) || (minGap > 0 && holdNow && i - lastBuyIdx < minGap);
-      const canBuy = sig && !sellAll && !rest && (maxLots <= 0 || open.length - sellOrders.length + pendBuys < maxLots);
+      const holdNow = open.length - sellOrders.length + pendBuys > 0; // 쉬는 날 규칙: 보유가 없을 때는 마지막 청산 뒤 cooldown일(공통), 보유 중에는 그 규칙의 마지막 매수 뒤 minGap일이 지나야 매수
+      const alive = (k) => open.filter((l) => (l.rule || 0) === k && !sellOrders.some((o) => o.lot === l)).length + pending.filter((o) => o.t === 'buy' && (o.rule || 0) === k).length;
+      const okRule = (r) => !(r.minGap > 0 && holdNow && i - r.last < r.minGap) && (r.maxLots <= 0 || alive(r.k) < r.maxLots);
+      const hit = rules.filter((r) => !!evalExpr(r.expr, leafOn, entrySet) && okRule(r)), sig = hit.length > 0, ruleQty = sig ? Math.max(...hit.map((r) => r.qty)) : 0, winners = hit.filter((r) => r.qty === ruleQty);
+      const rest = cooldown > 0 && !holdNow && i - lastCloseIdx < cooldown;
+      const canBuy = sig && !sellAll && !rest;
       const orders = sellOrders.slice();
-      if (canBuy) orders.push({ t: 'buy', qty: ruleQty, wc: [...new Set([].concat(...winners.map((r) => r.leaves)))].filter(leafOn).map((cd) => Object.assign({}, cd)) });
-      if (fillClose) { for (const o of orders) { if (o.t === 'buy') execBuy(i, c, o.wc, o.qty); else execSell(o.lot, i, c, o.why, o.wc); } }
+      if (canBuy) orders.push({ t: 'buy', qty: ruleQty, rule: winners[0].k, wc: [...new Set([].concat(...winners.map((r) => r.leaves)))].filter(leafOn).map((cd) => Object.assign({}, cd)) });
+      if (fillClose) { for (const o of orders) { if (o.t === 'buy') execBuy(i, c, o.wc, o.qty, o.rule); else execSell(o.lot, i, c, o.why, o.wc); } }
       else if (i < n - 1 && data.d[i + 1] <= to) pending.push(...orders);
       let unrl = 0;
       for (const l of open) unrl += (c - l.price) * l.qty - l.fee;
@@ -887,7 +891,7 @@
     const side = (op, list) => { const items = list.map((x) => mkLeaf(x[0], x[1])); return { mode: op, conds: items.slice(), expr: { op, items } }; };
     c.entries = side(spec.eop || 'AND', spec.entries || []); c.exits = side('OR', spec.exits);
     if (spec.orGroups) { const items = spec.orGroups.map((g) => ({ op: 'AND', items: g.map((x) => mkLeaf(x[0], x[1])) })); c.entries = { mode: 'OR', conds: exprLeaves({ items }), expr: { op: 'OR', items } }; } // 조건 묶음 여러 개를 OR로(어느 한 묶음이라도 참이면 매수)
-    c.rules = (spec.rules || []).map((r) => Object.assign({ qty: r.qty }, side('AND', r.conds)));
+    c.rules = (spec.rules || []).map((r) => Object.assign({ qty: r.qty, growth: r.growth != null ? r.growth : 1, maxLots: r.maxLots != null ? r.maxLots : c.maxLots, minGap: r.minGap != null ? r.minGap : c.minGap }, side('AND', r.conds))); // 규칙마다 배수·최대 횟수·간격(지정 없으면 기본 규칙과 같게)
     return c;
   }
   /* 한국전력(2016-11~2026-11) 5,184개 조합 탐색(앞 2016~2022 / 뒤 2023~2026 분할) 뒤, 두 구간 모두 이익이고 값을 조금 바꿔도 크게 무너지지 않는 것 중심으로 고른 5개 + 볼린저 하단의 ‘합친 고정’ 버전.
@@ -904,19 +908,19 @@
       spec: { entries: [['retN', { n: 5, op: 'lte', v: -6 }], UPC], rules: [{ qty: 400000, conds: [['rsi', { n: 14, op: 'lte', v: 25 }], UPC] }], exits: [['avgPct', { dir: 'up', pct: 5 }]] } },
     { id: 'k-rsi', name: 'RSI 과매도 + 양봉 → +5% · 거래량 손절', note: 'RSI 30 이하 + 3일 안 양봉이면 20만 원, 5일 −10% 급락이면 60만 원. 평단 +5% 매도, 당일 3% 하락 + 거래량 2배면 손절. 목표를 +7%로 올리면 무너짐',
       spec: { entries: [['rsi', { n: 14, op: 'lte', v: 30 }], UPC], rules: [{ qty: 600000, conds: [['retN', { n: 5, op: 'lte', v: -10 }], UPC] }], exits: [['avgPct', { dir: 'up', pct: 5 }], ['dropVol', { pct: 3, n: 20, x: 2 }]] } },
-    { id: 'k-ma20', name: '20일선 −8% + 거래량 → 20일선 +6%', note: '20일선보다 8% 이상 아래 + 거래량 전일보다 증가면 20만 원, 60일선보다 20% 아래면 60만 원. 20일선 +6% 위에서 매도. 거래가 많은 편이고 한국전력 앞·뒤 구간이 비슷함. 삼성전자에서는 손실',
+    { id: 'k-ma20', name: '20일선 −8% + 거래량 → 20일선 +6%', note: '20일선보다 8% 이상 아래 + 거래량 전일보다 증가면 20만 원, 60일선보다 20% 아래면 60만 원. 20일선 +6% 위에서 매도. 거래가 많은 편이고 한국전력 앞·뒤 구간이 비슷함',
       spec: { entries: [gapB(20, 8), VUP], rules: [{ qty: 600000, conds: [gapB(60, 20), VUP] }], exits: [['maGap', { ma: 'sma', n: 20, dir: 'above', pct: 6 }]] } },
-    { id: 'k-ma60', name: '60일선 이격 2단계 → 평단 +5%', note: '60일선보다 15% 아래면 20만 원, 20% 아래면 60만 원(더 깊을 때 크게). 평단 +5% 매도. 목표 +6%·기준 −13%로 바꾸면 크게 손실 나는 불안정한 전략',
+    { id: 'k-ma60', name: '60일선 이격 2단계 → 평단 +5%', note: '60일선보다 15% 아래면 20만 원, 20% 아래면 60만 원(더 깊을 때 크게). 평단 +5% 매도. 값을 조금만 바꿔도 결과가 크게 달라지는 불안정한 전략(규칙마다 최대 횟수를 따로 세면서 한국전력 뒤 구간이 손실로 바뀜)',
       spec: { entries: [gapB(60, 15)], rules: [{ qty: 600000, conds: [gapB(60, 20)] }], exits: [['avgPct', { dir: 'up', pct: 5 }]] } },
   ].map((e) => Object.assign(e, { mk: () => exampleCfg(e.spec) }));
   // 측정값(최대 투입금 대비 수익률, 괄호는 매수 횟수): 한국전력 앞(2016~2022)·뒤(2023~2026) 구간과 4개 종목 전체 기간. 과거 시험값이며 미래를 보장하지 않음
   const EX_RES = {
-    'k-bb': '한국전력 앞 +16.9% (11회) · 뒤 +18.5% (8회) | 전체 기간 한국전력 +22.7% (19회) · 대한항공 +27.4% (23회) · 삼성전자 +12.4% (18회) · 산일전기 +2.2% (11회) | 4종목 손익 합 83만 · 최대 손실폭 합 -91만 | 같은 조건 규칙 2 없이 항상 20만 원: 한국전력 +15.2%',
+    'k-bb': '한국전력 앞 +16.9% (11회) · 뒤 +18.5% (8회) | 전체 기간 한국전력 +22.7% (19회) · 대한항공 +22.2% (24회) · 삼성전자 +12.4% (18회) · 산일전기 +1.3% (12회) | 4종목 손익 합 77만 · 최대 손실폭 합 -103만 | 같은 조건 규칙 2 없이 항상 20만 원: 한국전력 +15.2%',
     'k-bb-merge': '한국전력 앞 +15.3% (11회) · 뒤 +18.5% (8회) | 전체 기간 한국전력 +32.8% (19회) · 대한항공 +25.4% (23회) · 삼성전자 +14.1% (18회) · 산일전기 −6.2% (11회) | 4종목 손익 합 36만 · 최대 손실폭 합 -54만',
-    'k-dip5': '한국전력 앞 +1.9% (14회) · 뒤 +36.1% (19회) | 전체 기간 한국전력 +44.4% (33회) · 대한항공 +40.7% (40회) · 삼성전자 +28.5% (24회) · 산일전기 +0.2% (23회) | 4종목 손익 합 140만 · 최대 손실폭 합 -92만 | 같은 조건 규칙 2 없이 항상 20만 원: 한국전력 +54.8%',
-    'k-rsi': '한국전력 앞 +3.5% (18회) · 뒤 +53.1% (9회) | 전체 기간 한국전력 +30.5% (27회) · 대한항공 +71.6% (26회) · 삼성전자 +8.1% (20회) · 산일전기 +5.3% (21회) | 4종목 손익 합 110만 · 최대 손실폭 합 -141만 | 같은 조건 규칙 2 없이 항상 20만 원: 한국전력 +19.4%',
-    'k-ma20': '한국전력 앞 +14.9% (15회) · 뒤 +16.6% (13회) | 전체 기간 한국전력 +26.9% (28회) · 대한항공 +20.3% (26회) · 삼성전자 +19.8% (18회) · 산일전기 +12.5% (19회) | 4종목 손익 합 114만 · 최대 손실폭 합 -131만 | 같은 조건 규칙 2 없이 항상 20만 원: 한국전력 +33.8%',
-    'k-ma60': '한국전력 앞 +22.1% (16회) · 뒤 +13.4% (11회) | 전체 기간 한국전력 +32.6% (27회) · 대한항공 +37.0% (18회) · 삼성전자 +11.8% (14회) · 산일전기 +13.6% (15회) | 4종목 손익 합 136만 · 최대 손실폭 합 -79만 | 같은 조건 규칙 2 없이 항상 20만 원: 한국전력 −10.6%' };
+    'k-dip5': '한국전력 앞 +7.1% (17회) · 뒤 +36.1% (19회) | 전체 기간 한국전력 +35.3% (36회) · 대한항공 +37.7% (42회) · 삼성전자 +28.7% (25회) · 산일전기 +3.8% (24회) | 4종목 손익 합 157만 · 최대 손실폭 합 -104만 | 같은 조건 규칙 2 없이 항상 20만 원: 한국전력 +54.8%',
+    'k-rsi': '한국전력 앞 +4.4% (20회) · 뒤 +53.1% (9회) | 전체 기간 한국전력 +22.3% (29회) · 대한항공 +62.6% (28회) · 삼성전자 +13.8% (21회) · 산일전기 +5.4% (22회) | 4종목 손익 합 126만 · 최대 손실폭 합 -141만 | 같은 조건 규칙 2 없이 항상 20만 원: 한국전력 +19.4%',
+    'k-ma20': '한국전력 앞 +12.7% (17회) · 뒤 +17.0% (15회) | 전체 기간 한국전력 +29.0% (32회) · 대한항공 +20.0% (29회) · 삼성전자 +16.1% (23회) · 산일전기 +3.1% (24회) | 4종목 손익 합 128만 · 최대 손실폭 합 -196만 | 같은 조건 규칙 2 없이 항상 20만 원: 한국전력 +33.8%',
+    'k-ma60': '한국전력 앞 +17.3% (19회) · 뒤 −6.1% (10회) | 전체 기간 한국전력 +10.8% (29회) · 대한항공 +33.0% (24회) · 삼성전자 +9.7% (17회) · 산일전기 +0.2% (19회) | 4종목 손익 합 101만 · 최대 손실폭 합 -134만 | 같은 조건 규칙 2 없이 항상 20만 원: 한국전력 −10.6%' };
   EXAMPLES.forEach((e) => { e.res = EX_RES[e.id] || ''; });
   Object.assign(SM, { EXAMPLES });
 

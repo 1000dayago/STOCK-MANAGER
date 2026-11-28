@@ -180,7 +180,7 @@
     node.items = node.items.filter((it) => (isLeaf(it) ? !!SM.COND_DEFS[it.type] : true)); node.items.forEach((it) => { if (!isLeaf(it)) dropUnknown(it); }); return node;
   }
   const isRuleG = (g) => /^r\d+$/.test(g), ruleIdx = (g) => Number(g.slice(1)) - 1; // 'r1','r2'… = 추가 매수 규칙(bt.cfg.rules[0], [1]…)
-  const rulesOf = () => (Array.isArray(bt.cfg.rules) ? bt.cfg.rules : (bt.cfg.rules = []));
+  const rulesOf = () => { const rs = Array.isArray(bt.cfg.rules) ? bt.cfg.rules : (bt.cfg.rules = []); for (const r of rs) for (const k of ['growth', 'maxLots', 'minGap']) if (r[k] == null || r[k] === '') r[k] = k === 'growth' ? 1 : (bt.cfg[k] != null ? bt.cfg[k] : 0); return rs; }; // 예전 규칙(배수·최대·간격 없음)은 보이는 값으로 채움
   const sideOf = (g) => (isRuleG(g) ? rulesOf()[ruleIdx(g)] : bt.cfg[g]);
   function getSide(g) { const s0 = sideOf(g); if (!s0.expr || !Array.isArray(s0.expr.items)) s0.expr = { op: s0.mode === 'OR' ? 'OR' : 'AND', items: (s0.conds || []).slice() }; dropUnknown(s0.expr); s0.conds = SM.exprLeaves(s0.expr); return s0; }
   function syncSide(g) { const s0 = sideOf(g); s0.conds = SM.exprLeaves(s0.expr); s0.mode = s0.expr.op; }
@@ -247,10 +247,10 @@
   function condBox(g) {
     const buy = g !== 'exits', side = getSide(g), w = bt.wrap && bt.wrap.g === g;
     const root = side.expr, empty = !root.items.filter((it) => !hiddenInTree(g, it)).length;
-    const nRules = rulesOf().length, rule = isRuleG(g), head = rule ? `매수 규칙 ${ruleIdx(g) + 2}` : (buy ? (nRules ? '매수 규칙 1 · 기본 수량' : '매수 조건') : '매도 조건');
-    const qtyBox = rule ? `<label class="rq">수량 <input class="inp" data-btrq="${ruleIdx(g)}" value="${esc(rulesOf()[ruleIdx(g)].qty != null ? rulesOf()[ruleIdx(g)].qty : '')}" inputmode="decimal"><i>${bt.cfg.qtyMode === 'amount' ? '원' : '주'}</i></label>` : '';
-    return `<div class="cndbox ${buy ? 'buy' : 'sell'}" id="cnd-${g}"><div class="cndbox-h"><b>${head}</b>${qtyBox}
+    const nRules = rulesOf().length, rule = isRuleG(g), head = rule ? `매수 규칙 ${ruleIdx(g) + 2}` : (buy ? (nRules ? '매수 규칙 1' : '매수 조건') : '매도 조건');
+    return `<div class="cndbox ${buy ? 'buy' : 'sell'}" id="cnd-${g}"><div class="cndbox-h"><b>${head}</b>
         <span class="cndbox-tools">${rule ? `<button type="button" class="btn sm danger" data-act="btRuleDel" data-v="${ruleIdx(g)}">규칙 삭제</button>` : ''}${w ? `<button type="button" class="btn sm primary" data-act="btWrapDo" data-g="${g}">선택 묶기 (${bt.wrap.sel.length})</button><button type="button" class="btn sm" data-act="btWrapToggle" data-g="${g}">취소</button>` : `<button type="button" class="btn sm" data-act="btWrapToggle" data-g="${g}" title="조건 둘 이상을 골라 괄호로 묶음">( ) 묶기</button>`}</span></div>
+      ${buy ? rsetHtml(g) : ''}
       <div class="sent" id="sent-${g}">${empty ? `<span class="cnd-empty">${buy ? '조건을 추가하세요 (없으면 매수하지 않음)' : '조건을 추가하세요 (없으면 기간 끝까지 보유)'}</span><button type="button" class="cnd-add" data-act="btPickOpen" data-g="${g}" data-path="">＋ 조건 추가</button>` : renderNode(g, root, '', 0)}<span class="sent-sfx">일 때 ${buy ? '매수' : '매도'}</span></div>
       ${w ? '<p class="cnd-help">묶을 조건(또는 괄호)을 같은 층에서 둘 이상 고른 뒤 “선택 묶기”를 누르세요.</p>' : ''}
       ${indepHtml(g)}
@@ -259,7 +259,7 @@
   }
   function rulesHint() { // 규칙별 수량: 규칙 추가 버튼과 설명
     const n = rulesOf().length;
-    return `<div class="ruleadd"><button type="button" class="btn sm" data-act="btRuleAdd">＋ 매수 규칙 추가 (조건마다 수량 다르게)</button>${n ? '<small class="muted">같은 날 겹치면 큰 수량 하나만 · 배수·한도는 공통</small>' : ''}</div>`;
+    return `<div class="ruleadd"><button type="button" class="btn sm" data-act="btRuleAdd">＋ 매수 규칙 추가 (조건마다 수량 다르게)</button>${n ? '<small class="muted">같은 날 겹치면 큰 수량 하나만 · 배수·최대·간격은 규칙마다, 투입금 한도는 공통</small>' : ''}</div>`;
   }
   function pickerHtml() {
     const pk = bt.picker; if (!pk) return '';
@@ -339,16 +339,23 @@
     return c;
   }
   // 수량·한도: 촘촘한 격자(한 줄에 여러 칸)
-  function sgrid(c, mg) {
+  function sgrid(c) { // 전략 전체 공통: 수량 단위 · 최대 투입금 · 청산 후 쉬는 날 (수량·배수·최대 횟수·간격은 매수 규칙마다)
     const f = (k, label, unit) => `<label class="sg"><span>${label}</span><span class="sgi"><input class="inp" data-btc="${k}" value="${esc(c[k] == null ? '' : c[k])}" inputmode="decimal">${unit ? `<i>${unit}</i>` : ''}</span></label>`;
-    const noLimit = !(Number(c.maxLots) > 0) && !(Number(c.maxInvest) > 0);
-    return `<div class="sgrid">
-      <label class="sg"><span>${mg ? '첫 매수' : '매수 수량'} <select class="sg-u" data-change="btTop" data-k="qtyMode" aria-label="수량 단위"><option value="shares" ${c.qtyMode !== 'amount' ? 'selected' : ''}>주</option><option value="amount" ${c.qtyMode === 'amount' ? 'selected' : ''}>금액</option></select></span><span class="sgi"><input class="inp" data-btc="qty" value="${esc(c.qty)}" inputmode="decimal"></span></label>
-      ${f('growth', '수량 배수', '배')}${f('maxLots', '최대 횟수', '회')}${f('maxInvest', '최대 투입금', '원')}${f('cooldown', '청산 후 쉬는 날', '일')}${f('minGap', '매수 간격', '일')}
-    </div>${Number(c.growth) > 1 && noLimit ? '<p class="hint warn">배수가 1보다 큰데 최대 횟수·투입금이 모두 0입니다. 하락이 이어지면 투입금이 끝없이 커집니다.</p>' : ''}`;
+    const all = [c].concat(rulesOf()), unlimited = !(Number(c.maxInvest) > 0) && all.some((r) => Number(r.growth) > 1 && !(Number(r.maxLots) > 0));
+    return `<div class="sgrid sgrid-common">
+      <label class="sg"><span>수량 단위</span><span class="sgi"><select class="inp sg-u" data-change="btTop" data-k="qtyMode" aria-label="수량 단위"><option value="shares" ${c.qtyMode !== 'amount' ? 'selected' : ''}>주</option><option value="amount" ${c.qtyMode === 'amount' ? 'selected' : ''}>금액</option></select></span></label>
+      ${f('maxInvest', '최대 투입금 (공통)', '원')}${f('cooldown', '청산 후 쉬는 날 (공통)', '일')}
+    </div>${unlimited ? '<p class="hint warn">배수가 1보다 큰 규칙에 최대 횟수가 없고 최대 투입금도 0입니다. 하락이 이어지면 투입금이 끝없이 커집니다.</p>' : ''}`;
+  }
+  // 매수 규칙 머리줄의 설정: 수량 · 배수 · 최대 횟수 · 매수 간격 (기본 규칙은 전략 값, 추가 규칙은 규칙 값)
+  function rsetHtml(g) {
+    const rule = isRuleG(g), o = rule ? rulesOf()[ruleIdx(g)] : bt.cfg, u = bt.cfg.qtyMode === 'amount' ? '원' : '주';
+    const at = (k) => (rule ? `data-btrq="${ruleIdx(g)}|${k}"` : `data-btc="${k}"`);
+    const f = (k, label, unit, w) => `<label class="rf"><span>${label}</span><input class="inp" ${at(k)} value="${esc(o[k] == null ? '' : o[k])}" inputmode="decimal" style="width:${w}px"><i>${unit}</i></label>`;
+    return `<div class="rset">${f('qty', '수량', u, 96)}${f('growth', '배수', '배', 46)}${f('maxLots', '최대', '회', 46)}${f('minGap', '간격', '일', 46)}</div>`;
   }
   /* ---------- 기본 제공 전략: 물타기 기본값과 한국전력 탐색 예시 5가지를 ‘저장된 전략’에 한 번만 넣어 둠(지워도 다시 들어오지 않음) ---------- */
-  const SEED_VER = 2; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가
+  const SEED_VER = 3; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격
   function seedStrategies() {
     const stt = A.getState(); if (!stt || !Array.isArray(stt.strategies)) return;
     if (!Array.isArray(stt.seeded)) stt.seeded = [];
@@ -405,7 +412,7 @@
           <button class="btn sm primary" data-act="btStratSave">저장</button>${bt.strategyId ? '<button class="btn sm danger" data-act="btStratDel">삭제</button>' : ''}<button class="btn sm" data-act="btStratNew">새로 만들기</button></div>
       </div>
       ${stratNote(st)}
-      ${sgrid(c, false)}
+      ${sgrid(c)}
       ${condBox('entries')}${rulesOf().map((_, k) => condBox('r' + (k + 1))).join('')}${rulesHint()}${condBox('exits')}
       <details class="box"><summary>고급 설정 <small class="muted">(체결 방식 · 수수료 · 기간 분할 검증)</small></summary>
         <div class="ios-list">
@@ -817,7 +824,7 @@
   Object.assign(H, {
     btRepoRefresh: async () => { SM.data.clear(); repo.cache = {}; repo.initP = null; await A.btRepoInit(true); toast('저장소의 최신 목록을 읽었습니다'); },
     btDSDel: () => { if (isRepoId(bt.datasetId)) return toast('자동 수집 데이터는 삭제하지 않습니다. 수집 대상에서 빼면 목록에서 사라집니다.', true); if (!confirm('이 가격 데이터를 삭제할까요?')) return; const ds = loadDS(); delete ds[bt.datasetId]; saveDS(ds); bt.datasetId = null; bt.result = null; bt.val = null; bt.cmp = null; A.render(); },
-    btRuleAdd: () => { const rs = rulesOf(), q = Number(bt.cfg.qty) > 0 ? Number(bt.cfg.qty) * 2 : 20; rs.push({ qty: q, mode: 'AND', conds: [], expr: { op: 'AND', items: [] } }); bt.condOpen = ''; bt.wrap = null; A.render(); },
+    btRuleAdd: () => { const rs = rulesOf(), q = Number(bt.cfg.qty) > 0 ? Number(bt.cfg.qty) * 2 : 20; rs.push({ qty: q, growth: 1, maxLots: Number(bt.cfg.maxLots) > 0 ? 1 : 0, minGap: bt.cfg.minGap != null ? bt.cfg.minGap : 0, mode: 'AND', conds: [], expr: { op: 'AND', items: [] } }); bt.condOpen = ''; bt.wrap = null; A.render(); },
     btRuleDel: (el) => { const rs = rulesOf(); rs.splice(Number(el.dataset.v), 1); bt.condOpen = ''; bt.wrap = null; bt.result = null; A.render(); },
     btDel: (el) => {
       const g = el.dataset.g, { parent, idx } = parentAt(g, el.dataset.path); if (!parent) return;
@@ -1132,7 +1139,7 @@
   A.inputHandlers.bt = (el) => {
     if (el.dataset.btp) { const [g, path, k] = el.dataset.btp.split('|'); const c = leafAtPath(g, path); if (c) { c[k] = el.value; condRefreshPath(g, path); } }
     else if (el.dataset.btc) bt.cfg[el.dataset.btc] = el.value;
-    else if (el.dataset.btrq != null) { const r = rulesOf()[Number(el.dataset.btrq)]; if (r) r.qty = el.value; }
+    else if (el.dataset.btrq != null) { const [ri, k] = el.dataset.btrq.split('|'), r = rulesOf()[Number(ri)]; if (r) r[k || 'qty'] = el.value; }
     else if (el.dataset.btsplit) bt.splitPct = el.value;
     else if (el.dataset.rp) rpInput(el);
     else if (el.dataset.btimp) bt.imp[el.dataset.btimp] = el.value;

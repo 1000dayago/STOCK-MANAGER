@@ -1050,3 +1050,10 @@ table.cyc table.cycmini th.c-why, table.cyc table.cycmini td.c-why { min-width: 
 .ruleadd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 4px; }
 .stratnote { margin: 4px 0 6px; } .stratnote summary { font-size: 12.5px; color: var(--muted); cursor: pointer; } .stratnote p { margin: 4px 0 0; }
 .stratsave { margin-bottom: 6px; }
+
+/* 매수 규칙 머리줄 설정(수량·배수·최대 횟수·간격) */
+.rset { display: flex; flex-wrap: wrap; gap: 6px 10px; padding: 0 2px 6px; }
+.rset label.rf { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 4px; margin: 0; font-size: 12.5px; color: var(--muted); }
+.rset label.rf .inp { min-height: 28px; margin: 0; padding: 2px 6px; text-align: right; background: var(--card); }
+.rset label.rf i { font-style: normal; }
+.sgrid-common { grid-template-columns: repeat(3, minmax(0, 1fr)); }

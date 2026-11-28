@@ -284,8 +284,16 @@ t('규칙별 수량: 규칙마다 수량이 다르고, 같은 날 여러 규칙�
   // 규칙이 없으면 기본 수량만, 기본 조건이 비어 있어도 추가 규칙만으로 매수 가능
   assert.deepEqual(SM.runBacktest(d, Object.assign({}, cfg, { rules: [] }), S).buys.map((b) => b.qty), [5, 5, 5]);
   const only = SM.runBacktest(d, Object.assign({}, cfg, { entries: { mode: 'AND', conds: [] } }), S); assert.deepEqual(only.buys.map((b) => b.qty), [20, 20]);
-  // 물타기 배수는 규칙 수량 위에 곱해짐
-  assert.deepEqual(SM.runBacktest(d, Object.assign({}, cfg, { growth: 2 }), S).buys.map((b) => b.qty), [5, 40, 80]);
+  // 배수는 규칙마다: 규칙 2가 상속(값 없음)하면 기본 규칙의 배수 2를 쓰되, 그 규칙으로 산 횟수 기준으로 곱함(5 → 20 → 40)
+  assert.deepEqual(SM.runBacktest(d, Object.assign({}, cfg, { growth: 2 }), S).buys.map((b) => b.qty), [5, 20, 40]);
+  // 규칙 2만 배수 3 · 기본 규칙은 배수 1
+  assert.deepEqual(SM.runBacktest(d, Object.assign({}, cfg, { rules: [Object.assign({}, cfg.rules[0], { growth: 3 })] }), S).buys.map((b) => b.qty), [5, 20, 60]);
+  // 규칙 2 최대 1회: 두 번째 깊은 하락(80)에서는 규칙 2를 못 쓰고 기본 규칙(5)으로 삼
+  assert.deepEqual(SM.runBacktest(d, Object.assign({}, cfg, { rules: [Object.assign({}, cfg.rules[0], { maxLots: 1 })] }), S).buys.map((b) => b.qty), [5, 20, 5]);
+  // 기본 규칙 최대 1회 · 규칙 2 제한 없음: 98에서 기본 1회, 이후 깊은 하락은 규칙 2
+  assert.deepEqual(SM.runBacktest(d, Object.assign({}, cfg, { maxLots: 1, rules: [Object.assign({}, cfg.rules[0], { maxLots: 0 })] }), S).buys.map((b) => b.qty), [5, 20, 20]);
+  // 매수 간격은 규칙마다: 규칙 2 간격 5일이면 90(규칙 2) 뒤 80은 규칙 2 불가 → 기본 규칙 5
+  assert.deepEqual(SM.runBacktest(d, Object.assign({}, cfg, { rules: [Object.assign({}, cfg.rules[0], { minGap: 5 })] }), S).buys.map((b) => b.qty), [5, 20, 5]);
 });
 t('기본 제공 예시: 금액 단위·한도 200만, 볼린저 합친 고정은 두 묶음 OR, 모두 실행 가능', () => {
   assert.equal(SM.EXAMPLES.length, 6);
