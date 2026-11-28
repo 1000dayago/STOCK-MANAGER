@@ -581,7 +581,7 @@
     <section class="card chartfirst">
       ${rpHtml()}
       ${A.chartSection ? A.chartSection(null, `<div id="rpState" class="rp rp-statebox" ${rp.on ? '' : 'hidden'}>${rp.on ? rpStateHtml() : ''}</div>`) : '<canvas id="btCandle" class="chart"></canvas>'}
-      <p class="hint"><b>B</b> 매수 (아래 숫자 = 사이클-순서) · <b>S</b> 전량 매도 (수익률) · 주황선 평단 · 초록 점선 목표가</p>
+      <p class="hint"><b>B</b> 매수 (아래 숫자 = 사이클-순서) · <b>S</b> 전량 매도 (수익률) · <span style="color:#5b21b6;font-weight:700">진보라 점선</span> 평단 · <span style="color:#16a34a;font-weight:700">초록 점선</span> 목표가</p>
     </section>
     <section class="card">
       <div class="cards cards4">

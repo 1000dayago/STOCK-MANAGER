@@ -293,10 +293,10 @@
         ctx.fillStyle = `rgba(${tint},0.9)`; ctx.textAlign = 'left'; ctx.fillText(`${cy.no}사이클${cy.open ? '(진행 중)' : ''}`, Math.max(PL + 2, xs + 2), m.y + mt + 8);
         const bs = cy.buys || [];
         ctx.save(); ctx.beginPath(); ctx.rect(PL, m.y, pw, m.h); ctx.clip();
-        bs.forEach((bu, k) => { // 평단(주황 실선)과 목표가(초록 점선)는 다음 매수(또는 매도) 전까지 유지
+        bs.forEach((bu, k) => { // 평단(진보라 점선)과 목표가(초록 점선)는 다음 매수(또는 매도) 전까지 유지
           const i0 = firstIdxOnOrAfter(b.d, bu.date), i1 = k + 1 < bs.length ? firstIdxOnOrAfter(b.d, bs[k + 1].date) : iEnd;
           if (i0 < 0) return; const x0 = X(i0), x1 = X(i1 < 0 ? n - 1 : i1);
-          ctx.strokeStyle = '#d97706'; ctx.lineWidth = 1.4; ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(x0, Y(bu.avg)); ctx.lineTo(x1, Y(bu.avg)); if (k + 1 < bs.length) ctx.lineTo(x1, Y(bs[k + 1].avg)); ctx.stroke();
+          ctx.strokeStyle = '#5b21b6'; ctx.lineWidth = 1.6; ctx.setLineDash([6, 3]); ctx.beginPath(); ctx.moveTo(x0, Y(bu.avg)); ctx.lineTo(x1, Y(bu.avg)); if (k + 1 < bs.length) ctx.lineTo(x1, Y(bs[k + 1].avg)); ctx.stroke(); ctx.setLineDash([]);
           if (S.cfg.cycleTarget > 0) { ctx.strokeStyle = '#16a34a'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); const ty = Y(bu.avg * (1 + S.cfg.cycleTarget / 100)); ctx.beginPath(); ctx.moveTo(x0, ty); ctx.lineTo(x1, ty); ctx.stroke(); ctx.setLineDash([]); }
         });
         ctx.restore(); ctx.setLineDash([]);
