@@ -251,16 +251,15 @@
     const qtyBox = rule ? `<label class="rq">수량 <input class="inp" data-btrq="${ruleIdx(g)}" value="${esc(rulesOf()[ruleIdx(g)].qty != null ? rulesOf()[ruleIdx(g)].qty : '')}" inputmode="decimal"><i>${bt.cfg.qtyMode === 'amount' ? '원' : '주'}</i></label>` : '';
     return `<div class="cndbox ${buy ? 'buy' : 'sell'}" id="cnd-${g}"><div class="cndbox-h"><b>${head}</b>${qtyBox}
         <span class="cndbox-tools">${rule ? `<button type="button" class="btn sm danger" data-act="btRuleDel" data-v="${ruleIdx(g)}">규칙 삭제</button>` : ''}${w ? `<button type="button" class="btn sm primary" data-act="btWrapDo" data-g="${g}">선택 묶기 (${bt.wrap.sel.length})</button><button type="button" class="btn sm" data-act="btWrapToggle" data-g="${g}">취소</button>` : `<button type="button" class="btn sm" data-act="btWrapToggle" data-g="${g}" title="조건 둘 이상을 골라 괄호로 묶음">( ) 묶기</button>`}</span></div>
-      <div class="sent" id="sent-${g}">${empty ? `<span class="cnd-empty">${buy ? '조건을 추가하세요 (없으면 매수하지 않음)' : '조건을 추가하세요 (없으면 기간 끝까지 보유)'}</span>` : renderNode(g, root, '', 0)}<span class="sent-sfx">일 때 ${buy ? '매수' : '매도'}</span></div>
+      <div class="sent" id="sent-${g}">${empty ? `<span class="cnd-empty">${buy ? '조건을 추가하세요 (없으면 매수하지 않음)' : '조건을 추가하세요 (없으면 기간 끝까지 보유)'}</span><button type="button" class="cnd-add" data-act="btPickOpen" data-g="${g}" data-path="">＋ 조건 추가</button>` : renderNode(g, root, '', 0)}<span class="sent-sfx">일 때 ${buy ? '매수' : '매도'}</span></div>
       ${w ? '<p class="cnd-help">묶을 조건(또는 괄호)을 같은 층에서 둘 이상 고른 뒤 “선택 묶기”를 누르세요.</p>' : ''}
-      ${empty ? `<button type="button" class="cnd-add" data-act="btPickOpen" data-g="${g}" data-path="">＋ ${buy ? '매수' : '매도'} 조건 추가</button>` : ''}
       ${indepHtml(g)}
-      ${root.items.filter((it) => !hiddenInTree(g, it)).length > 1 ? `<p class="sent-plain">${exprPlain(g, root)} 일 때 ${buy ? '매수' : '매도'}</p>` : ''}
+      ${root.items.some((it) => !isLeaf(it)) ? `<p class="sent-plain">${exprPlain(g, root)} 일 때 ${buy ? '매수' : '매도'}</p>` : ''}
       <div class="eds">${editorsHtml(g)}</div>${diagHtml(g)}</div>`;
   }
   function rulesHint() { // 규칙별 수량: 규칙 추가 버튼과 설명
     const n = rulesOf().length;
-    return `<div class="ruleadd"><button type="button" class="btn sm" data-act="btRuleAdd">＋ 매수 규칙 추가 (조건마다 수량 다르게)</button>${n ? '<p class="hint">여러 규칙이 같은 날 참이면 <b>수량이 가장 큰 규칙 하나만</b> 매수합니다. 수량 배수(물타기)는 규칙 수량 위에 곱해집니다. 아래 최대 횟수·투입금은 모든 규칙에 공통입니다.</p>' : ''}</div>`;
+    return `<div class="ruleadd"><button type="button" class="btn sm" data-act="btRuleAdd">＋ 매수 규칙 추가 (조건마다 수량 다르게)</button>${n ? '<small class="muted">같은 날 겹치면 큰 수량 하나만 · 배수·한도는 공통</small>' : ''}</div>`;
   }
   function pickerHtml() {
     const pk = bt.picker; if (!pk) return '';
@@ -366,7 +365,7 @@
   }
   const SEED_ORDER = ['seed-k-bb', 'seed-k-bb-merge', 'seed-mg', 'seed-k-dip5', 'seed-k-rsi', 'seed-k-ma20', 'seed-k-ma60']; // 기본 제공 전략의 목록 순서(볼린저 하단이 맨 위)
   const orderedStrats = (list) => { const rank = (x) => { const i = SEED_ORDER.indexOf(x.id); return i < 0 ? 1e6 : i; }; return list.map((x, i) => [x, i]).sort((a, b) => (rank(a[0]) - rank(b[0])) || (a[1] - b[1])).map((q) => q[0]); }; // 기본 제공이 먼저, 내 전략은 저장한 순서대로
-  const stratNote = (list) => { const x = list.find((q) => q.id === bt.strategyId); return x && x.note ? `<p class="hint stratnote">${esc(x.note)}</p>` : ''; };
+  const stratNote = (list) => { const x = list.find((q) => q.id === bt.strategyId); return x && x.note ? `<details class="stratnote"><summary>전략 설명 · 시험값</summary><p class="hint">${esc(x.note)}</p></details>` : ''; }; // 길어서 기본은 접어 둠
   A.renderers.btMain = function () {
     seedStrategies();
     if (!repo.loaded && !repo.loading) setTimeout(() => A.btRepoInit(), 0);

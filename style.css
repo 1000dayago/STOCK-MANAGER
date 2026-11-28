@@ -1031,3 +1031,22 @@ table.cyc table.cycmini th.c-why, table.cyc table.cycmini td.c-why { min-width: 
 .cndbox-h .rq i { font-style: normal; }
 .ruleadd { margin: 6px 0 10px; }
 .ruleadd .hint { margin: 6px 0 0; }
+
+/* 전략 화면 촘촘하게 */
+.cndbox { margin: 8px 0 0; padding: 6px; }
+.cndbox-h { padding: 0 2px 6px; flex-wrap: wrap; row-gap: 4px; }
+.cndbox-h .btn.sm { min-height: 28px; padding: 3px 10px; }
+.cndbox-h label.rq { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 4px; margin: 0 auto 0 8px; }
+.cndbox-h label.rq .inp { width: 96px; min-height: 28px; margin: 0; padding: 2px 8px; }
+.sent { padding: 6px 10px; line-height: 2; }
+.sent .cnd-empty { margin: 0 8px 0 0; }
+.sent .cnd-add { width: auto; display: inline-block; padding: 3px 12px; font-size: 13px; border-radius: 999px; vertical-align: middle; }
+.sent-plain { margin: 4px 4px 0; font-size: 12px; }
+.diag { margin-top: 6px; padding: 4px 10px; font-size: 12.5px; }
+.diag-h { display: inline; } .diag-d { display: inline-block; margin: 0 0 0 8px; vertical-align: baseline; }
+.diag-d[open] { display: block; margin: 4px 0 0; }
+.diag-w { margin: 2px 0 0; font-size: 12px; }
+.indep { margin-top: 6px; padding: 4px 8px; }
+.ruleadd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 4px; }
+.stratnote { margin: 4px 0 6px; } .stratnote summary { font-size: 12.5px; color: var(--muted); cursor: pointer; } .stratnote p { margin: 4px 0 0; }
+.stratsave { margin-bottom: 6px; }
