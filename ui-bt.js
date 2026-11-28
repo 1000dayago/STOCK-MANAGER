@@ -14,7 +14,7 @@
     catch (e) { toast('가격 데이터를 저장할 공간이 부족합니다. 안 쓰는 데이터를 삭제하세요.', true); return false; }
   }
   const newImp = () => ({ stockId: '', autoNote: '', text: '', headerLine: '', an: null, fileNames: [], dest: 'new', destId: '', name: '', market: 'KR', useAdj: true, unit: '' });
-  const bt = (A.ui.bt = { datasetId: null, cfg: presetCfg(), result: null, val: null, cmp: null, warn: [], validate: false, splitPct: 70, strategyId: '', folder: '*', folderMgr: false, open: {}, simTab: 'bt', picker: null, pickGroup: '', all: null, allBusy: false, wrap: null, condOpen: '', stockId: '', imp: newImp() });
+  const bt = (A.ui.bt = { datasetId: null, cfg: presetCfg(), result: null, val: null, cmp: null, warn: [], validate: false, splitPct: 70, strategyId: '', goal: { target: '', calc: null }, folder: '*', folderMgr: false, open: {}, simTab: 'bt', picker: null, pickGroup: '', all: null, allBusy: false, wrap: null, condOpen: '', stockId: '', imp: newImp() });
   const MAP_KEY = 'stockmgr.colmaps';
   const loadMaps = () => { try { return JSON.parse(localStorage.getItem(MAP_KEY) || '{}'); } catch (e) { return {}; } };
   function rememberCols(an) { try { const m = loadMaps(); m[an.signature] = an.cols; localStorage.setItem(MAP_KEY, JSON.stringify(m)); } catch (e) { /* ignore */ } }
@@ -466,7 +466,8 @@
       <div class="stratsave" aria-label="전략 저장·불러오기">
         ${folderChips(st)}
         <div class="stratbar"><select class="inp" data-change="btStratPick"><option value="">${bt.folder === '*' ? '저장된 전략 불러오기…' : `“${esc(bt.folder || '폴더 없음')}” 폴더의 전략 불러오기…`}</option>${stratOptions(st)}</select></div>
-        <div class="stratbar"><input id="stratName" class="inp" placeholder="전략 이름" value="${esc((st.find((x) => x.id === bt.strategyId) || {}).name || '')}">${folderSelect(((st.find((x) => x.id === bt.strategyId) || {}).folder) != null ? (st.find((x) => x.id === bt.strategyId) || {}).folder : (bt.folder === '*' ? '' : bt.folder))}
+        <div class="stratbar"><input id="stratName" class="inp" placeholder="전략 이름" value="${esc((st.find((x) => x.id === bt.strategyId) || {}).name || '')}"></div>
+        <div class="stratbar stratact">${folderSelect(((st.find((x) => x.id === bt.strategyId) || {}).folder) != null ? (st.find((x) => x.id === bt.strategyId) || {}).folder : (bt.folder === '*' ? '' : bt.folder))}
           <button class="btn sm primary" data-act="btStratSave">저장</button>${bt.strategyId ? '<button class="btn sm" data-act="btStratMove" title="전략 내용은 그대로 두고 이름과 폴더만 바꿉니다">이동·이름 변경</button><button class="btn sm danger" data-act="btStratDel">삭제</button>' : ''}<button class="btn sm" data-act="btStratNew">새로 만들기</button></div>
       </div>
       ${stratNote(st)}
@@ -595,6 +596,7 @@
         ${stat('매수 / 청산 / 보유중', `${s.buyCount} / ${s.closed} / ${s.open}`, `${s.winRate != null ? `청산 건 승률 ${(s.winRate * 100).toFixed(0)}%` : ''}${s.avgDays != null ? ` · 평균 보유 ${s.avgDays.toFixed(0)}일` : ''}`)}
         ${stat('수수료·세금 합계', fmtMoney(s.fees, cur), '')}
       </div></details>
+      ${goalHtml(r, cur)}
       ${cycleSection(r, cur)}
       <p class="hint warn">과거 결과일 뿐입니다. 다른 종목·기간에서도 확인하세요.</p>
     </section>
@@ -758,6 +760,36 @@
     rpRangeChanged();
   }
 
+  /* ---------- 희망 사이클 수익: 한 사이클(첫 매수 → 전량 매도)의 평균 손익이 입력한 금액 근처가 되도록 수량·금액·한도를 같은 배율로 조정 ----------
+     금액 단위에서는 매수 금액이 k배면 사이클 손익도 거의 k배(조건·시점은 그대로)이므로, 지금 설정의 사이클 평균 손익으로 배율을 구하고 다시 돌려 실제 값을 확인합니다. */
+  const medianOf = (a) => { if (!a.length) return null; const x = a.slice().sort((p, q) => p - q), k = x.length; return k % 2 ? x[k >> 1] : (x[k / 2 - 1] + x[k / 2]) / 2; };
+  function cycleNums(res) {
+    const cs = res.cycles.map((x) => x.realized), n = cs.length;
+    return { n, avg: n ? cs.reduce((a, b) => a + b, 0) / n : null, med: medianOf(cs), worst: n ? Math.min(...cs) : null, peak: res.summary.peakInvested, mdd: res.summary.mdd, buys: res.summary.buyCount, skipped: res.summary.skipped };
+  }
+  function scaleCfg(cfg, k) { // 수량(기본·추가 규칙)과 최대 투입금을 k배. 주 단위는 정수로 반올림(최소 1주)
+    const c = clone(cfg), q = (v) => (c.qtyMode === 'amount' ? Math.round(num(v, 0) * k) : Math.max(1, Math.round(num(v, 1) * k)));
+    c.qty = q(c.qty); (c.rules || []).forEach((r) => { r.qty = q(r.qty != null ? r.qty : cfg.qty); });
+    if (num(c.maxInvest, 0) > 0) c.maxInvest = Math.round(num(c.maxInvest, 0) * k);
+    return c;
+  }
+  function goalHtml(r, cur) {
+    const closed = r.cycles.length; if (!closed) return '';
+    const base = cycleNums(r), g = bt.goal, calc = g.calc && g.calc.forResult === r ? g.calc : null;
+    const row = (lab, f) => `<tr><td>${lab}</td><td>${f(base)}</td>${calc ? `<td>${f(calc.after)}</td>` : ''}</tr>`;
+    const m = (v) => (v == null ? '-' : money(v, cur)), mm = (v) => (v == null ? '-' : fmtMoney(v, cur));
+    return `<details class="box goal" data-bt-open="goal" ${bt.open.goal ? 'open' : ''}><summary><b>희망 사이클 수익으로 금액 조정</b> <small class="muted">사이클 평균 ${base.avg == null ? '-' : fmtMoney(base.avg, cur)} (청산 ${closed}개)</small></summary>
+      <p class="hint">한 사이클(첫 매수 → 전량 매도)에서 벌고 싶은 대략의 금액을 넣으면, 지금 전략의 사이클 평균 손익을 기준으로 <b>수량·최대 투입금을 같은 배율로</b> 키우거나 줄여 줍니다(조건·매수 시점은 그대로). 정확히 맞지는 않고 과거 평균 기준입니다. 손실도 같은 배율로 커집니다.</p>
+      <div class="row gap wrap"><label class="mini">희망 사이클 수익<input id="goalInput" class="inp" inputmode="numeric" value="${esc(g.target)}" placeholder="예: 100000" style="width:130px"><small>${cur === 'USD' ? '달러' : '원'}</small></label><button type="button" class="btn primary" data-act="btGoalCalc">계산</button></div>
+      ${calc ? `<p class="goalsum">${calc.err ? `<span class="neg">${esc(calc.err)}</span>` : `배율 <b>×${calc.k.toFixed(2)}</b> → 기본 수량 ${fmtNum(calc.cfg.qty, 0)}${calc.cfg.qtyMode === 'amount' ? '원' : '주'}${(calc.cfg.rules || []).length ? ` · 규칙 수량 ${(calc.cfg.rules || []).map((x) => fmtNum(x.qty, 0)).join(' · ')}` : ''}${num(calc.cfg.maxInvest, 0) > 0 ? ` · 최대 투입금 ${fmtMoney(num(calc.cfg.maxInvest, 0), cur)}` : ''}`}</p>
+      ${calc.err ? '' : `<div class="tablewrap"><table class="mini"><thead><tr><th></th><th>지금</th><th>조정 후(다시 돌린 결과)</th></tr></thead><tbody>
+        ${row('사이클 평균 손익', (x) => m(x.avg))}${row('사이클 중앙값', (x) => m(x.med))}${row('최악 사이클', (x) => m(x.worst))}${row('최대 투입금', (x) => mm(x.peak))}${row('최대 낙폭', (x) => m(x.mdd))}${row('매수 횟수', (x) => String(x.buys))}
+      </tbody></table></div>
+      ${calc.after.skipped ? `<p class="hint warn">한도에 막혀 건너뛴 매수가 ${calc.after.skipped}회 있어 목표와 차이가 날 수 있습니다.</p>` : ''}${calc.cfg.qtyMode !== 'amount' ? '<p class="hint">주 단위는 정수로 반올림하고 주가가 달라 오차가 커질 수 있습니다. 금액 단위에서 더 잘 맞습니다.</p>' : ''}
+      <p class="hint warn">최악 사이클 손실과 최대 낙폭도 같이 커집니다. 감당 가능한 금액인지 확인하세요.</p>
+      <div class="row gap wrap"><button type="button" class="btn primary" data-act="btGoalApply">이 금액으로 적용하고 다시 실행</button></div>`}` : ''}
+    </details>`;
+  }
   // 사이클(첫 매수 → 보유 순번 전부 매도) 요약: 청산까지 몇 번·얼마·몇 주를 샀는지(평균·최대)와 사이클별 목록(눌러서 펼침)
   function cycleSection(r, cur) {
     const cs = r.cycleStats, oc = r.openCycle, cfg = r.cfg;
@@ -887,6 +919,22 @@
     btPurgeClose: () => { bt.purge = null; A.render(); },
     btPurgeFiles: (el) => { if (bt.purge) { bt.purge.files = !!el.checked; if (el.checked && !confirm('저장소의 이 종목 데이터 파일(시세·수급·재무·공시·뉴스)을 지웁니다. 복구가 어렵고 다시 받으려면 오래 걸립니다. 체크할까요?')) { el.checked = false; bt.purge.files = false; } A.render(); } },
     btDSDel: () => { if (isRepoId(bt.datasetId)) return toast('자동 수집 데이터는 삭제하지 않습니다. 수집 대상에서 빼면 목록에서 사라집니다.', true); if (!confirm('이 가격 데이터를 삭제할까요?')) return; const ds = loadDS(); delete ds[bt.datasetId]; saveDS(ds); bt.datasetId = null; bt.result = null; bt.val = null; bt.cmp = null; A.render(); },
+    btGoalCalc: () => {
+      const r = bt.result, ds = curDS(); if (!r || !ds) return;
+      const raw = String((document.getElementById('goalInput') || {}).value || '').replace(/[^0-9.]/g, ''), target = Number(raw); bt.goal.target = raw;
+      const base = cycleNums(r), set = (o) => { bt.goal.calc = Object.assign({ forResult: r }, o); A.render(); };
+      if (!(target > 0)) { bt.goal.calc = null; return toast('희망 사이클 수익을 숫자로 입력하세요', true); }
+      if (!(base.avg > 0)) return set({ err: '지금 전략의 사이클 평균 손익이 0 이하라서 배율을 계산할 수 없습니다. 먼저 평균이 이익인 전략으로 만든 뒤 시도하세요.' });
+      let k = target / base.avg; const cap = 50; if (k > cap) k = cap; if (k < 0.02) k = 0.02;
+      const cfg = scaleCfg(r.cfg, k), res = SM.runBacktest(ds.data, cfg, A.getState().settings);
+      if (res.error) return set({ err: res.error });
+      set({ k, cfg, after: cycleNums(res) });
+    },
+    btGoalApply: () => {
+      const calc = bt.goal.calc; if (!calc || calc.err || !calc.cfg) return;
+      bt.cfg.qty = calc.cfg.qty; (bt.cfg.rules || []).forEach((x, i) => { if (calc.cfg.rules[i]) x.qty = calc.cfg.rules[i].qty; }); if (num(bt.cfg.maxInvest, 0) > 0) bt.cfg.maxInvest = calc.cfg.maxInvest;
+      bt.goal.calc = null; toast('수량과 최대 투입금을 바꾸고 다시 실행합니다'); if (A.handlers.btRun) A.handlers.btRun();
+    },
     btRuleAdd: () => { const rs = rulesOf(), q = Number(bt.cfg.qty) > 0 ? Number(bt.cfg.qty) * 2 : 20; rs.push({ qty: q, growth: 1, maxLots: Number(bt.cfg.maxLots) > 0 ? 1 : 0, minGap: bt.cfg.minGap != null ? bt.cfg.minGap : 0, mode: 'AND', conds: [], expr: { op: 'AND', items: [] } }); bt.condOpen = ''; bt.wrap = null; A.render(); },
     btRuleDel: (el) => { const rs = rulesOf(); rs.splice(Number(el.dataset.v), 1); bt.condOpen = ''; bt.wrap = null; bt.result = null; A.render(); },
     btDel: (el) => {

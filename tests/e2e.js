@@ -416,6 +416,24 @@ function fixtures() {
         const url2 = await page.evaluate(() => { SM.app.ui.bt.purge = { code: '003490', files: false }; SM.app.render(); return document.querySelector('.purge a.btn').getAttribute('href'); });
         const js2 = JSON.parse((decodeURIComponent(url2.split('body=')[1]).match(/```json\s*([\s\S]*?)```/) || [])[1]); ok('파일 삭제를 체크하지 않으면 purge가 없음(목록에서만 제거)', js2.purge === undefined && js2.stocks.length === 1, js2);
         await page.evaluate(() => { SM.app.ui.bt.purge = null; SM.app.ui.bt.repo.initP = null; SM.app.render(); }); await page.click('[data-act=btRepoRefresh]').catch(() => {}); await page.waitForTimeout(400); }
+      { // 희망 사이클 수익: 수량·최대 투입금을 같은 배율로 조정
+        await page.evaluate(() => { const b = SM.app.ui.bt, mk = (t, o) => Object.assign({ type: t }, o); Object.assign(b.cfg, { qtyMode: 'amount', qty: 200000, growth: 1, maxLots: 1, maxInvest: 600000, minGap: 0, rules: [] }); b.cfg.entries.expr = { op: 'AND', items: [mk('vol', { n: 1 })] }; b.cfg.entries.conds = SM.exprLeaves(b.cfg.entries.expr); b.cfg.exits.expr = { op: 'OR', items: [mk('avgPct', { dir: 'up', pct: 1 })] }; b.cfg.exits.conds = SM.exprLeaves(b.cfg.exits.expr); SM.app.render(); });
+        await page.click('[data-act=btRun]'); await page.waitForTimeout(1500); await page.waitForSelector('details.goal', { timeout: 10000 }); await page.waitForTimeout(300);
+        const base = await page.evaluate(() => { const r = SM.app.ui.bt.result; return { n: r.cycles.length, avg: r.cycles.reduce((a, x) => a + x.realized, 0) / r.cycles.length }; });
+        ok('결과에 “희망 사이클 수익으로 금액 조정” 칸이 있음(사이클 평균 표시)', (await page.textContent('details.goal summary')).includes('사이클 평균') && base.n > 0, base);
+        await page.evaluate(() => { document.querySelector('details.goal').open = true; });
+        await page.fill('#goalInput', '0'); await page.click('[data-act=btGoalCalc]'); await page.waitForTimeout(100);
+        ok('0이나 빈 값은 계산하지 않고 안내', (await page.$('.goalsum')) === null);
+        ok('청산된 사이클이 있고 평균이 이익(계산 가능)', base.avg > 0, base);
+        if (base.avg > 0) {
+          const target = Math.round(base.avg * 3); await page.fill('#goalInput', String(target)); await page.click('[data-act=btGoalCalc]'); await page.waitForSelector('.goalsum');
+          const g = await page.evaluate(() => { const c = SM.app.ui.bt.goal.calc; return { k: c.k, qty: c.cfg.qty, mi: c.cfg.maxInvest, avg: c.after.avg, err: c.err }; });
+          ok('배율 약 3배: 수량 약 60만 원 · 최대 투입금 약 180만 원으로 조정하고 다시 돌린 평균이 목표 근처', !g.err && Math.abs(g.k - 3) < 0.05 && Math.abs(g.qty / 600000 - 1) < 0.01 && Math.abs(g.mi / 1800000 - 1) < 0.01 && Math.abs(g.avg / target - 1) < 0.25, g);
+          ok('지금/조정 후 표와 위험 경고가 보임', /조정 후/.test(await page.textContent('.goal')) && /최악 사이클 손실/.test(await page.textContent('.goal')));
+          await page.click('[data-act=btGoalApply]'); await page.waitForSelector('table.cyc', { timeout: 10000 }); await page.waitForTimeout(300);
+          ok('적용: 전략 설정의 수량·최대 투입금이 바뀌고 다시 실행됨', await page.evaluate(() => { const b = SM.app.ui.bt; return Math.abs(Number(b.cfg.qty) / 600000 - 1) < 0.01 && Math.abs(Number(b.cfg.maxInvest) / 1800000 - 1) < 0.01 && Number(b.result.cfg.qty) === Number(b.cfg.qty); }));
+        }
+        await page.evaluate(() => { const b = SM.app.ui.bt; Object.assign(b.cfg, { qty: 200000, maxInvest: 0, maxLots: 5, growth: 2 }); b.result = null; b.goal = { target: '', calc: null }; SM.app.render(); }); }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');
         await page.evaluate(() => { const o = SM.app.ui.bt.cfg, r = SM.app.ui.bt.repo && SM.app.ui.bt.repo.cache['003490']; const d = JSON.parse(JSON.stringify(r.data)); const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); ds.extra1 = { name: '추가 종목(테스트)', market: 'KR', added: Date.now(), data: d }; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); SM.app.render(); void o; });

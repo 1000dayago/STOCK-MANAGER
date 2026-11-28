@@ -304,6 +304,16 @@ t('기본 제공 예시: 금액 단위·한도 200만, 볼린저 합친 고정�
   const c = [100, 98, 90, 91, 80, 81, 82, 83, 84, 85, 86], d = { d: [], o: c.slice(), h: c.slice(), l: c.slice(), c: c.slice(), v: c.map(() => 100), hasVol: true, hasHL: true }, dt = new Date('2025-03-03'); c.forEach(() => { d.d.push(dt.toISOString().slice(0, 10)); dt.setDate(dt.getDate() + 1); });
   for (const e of SM.EXAMPLES) assert(!SM.runBacktest(d, e.mk(), S).error, e.id);
 });
+t('희망 사이클 수익: 금액 단위에서는 수량·한도를 k배 하면 사이클 평균 손익도 거의 k배(조건·매수 시점 그대로)', () => {
+  const c = [], dt = new Date('2025-01-02'); let v = 100; const d = { d: [], o: [], h: [], l: [], c: [], v: [], hasVol: true, hasHL: true };
+  for (let i = 0; i < 160; i++) { v = 100 + 12 * Math.sin(i / 6) + (i % 7) * 0.4; d.c.push(v); d.o.push(v); d.h.push(v); d.l.push(v); d.v.push(1000); d.d.push(dt.toISOString().slice(0, 10)); dt.setDate(dt.getDate() + 1); void c; }
+  const cfg = Object.assign(SM.blankCfg(), { qtyMode: 'amount', qty: 100000, growth: 1, maxLots: 2, minGap: 0, maxInvest: 400000, fill: 'close', entries: { mode: 'AND', conds: [{ type: 'retN', n: 3, op: 'lte', v: -3 }] }, exits: { mode: 'OR', conds: [{ type: 'avgPct', dir: 'up', pct: 4 }] } });
+  const avg = (r) => r.cycles.reduce((a, x) => a + x.realized, 0) / r.cycles.length;
+  const r1 = SM.runBacktest(d, cfg, S); assert(r1.cycles.length >= 3 && avg(r1) > 0, 'cycles ' + r1.cycles.length);
+  const k = 3, c3 = JSON.parse(JSON.stringify(cfg)); c3.qty = cfg.qty * k; c3.maxInvest = cfg.maxInvest * k;
+  const r3 = SM.runBacktest(d, c3, S); assert.equal(r3.cycles.length, r1.cycles.length);
+  const ratio = avg(r3) / avg(r1); assert(Math.abs(ratio - k) < 0.2, '비율 ' + ratio.toFixed(2));
+});
 t('재생: cutRaw는 모든 배열을 같은 길이로 자름', () => {
   const raw = { d: ['2025-01-01', '2025-01-02', '2025-01-03'], o: [1, 2, 3], h: [1, 2, 3], l: [1, 2, 3], c: [1, 2, 3], v: [1, 1, 1], frgn: [5, null, 7], hasVol: true, flowUnit: 'shares' };
   const a = SM.cutRaw(raw, '2025-01-02'); assert.deepEqual(a.d, ['2025-01-01', '2025-01-02']); assert.deepEqual(a.frgn, [5, null]); assert.equal(a.hasVol, true); assert.equal(a.flowUnit, 'shares');

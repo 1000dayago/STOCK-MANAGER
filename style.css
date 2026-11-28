@@ -1081,3 +1081,18 @@ table.cyc table.cycmini th.c-why, table.cyc table.cycmini td.c-why { min-width: 
 .fmgr { margin: 8px 0 4px; padding: 8px 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
 .fmgr .dslist .inp { flex: 1 1 120px; min-width: 0; }
 .stratbar select#stratFolder { max-width: 150px; }
+
+/* 희망 사이클 수익 */
+.goal { margin-top: 10px; } .goal .goalsum { margin: 8px 0 4px; font-size: 13.5px; }
+.goal label.mini { display: inline-flex; flex-direction: column; gap: 2px; }
+
+/* 전략 불러오기·저장 줄 정리: 폴더 칩 / 전략 목록 / 이름 / (폴더 선택 + 버튼) 을 각각 한 줄씩, 좁아도 겹치지 않게 */
+.stratsave { display: flex; flex-direction: column; gap: 8px; }
+.stratsave .folders { margin: 0; }
+.stratsave .folders .chips { margin: 0; gap: 6px; }
+.stratsave .folders .chip { flex: 0 0 auto; padding: 6px 12px; line-height: 1.2; white-space: nowrap; }
+.stratsave .stratbar { margin: 0; gap: 6px; align-items: center; }
+.stratsave .stratbar select.inp, .stratsave .stratbar > .inp { flex: 1 1 100%; min-width: 0; width: 100%; }
+.stratsave .stratact select#stratFolder { flex: 1 1 130px; width: auto; max-width: none; min-width: 110px; }
+.stratsave .stratact .btn { flex: 0 0 auto; white-space: nowrap; }
+.stratsave .stratnote, .stratsave + .stratnote { margin: 0 0 6px; }
