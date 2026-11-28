@@ -601,8 +601,9 @@
     };
     canvas.addEventListener('wheel', (e) => {
       if (!S.bars || !S.geom) return;
+      if (!(e.ctrlKey || e.metaKey)) return; // 그냥 휠은 화면(페이지) 스크롤에 양보, Ctrl(맥은 ⌘)+휠일 때만 확대·축소(트랙패드 핀치도 Ctrl+휠로 들어옴)
       e.preventDefault();
-      const a = anchorOf(e.clientX); zoomTo(a, S.count * (e.deltaY > 0 ? 1 / 1.18 : 1.18)); // 휠을 아래로 굴리면 확대, 위로 굴리면 축소
+      const a = anchorOf(e.clientX); zoomTo(a, S.count * (e.deltaY > 0 ? 1 / 1.18 : 1.18)); // Ctrl+휠을 아래로 굴리면 확대, 위로 굴리면 축소
     }, { passive: false });
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => draw()) : null;
     if (ro) ro.observe(host);

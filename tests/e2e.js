@@ -252,11 +252,13 @@ function fixtures() {
         const dateAt = (x) => page.evaluate((cx) => { const c = document.querySelector('#chartHost canvas'), r = c.getBoundingClientRect(), st = SM.app._chart().state, g = st.geom, i = Math.floor(g.from + (cx - r.left - g.PL) / g.bw); return { d: st.bars.d[Math.max(0, Math.min(st.bars.d.length - 1, i))], count: st.count }; }, x);
         for (const frac of [0.25, 0.6]) {
           const x = cb.x + cb.width * frac; await page.mouse.move(x, cb.y + 120); await page.waitForTimeout(80);
-          const b0 = await dateAt(x); await page.mouse.wheel(0, 300); await page.waitForTimeout(150); const b1 = await dateAt(x); await page.mouse.wheel(0, -300); await page.mouse.wheel(0, -300); await page.waitForTimeout(150); const b2 = await dateAt(x);
+          const b0 = await dateAt(x); await page.keyboard.down('Control'); await page.mouse.wheel(0, 300); await page.waitForTimeout(150); await page.keyboard.up('Control'); const b1 = await dateAt(x); await page.keyboard.down('Control'); await page.mouse.wheel(0, -300); await page.mouse.wheel(0, -300); await page.keyboard.up('Control'); await page.waitForTimeout(150); const b2 = await dateAt(x);
           const di = (a, b) => Math.abs(new Date(a).getTime() - new Date(b).getTime()) / 86400000;
-          ok(`휠을 아래로 굴리면 확대(커서 ${Math.round(frac * 100)}% 지점): 봉 수가 줄었는데도 커서 아래 날짜가 그대로(±3일)`, b1.count < b0.count && di(b0.d, b1.d) <= 3, [b0, b1]);
-          ok(`휠을 위로 굴리면 축소(커서 ${Math.round(frac * 100)}% 지점): 봉 수가 늘었는데도 커서 아래 날짜가 그대로(±5일)`, b2.count > b1.count && di(b0.d, b2.d) <= 5, [b0, b2]);
+          ok(`Ctrl+휠을 아래로 굴리면 확대(커서 ${Math.round(frac * 100)}% 지점): 봉 수가 줄었는데도 커서 아래 날짜가 그대로(±3일)`, b1.count < b0.count && di(b0.d, b1.d) <= 3, [b0, b1]);
+          ok(`Ctrl+휠을 위로 굴리면 축소(커서 ${Math.round(frac * 100)}% 지점): 봉 수가 늘었는데도 커서 아래 날짜가 그대로(±5일)`, b2.count > b1.count && di(b0.d, b2.d) <= 5, [b0, b2]);
         }
+        { const c0 = await page.evaluate(() => SM.app._chart().state.count), y0 = await page.evaluate(() => scrollY); await page.mouse.move(cb.x + cb.width * 0.5, cb.y + 120); await page.mouse.wheel(0, 240); await page.waitForTimeout(250);
+          ok('Ctrl 없이 휠만 굴리면 차트가 확대·축소되지 않고(봉 수 그대로) 페이지가 스크롤됨', (await page.evaluate(() => SM.app._chart().state.count)) === c0 && (await page.evaluate(() => scrollY)) !== y0, [c0, y0]); await page.evaluate((y) => scrollTo(0, y), y0); await page.waitForTimeout(100); }
         // 마우스 우클릭 구간 확대: 시작점에서 오른쪽으로 끌면 그 구간 확대, 왼쪽으로 끌면 원래 화면
         await page.evaluate(() => SM.app._chart().resetZoom()); await page.waitForTimeout(80);
         const st = () => page.evaluate(() => { const s = SM.app._chart().state; return { count: s.count, end: s.end, cross: s.cross }; }), x0 = cb.x + cb.width * 0.4, y0 = cb.y + 120, s0 = await st();
