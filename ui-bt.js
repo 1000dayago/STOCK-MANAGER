@@ -355,7 +355,7 @@
     return `<div class="rset">${f('qty', '수량', u, 96)}${f('growth', '배수', '배', 46)}${f('maxLots', '최대', '회', 46)}${f('minGap', '간격', '일', 46)}</div>`;
   }
   /* ---------- 기본 제공 전략: 물타기 기본값과 한국전력 탐색 예시 5가지를 ‘저장된 전략’에 한 번만 넣어 둠(지워도 다시 들어오지 않음) ---------- */
-  const SEED_VER = 4; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’
+  const SEED_VER = 5; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로
   function seedStrategies() {
     const stt = A.getState(); if (!stt || !Array.isArray(stt.strategies)) return;
     if (!Array.isArray(stt.seeded)) stt.seeded = [];
@@ -370,7 +370,7 @@
     }
     if (changed) A.save();
   }
-  const SEED_ORDER = ['seed-k-bb', 'seed-k-bb-merge', 'seed-mg', 'seed-k-dip5', 'seed-k-rsi', 'seed-k-ma20', 'seed-k-ma60']; // 기본 제공 전략의 목록 순서(볼린저 하단이 맨 위)
+  const SEED_ORDER = ['seed-k-bb', 'seed-k-bb-merge', 'seed-up-stoch', 'seed-up-gc', 'seed-down-stoch', 'seed-down-streak', 'seed-mg', 'seed-k-dip5', 'seed-k-rsi', 'seed-k-ma20', 'seed-k-ma60']; // 기본 제공 전략의 목록 순서(볼린저 하단이 맨 위)
   const orderedStrats = (list) => { const rank = (x) => { const i = SEED_ORDER.indexOf(x.id); return i < 0 ? 1e6 : i; }; return list.map((x, i) => [x, i]).sort((a, b) => (rank(a[0]) - rank(b[0])) || (a[1] - b[1])).map((q) => q[0]); }; // 기본 제공이 먼저, 내 전략은 저장한 순서대로
   const stratNote = (list) => { const x = list.find((q) => q.id === bt.strategyId); return x && x.note ? `<details class="stratnote"><summary>전략 설명 · 시험값</summary><p class="hint">${esc(x.note)}</p></details>` : ''; }; // 길어서 기본은 접어 둠
   A.renderers.btMain = function () {
