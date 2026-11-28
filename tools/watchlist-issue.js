@@ -54,11 +54,13 @@ function applyWatchlist(body, existing) {
     out.stocks.push(item);
   }
   if (!out.stocks.length) return { ok: false, error: '반영할 국내 종목(6자리 코드)이 없어 기존 목록을 그대로 두었습니다.' };
+  // 저장소 파일까지 지울 종목(purge): 6자리 코드이면서 새 목록에 없는 것만(목록에 남는 종목의 파일은 지우지 않음)
+  const purge = [...new Set((Array.isArray(req.purge) ? req.purge : []).map((c) => String(c || '').trim()).filter((c) => /^[0-9A-Z]{6}$/.test(c) && !seen.has(c)))];
   const nameOf = (c) => (out.stocks.find((x) => x.code === c) || exStocks.get(c) || { name: c }).name;
   const added = out.stocks.filter((s) => !exStocks.has(s.code)).map((s) => s.name);
   const removed = [...exStocks.keys()].filter((c) => !seen.has(c)).map(nameOf);
   const optsChanged = (ex.years || null) !== (out.years || null) || (ex.from || null) !== (out.from || null) || (ex.to || null) !== (out.to || null);
-  return { ok: true, json: JSON.stringify(out, null, 2) + '\n', list: out, added, removed, skipped, optsChanged, kept: out.stocks.length - added.length };
+  return { ok: true, json: JSON.stringify(out, null, 2) + '\n', list: out, added, removed, skipped, optsChanged, purge, purgeNames: purge.map((c) => (exStocks.get(c) || { name: c }).name), kept: out.stocks.length - added.length };
 }
 
 function commentFor(r) {
@@ -66,6 +68,7 @@ function commentFor(r) {
   const range = r.list.from || r.list.to ? `${r.list.from || '(최근 ' + (r.list.years || 3) + '년 전부터)'} ~ ${r.list.to || '오늘'}` : `최근 ${r.list.years || 3}년`;
   return ['수집 대상 목록을 **반영했습니다.**', '', `- 대상 종목: ${r.list.stocks.length}개 (${r.list.stocks.map((s) => `${s.name} ${s.code}`).join(', ')})`,
     `- 새로 추가: ${r.added.length ? r.added.join(', ') : '없음'}`, `- 목록에서 빠짐: ${r.removed.length ? r.removed.join(', ') : '없음'}`, `- 수집 기간: ${range}`,
+    ...(r.purge && r.purge.length ? [`- 저장소 데이터 파일 삭제: ${r.purgeNames.join(', ')} (data/prices·flow·fin·events·dart·news 의 해당 종목 파일)`] : []),
     ...(r.skipped.length ? [`- 제외된 항목(국내 6자리 코드가 아님): ${r.skipped.join(', ')}`] : []),
     '', '“자료 수집”을 바로 실행했습니다. 새 종목은 1~2분 뒤 `data/` 폴더와 앱의 자동 수집 카드에 나타납니다.'].join('\n');
 }
@@ -78,7 +81,7 @@ function main() {
   if (r.ok) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, r.json); }
   const resultFile = process.env.RESULT_FILE || path.join(process.env.RUNNER_TEMP || '/tmp', 'watchlist-result.md');
   fs.writeFileSync(resultFile, commentFor(r) + '\n');
-  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `ok=${r.ok ? 'true' : 'false'}\nresult_file=${resultFile}\n`);
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `ok=${r.ok ? 'true' : 'false'}\nresult_file=${resultFile}\npurge=${r.ok && r.purge ? r.purge.join(',') : ''}\n`);
   console.log(r.ok ? `반영: 종목 ${r.list.stocks.length}개 (추가 ${r.added.length}, 제외 ${r.removed.length})` : `반영 안 함: ${r.error}`);
 }
 

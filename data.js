@@ -23,6 +23,7 @@
     const list = Array.isArray(w) ? w : (w && w.stocks) || [];
     return list.filter((s) => s && /^[0-9A-Z]{6}$/.test(String(s.code))).map((s) => ({ code: String(s.code), name: s.name || String(s.code) }));
   };
+  D.watchRaw = (force) => memo('watch', () => get('data/watchlist.json'), force); // 저장소의 수집 대상 파일 원본(기간 설정 포함)
   D.status = (force) => memo('status', () => get('data/status.json'), force);
   D.news = (c, force) => memo('news' + c, () => get(`data/news/${c}.json`), force);
   D.dart = (c, force) => memo('dart' + c, () => get(`data/dart/${c}.json`), force);

@@ -32,6 +32,17 @@ jobs:
         env:
           ISSUE_BODY: ${{ github.event.issue.body }}
         run: node tools/watchlist-issue.js
+      - name: 저장소 데이터 파일 삭제(요청한 종목만)
+        if: steps.apply.outputs.ok == 'true' && steps.apply.outputs.purge != ''
+        env:
+          PURGE: ${{ steps.apply.outputs.purge }}
+        run: |
+          for c in $(echo "$PURGE" | tr ',' ' '); do
+            if echo "$c" | grep -Eq '^[0-9A-Z]{6}$'; then
+              git rm -q --ignore-unmatch "data/prices/$c.csv" "data/flow/$c.csv" "data/fin/$c.json" "data/events/$c.json" "data/dart/$c.json" "data/news/$c.json"
+              echo "삭제: $c"
+            fi
+          done
       - name: 변경 사항 저장
         if: steps.apply.outputs.ok == 'true'
         run: |

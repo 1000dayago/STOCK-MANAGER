@@ -1063,3 +1063,21 @@ table.cyc table.cycmini th.c-why, table.cyc table.cycmini td.c-why { min-width: 
 .chartbar .chartname:empty { display: none; }
 .chartbar .chartname b { font-size: 15px; }
 .chartbar .chartname small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* 데이터 삭제 · 정리 */
+.dslist { list-style: none; margin: 4px 0 8px; padding: 0; }
+.dslist li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid var(--line); }
+.dslist li:first-child { border-top: 0; } .dslist .grow { flex: 1 1 160px; min-width: 0; }
+.purge { margin: 8px 0; padding: 10px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 10%, var(--card)); }
+.purge .chk { display: block; margin: 6px 0; font-size: 13px; }
+
+/* 전략 폴더 */
+.folders { margin: 0 0 6px; }
+.folders .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.folders .chip { display: inline-flex; align-items: center; gap: 4px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.folders .chip small { color: var(--muted); }
+.folders .chip.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 700; } .folders .chip.on small { color: inherit; opacity: .85; }
+.folders .chip.add { border-style: dashed; color: var(--accent); }
+.fmgr { margin: 8px 0 4px; padding: 8px 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
+.fmgr .dslist .inp { flex: 1 1 120px; min-width: 0; }
+.stratbar select#stratFolder { max-width: 150px; }

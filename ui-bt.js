@@ -14,7 +14,7 @@
     catch (e) { toast('가격 데이터를 저장할 공간이 부족합니다. 안 쓰는 데이터를 삭제하세요.', true); return false; }
   }
   const newImp = () => ({ stockId: '', autoNote: '', text: '', headerLine: '', an: null, fileNames: [], dest: 'new', destId: '', name: '', market: 'KR', useAdj: true, unit: '' });
-  const bt = (A.ui.bt = { datasetId: null, cfg: presetCfg(), result: null, val: null, cmp: null, warn: [], validate: false, splitPct: 70, strategyId: '', simTab: 'bt', picker: null, pickGroup: '', all: null, allBusy: false, wrap: null, condOpen: '', stockId: '', imp: newImp() });
+  const bt = (A.ui.bt = { datasetId: null, cfg: presetCfg(), result: null, val: null, cmp: null, warn: [], validate: false, splitPct: 70, strategyId: '', folder: '*', folderMgr: false, open: {}, simTab: 'bt', picker: null, pickGroup: '', all: null, allBusy: false, wrap: null, condOpen: '', stockId: '', imp: newImp() });
   const MAP_KEY = 'stockmgr.colmaps';
   const loadMaps = () => { try { return JSON.parse(localStorage.getItem(MAP_KEY) || '{}'); } catch (e) { return {}; } };
   function rememberCols(an) { try { const m = loadMaps(); m[an.signature] = an.cols; localStorage.setItem(MAP_KEY, JSON.stringify(m)); } catch (e) { /* ignore */ } }
@@ -66,14 +66,20 @@
     for (const k of Object.keys(o)) { const e = o[k]; if (e && e.data && !e.data.splitAdjusted) { const r = SM.adjustSplits(e.data); if (r.events.length) o[k] = Object.assign({}, e, { data: r.data }); } }
     return o;
   };
+  // 내 기기에서만 숨긴 자동 수집 종목(저장소 파일은 그대로)
+  const HID_KEY = 'stockmgr.hiddenRepo';
+  const hiddenRepo = () => { try { const a = JSON.parse(localStorage.getItem(HID_KEY) || '[]'); return Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []; } catch (e) { return []; } };
+  const setHiddenRepo = (a) => { try { localStorage.setItem(HID_KEY, JSON.stringify([...new Set(a)])); } catch (e) { /* 저장 못 해도 이번 화면에서는 숨김 */ } };
   A.btRepoInit = (force) => {
     if (repo.initP && !force) return repo.initP;
     repo.loading = true;
     repo.initP = (async () => {
       try {
         const wl = await SM.data.watchlist(force);
-        const st = wl.length ? await SM.data.status(force) : null;
-        repo.list = wl.filter((w) => st && st.stocks && st.stocks[w.code] && st.stocks[w.code].prices && st.stocks[w.code].prices.ok)
+        try { repo.raw = await SM.data.watchRaw(force); } catch (e) { repo.raw = null; }
+        const st = wl.length ? await SM.data.status(force) : null, hid = hiddenRepo();
+        repo.all = wl.map((w) => ({ code: w.code, name: w.name, hidden: hid.includes(w.code), ok: !!(st && st.stocks && st.stocks[w.code] && st.stocks[w.code].prices && st.stocks[w.code].prices.ok) }));
+        repo.list = wl.filter((w) => !hid.includes(w.code) && st && st.stocks && st.stocks[w.code] && st.stocks[w.code].prices && st.stocks[w.code].prices.ok)
           .map((w) => ({ code: w.code, name: w.name, prices: st.stocks[w.code].prices, flow: st.stocks[w.code].flow && st.stocks[w.code].flow.ok ? st.stocks[w.code].flow : null }));
         repo.updatedAt = st ? st.updatedAt : ''; repo.err = '';
       } catch (e) { repo.err = '저장소의 수집 목록을 읽지 못했습니다.'; }
@@ -277,6 +283,34 @@
     const pe = document.querySelector(`#cnd-${g} .sent-plain`); if (pe) pe.innerHTML = `${exprPlain(g, getSide(g).expr)} 일 때 ${g !== 'exits' ? '매수' : '매도'}`;
   }
 
+  /* ---------- 데이터 삭제 · 정리: 내 기기 데이터 삭제 / 자동 수집 종목 숨기기 · 수집 대상에서 제거(저장소 파일 삭제 선택) ---------- */
+  function purgeJson(code, files) {
+    const raw = repo.raw && !Array.isArray(repo.raw) ? repo.raw : { stocks: repo.raw || [] }, out = {};
+    for (const k of ['years', 'from', 'to']) if (raw[k]) out[k] = raw[k];
+    out.stocks = (raw.stocks || []).filter((x) => x && String(x.code) !== code).map((x) => { const o = { code: String(x.code), name: x.name || String(x.code) }; for (const k of ['years', 'from', 'to']) if (x[k]) o[k] = x[k]; return o; });
+    if (files) out.purge = [code];
+    return out;
+  }
+  function purgePanel() {
+    const pg = bt.purge; if (!pg) return '';
+    const w = (repo.all || []).find((x) => x.code === pg.code), nm = w ? w.name : pg.code, json = purgeJson(pg.code, pg.files);
+    const last = !json.stocks.length, u = last ? null : SM.data.issueUrl(JSON.stringify(json));
+    return `<div class="purge"><b>${esc(nm)} <small>${esc(pg.code)}</small> 수집 대상에서 제거</b>
+      <p class="hint">GitHub 이슈 화면이 열리고 <b>초록색 Create</b>만 누르면 목록에서 빠져 더 수집하지 않습니다. 이미 받은 데이터 파일은 그대로 남습니다(저장소 용량만 차지).</p>
+      <label class="chk"><input type="checkbox" data-act="btPurgeFiles" ${pg.files ? 'checked' : ''}> 저장소의 이 종목 데이터 파일(시세·수급·재무·공시·뉴스)도 삭제 <small class="muted">— 복구가 어렵고, 다시 받으려면 수집 기간만큼 오래 걸립니다</small></label>
+      ${last ? '<p class="hint warn">수집 대상이 이 종목 하나뿐이라 이 방식으로는 제거할 수 없습니다(빈 목록은 반영되지 않음). 다른 종목을 먼저 추가하세요.</p>' : !u ? '<p class="hint warn">GitHub Pages 주소로 열었을 때만 쓸 수 있습니다.</p>' : u.tooLong ? '<p class="hint warn">목록이 너무 길어 이슈로 보낼 수 없습니다.</p>' : `<div class="row gap wrap"><a class="btn primary" href="${esc(u)}" target="_blank" rel="noopener noreferrer">GitHub에서 Create 한 번 (${esc(nm)} 제거${pg.files ? ' + 파일 삭제' : ''})${ic('ext')}</a><button type="button" class="btn sm" data-act="btPurgeClose">닫기</button></div>`}
+      ${last || !u || u.tooLong ? '<div class="row gap wrap"><button type="button" class="btn sm" data-act="btPurgeClose">닫기</button></div>' : ''}</div>`;
+  }
+  function cleanupHtml(ds, keys) {
+    const loc = keys.filter((k) => !isRepoId(k)), all = repo.all || [], hid = all.filter((x) => x.hidden);
+    if (!loc.length && !all.length) return '';
+    const locRows = loc.map((k) => `<li><span class="grow">${esc(dsLabel(k, ds[k]))}${ds[k].data ? ` <small class="muted">${ds[k].data.d.length}일</small>` : ''}</span><button type="button" class="btn sm danger" data-act="btDSDelId" data-id="${esc(k)}">삭제</button></li>`).join('');
+    const rpRows = all.map((x) => `<li><span class="grow">${esc(x.name)} <small class="muted">${esc(x.code)}</small>${x.hidden ? ' <small class="muted">(숨김)</small>' : ''}${x.ok ? '' : ' <small class="muted">(시세 없음)</small>'}</span><button type="button" class="btn sm" data-act="btRepoHide" data-code="${esc(x.code)}">${x.hidden ? '다시 보이기' : '숨기기'}</button><button type="button" class="btn sm danger" data-act="btPurgeOpen" data-code="${esc(x.code)}">수집 대상에서 제거…</button></li>`).join('');
+    return `<details class="box cleanup" data-bt-open="cleanup" ${bt.open.cleanup ? 'open' : ''}><summary>데이터 삭제 · 정리 <small class="muted">${loc.length ? `내 기기 ${loc.length}개` : ''}${loc.length && all.length ? ' · ' : ''}${all.length ? `자동 수집 ${all.length}개${hid.length ? ` (숨김 ${hid.length})` : ''}` : ''}</small></summary>
+      ${loc.length ? `<h4>내 기기에 저장된 데이터</h4><p class="hint">이 기기의 브라우저에만 있는 데이터(CSV·복사해 둔 자동 수집)입니다. 삭제하면 이 기기에서 지워지고 되돌릴 수 없습니다.</p><ul class="dslist">${locRows}</ul>` : ''}
+      ${all.length ? `<h4>자동 수집 데이터(저장소)</h4><p class="hint"><b>숨기기</b>는 이 기기의 목록에서만 감춥니다(저장소·다른 기기는 그대로). <b>수집 대상에서 제거</b>는 저장소의 수집 목록에서 뺍니다.</p><ul class="dslist">${rpRows}</ul>${purgePanel()}` : ''}
+    </details>`;
+  }
   function dsSelectOptions(ds, keys) {
     const o = (k) => `<option value="${esc(k)}" ${k === bt.datasetId ? 'selected' : ''}>${esc(dsLabel(k, ds[k]))}${ds[k].pending ? ' (선택하면 불러옴)' : ''}</option>`;
     const loc = keys.filter((k) => !isRepoId(k)), rp = keys.filter(isRepoId);
@@ -355,7 +389,8 @@
     return `<div class="rset">${f('qty', '수량', u, 96)}${f('growth', '배수', '배', 46)}${f('maxLots', '최대', '회', 46)}${f('minGap', '간격', '일', 46)}</div>`;
   }
   /* ---------- 기본 제공 전략: 물타기 기본값과 한국전력 탐색 예시 5가지를 ‘저장된 전략’에 한 번만 넣어 둠(지워도 다시 들어오지 않음) ---------- */
-  const SEED_VER = 5; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로
+  const SEED_FOLDER = { 'k-bb': '볼린저 하단', 'k-bb-merge': '볼린저 하단', 'up-stoch': '상승장', 'up-gc': '상승장', 'down-stoch': '하락장', 'down-streak': '하락장', 'k-dip5': '급락·저점 매수', 'k-rsi': '급락·저점 매수', 'k-ma20': '급락·저점 매수', 'k-ma60': '급락·저점 매수', mg: '물타기' }; // 관련 있는 전략끼리
+  const SEED_VER = 6; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로 · 6: 폴더(상승장·하락장·볼린저 하단·급락·저점 매수·물타기)
   function seedStrategies() {
     const stt = A.getState(); if (!stt || !Array.isArray(stt.strategies)) return;
     if (!Array.isArray(stt.seeded)) stt.seeded = [];
@@ -364,14 +399,35 @@
     let changed = false;
     for (const d of defs) {
       const sid = 'seed-' + d.id, cur = stt.strategies.find((x) => x.id === sid), body = { name: d.name, note: d.note, cfg: Object.assign(d.cfg, { from: '', to: '' }), seedVer: SEED_VER };
-      if (cur) { if (cur.seedVer !== SEED_VER) { Object.assign(cur, body); changed = true; } continue; } // 기본 제공 전략은 덮어쓰기 대상이 아니므로 새 버전이 나오면 그대로 갱신
+      if (SEED_FOLDER[d.id] && !(stt.stratFolders || (stt.stratFolders = [])).includes(SEED_FOLDER[d.id]) && !cur) { stt.stratFolders.push(SEED_FOLDER[d.id]); changed = true; }
+      if (cur) { if (cur.seedVer !== SEED_VER) { const keepName = cur.renamed ? cur.name : body.name, keepFolder = cur.folder; Object.assign(cur, body, { name: keepName }); cur.folder = keepFolder != null ? keepFolder : (SEED_FOLDER[d.id] || ''); if (cur.folder && !stt.stratFolders.includes(cur.folder)) stt.stratFolders.push(cur.folder); changed = true; } continue; } // 이름을 고쳤거나 폴더를 옮겼다면 그대로 둠 // 기본 제공 전략은 덮어쓰기 대상이 아니므로 새 버전이 나오면 그대로 갱신
       if (stt.seeded.includes(d.id)) continue; // 사용자가 지운 전략은 다시 넣지 않음
-      stt.seeded.push(d.id); changed = true; stt.strategies.push(Object.assign({ id: sid }, body));
+      stt.seeded.push(d.id); changed = true; stt.strategies.push(Object.assign({ id: sid, folder: SEED_FOLDER[d.id] || '' }, body));
     }
     if (changed) A.save();
   }
   const SEED_ORDER = ['seed-k-bb', 'seed-k-bb-merge', 'seed-up-stoch', 'seed-up-gc', 'seed-down-stoch', 'seed-down-streak', 'seed-mg', 'seed-k-dip5', 'seed-k-rsi', 'seed-k-ma20', 'seed-k-ma60']; // 기본 제공 전략의 목록 순서(볼린저 하단이 맨 위)
   const orderedStrats = (list) => { const rank = (x) => { const i = SEED_ORDER.indexOf(x.id); return i < 0 ? 1e6 : i; }; return list.map((x, i) => [x, i]).sort((a, b) => (rank(a[0]) - rank(b[0])) || (a[1] - b[1])).map((q) => q[0]); }; // 기본 제공이 먼저, 내 전략은 저장한 순서대로
+  /* ---------- 전략 폴더(한 단계): 전략의 folder 필드, 빈 폴더는 state.stratFolders 에 보관. bt.folder: '*' 전체 · '' 폴더 없음 · 이름 ---------- */
+  const cleanFolder = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20);
+  const FOLDER_ORDER = ['볼린저 하단', '상승장', '하락장', '급락·저점 매수', '물타기']; // 기본 폴더의 표시 순서(내가 만든 폴더는 그 뒤에 만든 순서대로)
+  const foldersOf = () => { const stt = A.getState(), all = [...new Set([].concat(stt.stratFolders || [], stt.strategies.map((x) => x.folder).filter(Boolean)))], rk = (f) => { const i = FOLDER_ORDER.indexOf(f); return i < 0 ? 1e6 : i; }; return all.map((f, i) => [f, i]).sort((a, b) => (rk(a[0]) - rk(b[0])) || (a[1] - b[1])).map((q) => q[0]); };
+  const inFolder = (x) => bt.folder === '*' || (x.folder || '') === bt.folder;
+  const folderChips = (list) => {
+    const fs = foldersOf(), cnt = (f) => list.filter((x) => (x.folder || '') === f).length, none = list.filter((x) => !x.folder).length;
+    const chip = (v, label, n) => `<button type="button" class="chip ${bt.folder === v ? 'on' : ''}" data-act="btFolderSel" data-v="${esc(v)}">${esc(label)} <small>${n}</small></button>`;
+    return `<div class="folders"><div class="chips">${chip('*', '전체', list.length)}${fs.map((f) => chip(f, f, cnt(f))).join('')}${none && fs.length ? chip('', '폴더 없음', none) : ''}<button type="button" class="chip add" data-act="btFolderMgr" aria-expanded="${!!bt.folderMgr}">${bt.folderMgr ? '폴더 관리 닫기' : '폴더 관리'}</button></div>${bt.folderMgr ? folderMgr(list) : ''}</div>`;
+  };
+  const folderMgr = (list) => `<div class="fmgr"><p class="hint">폴더는 한 단계입니다. 이름을 고치거나 지울 수 있고, 지워도 안의 전략은 남아 “폴더 없음”으로 갑니다. 전략을 다른 폴더로 옮기려면 전략을 불러온 뒤 아래 “이동·이름 변경”을 쓰세요.</p>
+    <ul class="dslist">${foldersOf().map((f) => `<li><input class="inp" data-fold-old="${esc(f)}" value="${esc(f)}" maxlength="20" aria-label="폴더 이름"><small class="muted">${list.filter((x) => (x.folder || '') === f).length}개</small><button type="button" class="btn sm" data-act="btFolderRename" data-f="${esc(f)}">이름 변경</button><button type="button" class="btn sm danger" data-act="btFolderDel" data-f="${esc(f)}">삭제</button></li>`).join('') || '<li class="muted">폴더가 아직 없습니다.</li>'}</ul>
+    <div class="row gap wrap"><input id="newFolder" class="inp" placeholder="새 폴더 이름" maxlength="20"><button type="button" class="btn sm primary" data-act="btFolderAdd">폴더 추가</button></div></div>`;
+  const stratOptions = (list) => { // 선택한 폴더 안의 전략만(전체일 때는 폴더별로 묶음)
+    const opt = (x) => `<option value="${x.id}" ${bt.strategyId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`;
+    if (bt.folder !== '*') return orderedStrats(list.filter(inFolder)).map(opt).join('');
+    const groups = foldersOf().concat(['']), ord = orderedStrats(list);
+    return groups.map((f) => { const m = ord.filter((x) => (x.folder || '') === f); return m.length ? (f || foldersOf().length ? `<optgroup label="${esc(f || '폴더 없음')}">${m.map(opt).join('')}</optgroup>` : m.map(opt).join('')) : ''; }).join('');
+  };
+  const folderSelect = (cur) => `<select id="stratFolder" class="inp" data-change="btFolderPick" aria-label="저장할 폴더"><option value="" ${!cur ? 'selected' : ''}>폴더 없음</option>${foldersOf().map((f) => `<option value="${esc(f)}" ${cur === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}<option value="__new">＋ 새 폴더…</option></select>`;
   const stratNote = (list) => { const x = list.find((q) => q.id === bt.strategyId); return x && x.note ? `<details class="stratnote"><summary>전략 설명 · 시험값</summary><p class="hint">${esc(x.note)}</p></details>` : ''; }; // 길어서 기본은 접어 둠
   A.renderers.btMain = function () {
     seedStrategies();
@@ -398,18 +454,20 @@
       ${cur ? rangeChips(cur) : ''}
       <div class="grid2"><label>시작일<input type="date" data-btc="from" value="${c.from}"></label><label>종료일<input type="date" data-btc="to" value="${c.to}"></label></div>
       ${bt.datasetId && !cur && isRepoId(bt.datasetId) ? '<p class="hint">저장소에서 불러오는 중…</p>' : ''}${cur && cur.repo ? `<p class="hint">${ic('info')} ${repoNote(cur)}</p>` : ''}${dataInfoCard(cur)}` : '<p class="muted">불러온 데이터가 없습니다. 아래 “데이터 불러오기”에서 자동 수집 시세를 복사하거나 CSV 파일을 읽으세요.</p>'}
-      <details class="box" ${keys.length ? '' : 'open'}><summary>데이터 불러오기 · 관리 <small class="muted">(CSV·붙여 넣기·자동 수집)</small></summary>
+      <details class="box" data-bt-open="mgr" ${(bt.open.mgr != null ? bt.open.mgr : !keys.length) ? 'open' : ''}><summary>데이터 불러오기 · 관리 <small class="muted">(CSV·붙여 넣기·자동 수집)</small></summary>
         ${importBlock}
         ${A.getState().stocks.length ? `<h4>내 종목에 데이터 연결</h4>${stockPickHtml()}` : ''}
-        ${keys.length ? `<div class="row gap wrap">${cur && cur.repo ? '' : '<button class="btn sm danger" data-act="btDSDel">선택한 데이터 삭제</button>'}${repo.list.length ? `<button class="btn sm" type="button" data-act="btRepoRefresh">${ic('download')}저장소 새로고침</button>` : ''}</div>` : ''}
+        ${repo.list.length ? `<div class="row gap wrap"><button class="btn sm" type="button" data-act="btRepoRefresh">${ic('download')}저장소 새로고침</button></div>` : ''}
+        ${cleanupHtml(ds, keys)}
       </details>
     </section>
     <h3 class="sim-h">② 전략 <small>저장된 전략을 불러오거나 조건을 직접 조합</small></h3>
     <section class="card">
       <div class="stratsave" aria-label="전략 저장·불러오기">
-        <div class="stratbar"><select class="inp" data-change="btStratPick"><option value="">저장된 전략 불러오기…</option>${orderedStrats(st).map((x) => `<option value="${x.id}" ${bt.strategyId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
-          <input id="stratName" class="inp" placeholder="전략 이름" value="${esc((st.find((x) => x.id === bt.strategyId) || {}).name || '')}">
-          <button class="btn sm primary" data-act="btStratSave">저장</button>${bt.strategyId ? '<button class="btn sm danger" data-act="btStratDel">삭제</button>' : ''}<button class="btn sm" data-act="btStratNew">새로 만들기</button></div>
+        ${folderChips(st)}
+        <div class="stratbar"><select class="inp" data-change="btStratPick"><option value="">${bt.folder === '*' ? '저장된 전략 불러오기…' : `“${esc(bt.folder || '폴더 없음')}” 폴더의 전략 불러오기…`}</option>${stratOptions(st)}</select></div>
+        <div class="stratbar"><input id="stratName" class="inp" placeholder="전략 이름" value="${esc((st.find((x) => x.id === bt.strategyId) || {}).name || '')}">${folderSelect(((st.find((x) => x.id === bt.strategyId) || {}).folder) != null ? (st.find((x) => x.id === bt.strategyId) || {}).folder : (bt.folder === '*' ? '' : bt.folder))}
+          <button class="btn sm primary" data-act="btStratSave">저장</button>${bt.strategyId ? '<button class="btn sm" data-act="btStratMove" title="전략 내용은 그대로 두고 이름과 폴더만 바꿉니다">이동·이름 변경</button><button class="btn sm danger" data-act="btStratDel">삭제</button>' : ''}<button class="btn sm" data-act="btStratNew">새로 만들기</button></div>
       </div>
       ${stratNote(st)}
       ${sgrid(c)}
@@ -425,7 +483,7 @@
         ${bt.validate ? `<div class="row gap wrap"><label class="mini">앞 구간 비율 %<input class="inp" data-btsplit="1" value="${bt.splitPct}" inputmode="numeric" style="width:90px"></label><span class="hint">전체 기간의 앞 ${bt.splitPct}%를 “설정용”, 나머지를 “검증용”으로 나눠 각각 돌립니다.</span></div>` : '<p class="hint">조건과 숫자를 마음껏 바꾸다 보면 과거에만 딱 맞는 설정이 만들어지기 쉽습니다. 이 옵션을 켜면 설정하지 않은 구간에서의 결과를 함께 보여줍니다.</p>'}</div>
       </details>
     </section>
-    <div class="btns runrow"><button class="btn primary runbtn" data-act="btRun" ${cur ? '' : 'disabled'}>시뮬레이션 실행</button>${st.length ? `<button class="btn" data-act="btCmp" ${cur ? '' : 'disabled'}>저장된 전략 모두 비교 (${st.length}개)</button>` : ''}${Object.keys(ds).length > 1 ? `<button class="btn" data-act="btAll" ${bt.allBusy ? 'disabled' : ''}>${bt.allBusy ? '돌리는 중…' : `모든 데이터에 같은 전략 비교 (${Object.keys(ds).length}개)`}</button>` : ''}</div>
+    <div class="btns runrow"><button class="btn primary runbtn" data-act="btRun" ${cur ? '' : 'disabled'}>시뮬레이션 실행</button>${st.filter(inFolder).length ? `<button class="btn" data-act="btCmp" ${cur ? '' : 'disabled'}>${bt.folder === '*' ? '저장된 전략 모두 비교' : `“${esc(bt.folder || '폴더 없음')}” 폴더 전략 비교`} (${st.filter(inFolder).length}개)</button>` : ''}${Object.keys(ds).length > 1 ? `<button class="btn" data-act="btAll" ${bt.allBusy ? 'disabled' : ''}>${bt.allBusy ? '돌리는 중…' : `모든 데이터에 같은 전략 비교 (${Object.keys(ds).length}개)`}</button>` : ''}</div>
     ${bt.all ? allHtml() : ''}${bt.cmp ? cmpHtml() : ''}${bt.val ? valHtml() : ''}${bt.result ? resultHtml() : ''}${pickerHtml()}</div>`;
   };
 
@@ -823,6 +881,11 @@
   const H = A.handlers, C = A.changeHandlers;
   Object.assign(H, {
     btRepoRefresh: async () => { SM.data.clear(); repo.cache = {}; repo.initP = null; await A.btRepoInit(true); toast('저장소의 최신 목록을 읽었습니다'); },
+    btDSDelId: (el) => { const id = el.dataset.id, ds = loadDS(); if (!ds[id] || !confirm(`“${dsLabel(id, ds[id])}” 데이터를 이 기기에서 삭제할까요? 되돌릴 수 없습니다.`)) return; delete ds[id]; saveDS(ds); if (bt.datasetId === id) { bt.datasetId = null; bt.result = null; bt.val = null; bt.cmp = null; } A.render(); toast('삭제했습니다'); },
+    btRepoHide: (el) => { const code = el.dataset.code, h = hiddenRepo(), on = h.includes(code); setHiddenRepo(on ? h.filter((x) => x !== code) : h.concat(code)); if (!on && bt.datasetId === 'repo:' + code) { bt.datasetId = null; bt.result = null; bt.val = null; bt.cmp = null; } repo.initP = null; A.btRepoInit(true); toast(on ? '다시 보이게 했습니다' : '이 기기의 목록에서 숨겼습니다(저장소 데이터는 그대로)'); },
+    btPurgeOpen: (el) => { bt.purge = { code: el.dataset.code, files: false }; A.render(); },
+    btPurgeClose: () => { bt.purge = null; A.render(); },
+    btPurgeFiles: (el) => { if (bt.purge) { bt.purge.files = !!el.checked; if (el.checked && !confirm('저장소의 이 종목 데이터 파일(시세·수급·재무·공시·뉴스)을 지웁니다. 복구가 어렵고 다시 받으려면 오래 걸립니다. 체크할까요?')) { el.checked = false; bt.purge.files = false; } A.render(); } },
     btDSDel: () => { if (isRepoId(bt.datasetId)) return toast('자동 수집 데이터는 삭제하지 않습니다. 수집 대상에서 빼면 목록에서 사라집니다.', true); if (!confirm('이 가격 데이터를 삭제할까요?')) return; const ds = loadDS(); delete ds[bt.datasetId]; saveDS(ds); bt.datasetId = null; bt.result = null; bt.val = null; bt.cmp = null; A.render(); },
     btRuleAdd: () => { const rs = rulesOf(), q = Number(bt.cfg.qty) > 0 ? Number(bt.cfg.qty) * 2 : 20; rs.push({ qty: q, growth: 1, maxLots: Number(bt.cfg.maxLots) > 0 ? 1 : 0, minGap: bt.cfg.minGap != null ? bt.cfg.minGap : 0, mode: 'AND', conds: [], expr: { op: 'AND', items: [] } }); bt.condOpen = ''; bt.wrap = null; A.render(); },
     btRuleDel: (el) => { const rs = rulesOf(); rs.splice(Number(el.dataset.v), 1); bt.condOpen = ''; bt.wrap = null; bt.result = null; A.render(); },
@@ -936,9 +999,32 @@
       const list = strategies();
       const mine = (x) => x && !String(x.id).startsWith('seed-'); // 기본 제공 전략은 덮어쓰지 않고 새 전략으로 저장
       const sel = list.find((x) => x.id === bt.strategyId), ex = mine(sel) ? sel : list.find((x) => mine(x) && x.name === name);
-      if (ex) { ex.name = name; ex.cfg = body; bt.strategyId = ex.id; }
-      else { const n = { id: SM.uid(), name: list.some((x) => x.name === name) ? name + ' (내 전략)' : name, cfg: body }; list.push(n); bt.strategyId = n.id; }
-      A.save(); A.render(); toast('전략을 저장했습니다');
+      const fsel = document.getElementById('stratFolder'), folder = fsel && fsel.value !== '__new' ? cleanFolder(fsel.value) : '';
+      if (ex) { ex.name = name; ex.cfg = body; ex.folder = folder; bt.strategyId = ex.id; }
+      else { const n = { id: SM.uid(), name: list.some((x) => x.name === name) ? name + ' (내 전략)' : name, cfg: body, folder }; list.push(n); bt.strategyId = n.id; }
+      A.save(); A.render(); toast(folder ? `전략을 “${folder}” 폴더에 저장했습니다` : '전략을 저장했습니다');
+    },
+    btFolderSel: (el) => { bt.folder = el.dataset.v; A.render(); },
+    btFolderMgr: () => { bt.folderMgr = !bt.folderMgr; A.render(); },
+    btFolderPick: (el) => { if (el.value !== '__new') return; const nm = cleanFolder(prompt('새 폴더 이름')); if (!nm) { A.render(); return; } const stt = A.getState(); if (!foldersOf().includes(nm)) { stt.stratFolders.push(nm); A.save(); } A.render(); const sel = document.getElementById('stratFolder'); if (sel) sel.value = nm; },
+    btFolderAdd: () => { const el = document.getElementById('newFolder'), nm = cleanFolder(el && el.value); if (!nm) return toast('폴더 이름을 입력하세요', true); if (foldersOf().includes(nm)) return toast('같은 이름의 폴더가 이미 있습니다', true); A.getState().stratFolders.push(nm); A.save(); A.render(); toast(`“${nm}” 폴더를 만들었습니다`); },
+    btFolderRename: (el) => {
+      const old = el.dataset.f, inp = [...document.querySelectorAll('[data-fold-old]')].find((x) => x.dataset.foldOld === old), nm = cleanFolder(inp && inp.value);
+      if (!nm) return toast('폴더 이름을 입력하세요', true); if (nm === old) return toast('이름이 같습니다', true); if (foldersOf().includes(nm)) return toast('같은 이름의 폴더가 이미 있습니다', true);
+      const stt = A.getState(); stt.stratFolders = stt.stratFolders.map((f) => (f === old ? nm : f)); if (!stt.stratFolders.includes(nm)) stt.stratFolders.push(nm); for (const x of stt.strategies) if (x.folder === old) x.folder = nm;
+      if (bt.folder === old) bt.folder = nm; A.save(); A.render(); toast(`폴더 이름을 “${nm}”로 바꿨습니다`);
+    },
+    btFolderDel: (el) => {
+      const f = el.dataset.f, stt = A.getState(), n = stt.strategies.filter((x) => x.folder === f).length;
+      if (!confirm(`“${f}” 폴더를 삭제할까요? ${n ? `안의 전략 ${n}개는 지워지지 않고 “폴더 없음”으로 옮겨집니다.` : '비어 있는 폴더입니다.'}`)) return;
+      stt.stratFolders = stt.stratFolders.filter((x) => x !== f); for (const x of stt.strategies) if (x.folder === f) x.folder = ''; if (bt.folder === f) bt.folder = '*'; A.save(); A.render();
+    },
+    btStratMove: () => { // 전략 내용은 그대로, 이름·폴더만 바꿈(기본 제공 전략도 가능)
+      const x = strategies().find((q) => q.id === bt.strategyId); if (!x) return;
+      const name = (document.getElementById('stratName').value || '').trim(), fsel = document.getElementById('stratFolder'), folder = fsel && fsel.value !== '__new' ? cleanFolder(fsel.value) : (x.folder || '');
+      if (!name) return toast('전략 이름을 입력하세요', true);
+      if (name !== x.name) { x.name = name; x.renamed = true; } x.folder = folder; if (folder && !foldersOf().includes(folder)) A.getState().stratFolders.push(folder);
+      A.save(); A.render(); toast(folder ? `“${folder}” 폴더로 옮겼습니다` : '폴더 없음으로 옮겼습니다');
     },
     btStratDel: () => {
       const list = strategies(), i = list.findIndex((x) => x.id === bt.strategyId);
@@ -994,7 +1080,7 @@
       const ds = curDS();
       if (!ds) return toast('먼저 가격 데이터를 불러오세요', true);
       const base = cfgForRun();
-      bt.cmp = strategies().map((s) => ({ name: s.name, res: SM.runBacktest(ds.data, Object.assign(clone(s.cfg), { from: base.from, to: base.to }), A.getState().settings) }));
+      bt.cmp = strategies().filter(inFolder).map((s) => ({ name: s.name, res: SM.runBacktest(ds.data, Object.assign(clone(s.cfg), { from: base.from, to: base.to }), A.getState().settings) }));
       bt.cmpCur = base.market === 'US' ? 'USD' : 'KRW';
       A.render();
     },
@@ -1136,6 +1222,7 @@
   });
   Object.assign(A.changeHandlers, { btStock: (el) => { A.btPickStock(el.value); A.render(); } });
 
+  document.addEventListener('toggle', (e) => { const el = e.target, k = el && el.dataset && el.dataset.btOpen; if (k) bt.open[k] = el.open; }, true); // 다시 그려도 펼친 칸이 접히지 않게 기억
   A.inputHandlers.bt = (el) => {
     if (el.dataset.btp) { const [g, path, k] = el.dataset.btp.split('|'); const c = leafAtPath(g, path); if (c) { c[k] = el.value; condRefreshPath(g, path); } }
     else if (el.dataset.btc) bt.cfg[el.dataset.btc] = el.value;

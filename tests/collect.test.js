@@ -280,6 +280,15 @@ const KEYS = { DATA_GO_KR_KEY: 'pub+key/with=chars', DART_API_KEY: 'dartSecret12
     const dir4 = tmp(); fs.writeFileSync(path.join(dir4, 'watchlist.json'), JSON.stringify({ from: '잘못', stocks: [{ code: '003490', name: 'x', to: '2025-13-45' }] }));
     const wl = C.readWatchlist(dir4); assert.equal(wl.from, null); assert.equal(wl.stocks[0].to, null);
   });
+  await t('수집 대상 반영 이슈: purge(저장소 파일까지 삭제)는 목록에서 빠진 6자리 코드만, 남는 종목·잘못된 코드는 무시', async () => {
+    const body = (obj) => W.MARKER + '\n목록\n\n```json\n' + JSON.stringify(obj) + '\n```\n';
+    const existing = { stocks: [{ code: '003490', name: '대한항공' }, { code: '005930', name: '삼성전자' }, { code: '015760', name: '한국전력' }] };
+    let r = W.applyWatchlist(body({ stocks: [{ code: '003490' }], purge: ['005930', '003490', '../x', 'abc', '015760', '005930'] }), existing);
+    assert.equal(r.ok, true); assert.deepEqual(r.purge, ['005930', '015760']); assert.deepEqual(r.purgeNames, ['삼성전자', '한국전력']);
+    assert(/저장소 데이터 파일 삭제: 삼성전자, 한국전력/.test(W.commentFor(r)));
+    r = W.applyWatchlist(body({ stocks: [{ code: '003490' }, { code: '005930' }] }), existing); assert.deepEqual(r.purge, []); assert(!/파일 삭제/.test(W.commentFor(r)));
+    r = W.applyWatchlist(body({ stocks: [{ code: '003490' }], purge: 'rm -rf' }), existing); assert.deepEqual(r.purge, []);
+  });
   await t('수집 대상 반영 이슈: 검증·병합·거부(비어 있음/형식 오류/표시 없음/이상한 입력)', async () => {
     const body = (obj, marker = true) => (marker ? W.MARKER + '\n' : '') + '앱에서 만든 목록입니다.\n\n```json\n' + JSON.stringify(obj, null, 2) + '\n```\n';
     const existing = { years: 3, stocks: [{ code: '003490', name: '대한항공', years: 5 }, { code: '005930', name: '삼성전자' }] };
