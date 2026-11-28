@@ -355,12 +355,12 @@
     return `<div class="rset">${f('qty', '수량', u, 96)}${f('growth', '배수', '배', 46)}${f('maxLots', '최대', '회', 46)}${f('minGap', '간격', '일', 46)}</div>`;
   }
   /* ---------- 기본 제공 전략: 물타기 기본값과 한국전력 탐색 예시 5가지를 ‘저장된 전략’에 한 번만 넣어 둠(지워도 다시 들어오지 않음) ---------- */
-  const SEED_VER = 3; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격
+  const SEED_VER = 4; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’
   function seedStrategies() {
     const stt = A.getState(); if (!stt || !Array.isArray(stt.strategies)) return;
     if (!Array.isArray(stt.seeded)) stt.seeded = [];
-    const defs = [{ id: 'mg', name: '물타기 기본값', note: '30일선 상승 중일 때 직전 매수가보다 10% 하락하면 2배씩 추가 매수(20만 → 40만 → 80만 원…, 최대 5회, 최대 투입금 200만 원). 평단 +5%에서 전량 매도, −20%면 손절.', cfg: presetCfg() }]
-      .concat(SM.EXAMPLES.map((e) => ({ id: e.id, name: '예시 · ' + e.name, note: e.note + (e.res ? ' ｜ 시험값(최대 투입금 대비): ' + e.res : '') + ' ｜ 과거 시험값이며 앞으로를 보장하지 않습니다.', cfg: e.mk() })));
+    const defs = [{ id: 'mg', name: '물타기 기본값 : 상승 추세(30일선 상승) 종목이 잠깐 빠질 때 나눠 살 때', note: '30일선 상승 중일 때 직전 매수가보다 10% 하락하면 2배씩 추가 매수(20만 → 40만 → 80만 원…, 최대 5회, 최대 투입금 200만 원). 평단 +5%에서 전량 매도, −20%면 손절.', cfg: presetCfg() }]
+      .concat(SM.EXAMPLES.map((e) => ({ id: e.id, name: '예시 · ' + e.name + (e.when ? ' : ' + e.when : ''), note: e.note + (e.res ? ' ｜ 시험값(최대 투입금 대비): ' + e.res : '') + ' ｜ 과거 시험값이며 앞으로를 보장하지 않습니다.', cfg: e.mk() })));
     let changed = false;
     for (const d of defs) {
       const sid = 'seed-' + d.id, cur = stt.strategies.find((x) => x.id === sid), body = { name: d.name, note: d.note, cfg: Object.assign(d.cfg, { from: '', to: '' }), seedVer: SEED_VER };
