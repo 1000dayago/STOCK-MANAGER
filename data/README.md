@@ -20,3 +20,5 @@
 
 ## 종목 검색 목록 (`stocks.json`)
 `tools/build-stocklist.js`가 네이버 증권(비공식 주소)에서 코스피·코스닥 전체(주식·ETF·ETN, 약 4,300개)를 받아 `data/stocks.json`으로 저장합니다(`.github/workflows/stocklist.yml`, 매주 일요일·수동 실행 가능). 앱의 종목 추가·수정 창이 이 파일로 이름·초성·코드를 검색해 이름·코드·시장을 채웁니다. 형식: `{"updatedAt","count","stocks":[[코드,이름,시장(P=코스피,Q=코스닥),종류(s=주식,e=ETF,n=ETN)],…]}`(시가총액 큰 순). 코드는 숫자 6자리 또는 숫자·영문 대문자 6자리(예: `0126Z0`)입니다. 받은 종목이 3,000개 미만이면 기존 파일을 그대로 두고 실패로 끝납니다.
+
+- `index/KOSPI.csv`, `index/KOSDAQ.csv`: 시장 지수 일봉(date,open,high,low,close,volume=0). 시뮬레이션의 ‘시장 국면’ 조건에 쓰입니다.

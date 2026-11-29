@@ -433,6 +433,16 @@ t('포트폴리오 백테스트: 자금·동시 보유 종목 수·종목당 한
   r = SM.portfolioReplay(items, { capital: 10000, perStock: 800 }, S0); assert.equal(r.rejected.per, 1);
   assert.ok(r.mdd <= 0); assert.ok(SM.portfolioReplay(items, { capital: 0 }, S0).error);
 });
+t('시장 국면 조건: 지수 없으면 오류, 있으면 종목 날짜에 맞춰 이평 위·아래·고점 대비 하락 판정', () => {
+  const d = Array.from({ length: 10 }, (_, i) => `2025-01-${String(i + 1).padStart(2, '0')}`), c = d.map(() => 100), data = { d, o: c, h: c, l: c, c, v: c.map(() => 1), hasVol: true, hasHL: true };
+  const cfg = (leaf) => Object.assign(SM.blankCfg(), { qty: 1, maxLots: 1, entries: { mode: 'AND', conds: [leaf] }, exits: { mode: 'OR', conds: [{ type: 'avgPct', dir: 'up', pct: 1000 }] } });
+  SM.market = {}; assert.ok(/시장 지수/.test(SM.runBacktest(data, cfg({ type: 'mkt', idx: 'KOSPI', ma: 'sma', n: 3, dir: 'above' }), S).error));
+  SM.market.KOSPI = { d: d.slice(), c: [10, 10, 10, 10, 9, 9, 9, 12, 12, 12] };
+  let r = SM.runBacktest(data, cfg({ type: 'mkt', idx: 'KOSPI', ma: 'sma', n: 3, dir: 'above' }), S); assert.ok(!r.error); assert.equal(r.buys[0].i, 8); // 7번째 날 신호 → 다음 날 시가
+  r = SM.runBacktest(data, cfg({ type: 'mkt', idx: 'KOSPI', ma: 'sma', n: 3, dir: 'below' }), S); assert.equal(r.buys[0].i, 5); // 4번째 날(10→9로 평균 아래) 신호
+  r = SM.runBacktest(data, cfg({ type: 'mktDd', idx: 'KOSPI', n: 5, pct: 10 }), S); assert.equal(r.buys[0].i, 5); // 5일 고점 10 대비 9는 -10%
+  SM.market = {};
+});
 t('종목에 전략 기록: 새 종목은 strats 빈 배열, 매수에 strat 저장, addStrat는 같은 전략이면 갱신·사이클 누적', () => {
   const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); assert.deepEqual(st.strats, []);
   const lot = SM.addLot(st, { date: '2025-03-03', qty: 3, price: 100, strat: { id: 's1', name: '전략A', cycle: '2-1' } }, S); assert.deepEqual(lot.strat, { id: 's1', name: '전략A', cycle: '2-1' });

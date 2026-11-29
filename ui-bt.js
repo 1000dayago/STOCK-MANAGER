@@ -73,6 +73,7 @@
   A.btRepoInit = (force) => {
     if (repo.initP && !force) return repo.initP;
     repo.loading = true;
+    A.btMarketLoad();
     repo.initP = (async () => {
       try {
         const wl = await SM.data.watchlist(force);
@@ -87,6 +88,20 @@
       if (A.ui.view === 'backtest') A.render();
     })();
     return repo.initP;
+  };
+  // 시장 지수(코스피·코스닥) 일봉을 읽어 SM.market에 둠(시장 국면 조건용). 수집 전이면 비어 있음
+  A.btMarketLoad = async () => {
+    if (A.btMarketLoad.p) return A.btMarketLoad.p;
+    A.btMarketLoad.p = (async () => {
+      for (const sym of ['KOSPI', 'KOSDAQ']) {
+        try {
+          const csv = await SM.data.indexCsv(sym); if (!csv) continue;
+          const t = SM.splitTable(csv); if (t.error) continue; const an = SM.analyzeTable(t), r = SM.buildDataset(t, an.cols, { unit: 'shares', useAdj: false });
+          if (!r.error) SM.market[sym] = { d: r.data.d, c: r.data.c };
+        } catch (e) { /* 지수가 없으면 시장 국면 조건만 쓸 수 없음 */ }
+      }
+    })();
+    return A.btMarketLoad.p;
   };
   A.btRepoLoad = (code, force) => {
     if (!force && repo.cache[code]) return Promise.resolve(repo.cache[code]);
@@ -133,7 +148,7 @@
 
   /* ---------- 화면 조각 ---------- */
   /* ---------- 조건 UI: 선택한 조건은 한 줄 요약으로 모아 보이고, 눌러서 펼쳐 값을 고침 · 추가는 아래에서 올라오는 선택창 ---------- */
-  const COND_SHORT = { vol: '거래량 N주 이상', volChange: '거래량 증가·감소 (전일 대비)', volMa: '거래량 이동평균 비교 (넘음·낮음)', dropVol: '하락 + 거래량 급증 (손절 신호)', volPrev: '거래량이 전일보다 높음', volRatio: '거래량이 평균 대비 급증', maCross: '이동평균 교차 (골든·데드)', maState: '단기·장기선 위치', maSlope: '이동평균선 방향 (상승·하락 중)', priceMa: '종가와 이동평균선 위치', bb: '볼린저밴드 터치', rsi: 'RSI', macd: 'MACD 시그널 교차', breakout: '신고가·신저가', change: '전일 대비 등락률', flow: '수급 (외국인·기관·개인)', flowSum: '수급 누적 순매수 (N일 합)', riseLast: '상승 시 추가 매수 (불타기)', maGap: '이동평균 이격도', maAlign: '이동평균 정배열·역배열', retN: 'N일 전 대비 등락률', streakDays: 'N일 연속 상승·하락', gapOpen: '갭 상승·하락', volBreak: '변동성 돌파 (K배)', oops: 'Oops 패턴', weekday: '요일', nextDay: '다음 날 청산', nearHigh: 'N일 고점 근처 (고점 대비 X% 이내)', fromHigh: '고점 대비 낙폭', fromLow: '저점 대비 반등', candle: '양봉·음봉', stoch: '스토캐스틱', bbWidth: '볼린저 밴드폭', dropLast: '하락 시 추가 매수', tp: '목표수익 도달 (순번별)', sl: '손절 (순번별)', trail: '고점 대비 하락 (순번별)', holdDays: 'N일 보유 후 (순번별)', avgPct: '평단 대비 ±N% (전량)' };
+  const COND_SHORT = { vol: '거래량 N주 이상', volChange: '거래량 증가·감소 (전일 대비)', volMa: '거래량 이동평균 비교 (넘음·낮음)', dropVol: '하락 + 거래량 급증 (손절 신호)', volPrev: '거래량이 전일보다 높음', volRatio: '거래량이 평균 대비 급증', maCross: '이동평균 교차 (골든·데드)', maState: '단기·장기선 위치', maSlope: '이동평균선 방향 (상승·하락 중)', priceMa: '종가와 이동평균선 위치', bb: '볼린저밴드 터치', rsi: 'RSI', macd: 'MACD 시그널 교차', breakout: '신고가·신저가', change: '전일 대비 등락률', flow: '수급 (외국인·기관·개인)', flowSum: '수급 누적 순매수 (N일 합)', riseLast: '상승 시 추가 매수 (불타기)', maGap: '이동평균 이격도', maAlign: '이동평균 정배열·역배열', retN: 'N일 전 대비 등락률', streakDays: 'N일 연속 상승·하락', gapOpen: '갭 상승·하락', volBreak: '변동성 돌파 (K배)', oops: 'Oops 패턴', weekday: '요일', nextDay: '다음 날 청산', nearHigh: 'N일 고점 근처 (고점 대비 X% 이내)', mkt: '시장 지수가 이동평균 위·아래', mktDd: '시장 지수 급락(고점 대비 하락)', fromHigh: '고점 대비 낙폭', fromLow: '저점 대비 반등', candle: '양봉·음봉', stoch: '스토캐스틱', bbWidth: '볼린저 밴드폭', dropLast: '하락 시 추가 매수', tp: '목표수익 도달 (순번별)', sl: '손절 (순번별)', trail: '고점 대비 하락 (순번별)', holdDays: 'N일 보유 후 (순번별)', avgPct: '평단 대비 ±N% (전량)' };
   const WHO_TXT = { frgn: '외국인', inst: '기관', indiv: '개인', both: '외국인·기관 동시', combo: '외국인+기관 합산' };
   function condSummary(c) {
     const base = condSummaryCore(c), w = Math.floor(Number(c.within)); return w > 1 && !(SM.COND_DEFS[c.type] || {}).dyn ? `${base} · 최근 ${w}일 이내` : base;
@@ -173,6 +188,8 @@
       case 'oops': return 'Oops: 전일 저가보다 낮게 시작 후 전일 저가 회복 시 그 가격에 매수';
       case 'weekday': return `${['', '월', '화', '수', '목', '금'][Number(c.day) || 1]}요일`;
       case 'nextDay': return c.at === 'close' ? '돌파 매수 당일 종가에 청산' : '돌파 매수 다음 날 시가에 청산';
+      case 'mkt': return `${c.idx === 'KOSDAQ' ? '코스닥' : '코스피'} 지수가 ${n(c.n)}일 ${c.ma === 'ema' ? '지수이평' : '이평'}선 ${c.dir === 'below' ? '아래 (약세장)' : '위 (상승장)'}`;
+      case 'mktDd': return `${c.idx === 'KOSDAQ' ? '코스닥' : '코스피'} 지수가 ${n(c.n)}일 고점 대비 ${n(c.pct)}% 이상 하락`;
       case 'nearHigh': return `${n(c.n)}일 고점의 ${n(c.pct)}% 이내 (고점 근처)`;
       case 'fromHigh': return `${n(c.n)}일 고점 대비 ${n(c.pct)}% 이상 하락`;
       case 'fromLow': return `${n(c.n)}일 저점 대비 ${n(c.pct)}% 이상 반등`;
@@ -1308,7 +1325,8 @@
       const ds = curDS(); if (!ds) return; const d = ds.data.d, last = d[d.length - 1], m = +el.dataset.v;
       bt.cfg.from = m ? (addMonthsStr(last, -m) < d[0] ? d[0] : addMonthsStr(last, -m)) : ''; bt.cfg.to = ''; bt.result = null; bt.val = null; A.render();
     },
-    btRun: () => {
+    btRun: async () => {
+      await A.btMarketLoad();
       const ds = curDS();
       if (!ds) return toast('먼저 가격 데이터를 불러오세요', true);
       const cfg = cfgForRun();

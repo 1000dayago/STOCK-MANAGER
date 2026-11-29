@@ -37,6 +37,10 @@ module.exports = { computeSignals, bodyOf };
 
 if (require.main === module) {
   const root = path.join(__dirname, '..'), wl = JSON.parse(fs.readFileSync(path.join(root, 'data/watchlist.json'), 'utf8')).stocks || [];
+  for (const sym of ['KOSPI', 'KOSDAQ']) { // 시장 국면 조건용 지수(수집돼 있으면)
+    const f = path.join(root, 'data/index', sym + '.csv'); if (!fs.existsSync(f)) continue;
+    const t = SM.splitTable(fs.readFileSync(f, 'utf8')); if (t.error) continue; const r = SM.buildDataset(t, SM.analyzeTable(t).cols, { unit: 'shares', useAdj: false }); if (!r.error) SM.market[sym] = { d: r.data.d, c: r.data.c };
+  }
   const stocks = [];
   for (const w of wl) { const f = path.join(root, 'data/prices', w.code + '.csv'); if (fs.existsSync(f)) stocks.push({ code: w.code, name: w.name, csv: fs.readFileSync(f, 'utf8') }); }
   const res = computeSignals(stocks), minHits = Math.max(1, +process.env.MIN_HITS || 2), top = Math.max(1, +process.env.TOP || 10), b = bodyOf(res, minHits, top);

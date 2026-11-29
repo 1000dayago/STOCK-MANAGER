@@ -509,6 +509,13 @@ function fixtures() {
         ok('백테스트 비교 칸이 채워짐(순번·승률·평균 수익률 또는 데이터 없음)', /승률|데이터 없음/.test(await page.textContent('[data-lbt="seed-k-bb"]')));
         await page.evaluate((ids) => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'); st.sales = st.sales.filter((x) => x.id !== ids.sale); st.lots = st.lots.filter((l) => l.id !== ids.lot); st.strats.length = 0; A.save(); A.ui.view = 'backtest'; A.render(); }, ids);
       }
+      { // 시장 국면 조건(코스피·코스닥 지수): 조건 목록에 있고 지수가 있으면 실행됨
+        const has = await page.evaluate(() => Object.entries(SM.COND_DEFS).filter(([, d]) => d.group === '시장 국면').map(([k]) => k));
+        ok('조건 목록에 “시장 국면” 분류(지수 이동평균 위·아래, 지수 급락)가 있음', has.includes('mkt') && has.includes('mktDd'), has);
+        const run = await page.evaluate(async () => { const b = SM.app.ui.bt, d = b.repo.cache['003490'].data; SM.market.KOSPI = { d: d.d.slice(), c: d.c.slice() }; b.cfg.entries.expr = { op: 'AND', items: [{ type: 'mkt', idx: 'KOSPI', ma: 'sma', n: 20, dir: 'above' }] }; b.cfg.entries.conds = SM.exprLeaves(b.cfg.entries.expr); b.cfg.rules = []; b.strategyId = ''; SM.app.render(); return SM.runBacktest(d, JSON.parse(JSON.stringify(b.cfg)), SM.app.getState().settings).error || 'ok'; });
+        ok('시장 국면 조건으로 시뮬레이션이 실행됨(지수가 있을 때)', run === 'ok', run);
+        await page.evaluate(() => { SM.market = {}; });
+      }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');
         await page.evaluate(() => { const o = SM.app.ui.bt.cfg, r = SM.app.ui.bt.repo && SM.app.ui.bt.repo.cache['003490']; const d = JSON.parse(JSON.stringify(r.data)); const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); ds.extra1 = { name: '추가 종목(테스트)', market: 'KR', added: Date.now(), data: d }; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); SM.app.render(); void o; });

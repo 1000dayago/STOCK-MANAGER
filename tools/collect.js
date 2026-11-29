@@ -13,6 +13,8 @@ const PRICE_URL = 'https://apis.data.go.kr/1160100/service/GetStockSecuritiesInf
 const NEWS_URL = 'https://openapi.naver.com/v1/search/news.json';
 const DART = 'https://opendart.fss.or.kr/api';
 const NAVER_STOCK = 'https://m.stock.naver.com/api/stock';
+const NAVER_INDEX = 'https://m.stock.naver.com/api/index'; // 시장 지수(KOSPI·KOSDAQ) 일봉 — 시장 국면 조건용
+const INDEXES = [['KOSPI', '코스피'], ['KOSDAQ', '코스닥']];
 const FLOW_URL = NAVER_STOCK; // 비공식(네이버 모바일 증권이 쓰는 주소). 키 불필요, 60거래일씩 날짜 커서로 과거까지
 
 /* ---------- 공통 ---------- */
@@ -117,7 +119,7 @@ async function fetchNaverPrices(code, fetchFn, opt = {}) {
   const stopDate = opt.stopDate || '0000-00-00', endDate = opt.endDate || null, maxPages = opt.maxPages || 80, delay = opt.delayMs == null ? 250 : opt.delayMs;
   const out = [];
   for (let page = 1; page <= maxPages; page++) {
-    const { status, text } = await getText(fetchFn, `${NAVER_STOCK}/${code}/price?pageSize=60&page=${page}`, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' } });
+    const { status, text } = await getText(fetchFn, `${opt.base || NAVER_STOCK}/${code}/price?pageSize=60&page=${page}`, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' } });
     if (status !== 200) throw new Error(`시세 응답 HTTP ${status}${page > 1 ? ` (${page}번째 묶음)` : ''}`);
     let list;
     try { list = JSON.parse(text); } catch (e) { throw new Error('시세 응답을 읽지 못했습니다 (주소나 형식이 바뀌었을 수 있습니다)'); }
@@ -543,6 +545,26 @@ async function run(opt = {}) {
       if (writeJSON(evFile, { v: 1, updatedAt: new Date().toISOString(), items })) changed++;
       return { count: items.length, msg: `(${items.length}건)` };
     });
+  }
+  // 시장 지수(코스피·코스닥): 시장 국면 조건(지수가 N일선 위/아래 등)에 쓰는 일봉. 거래량은 없음. COLLECT_INDEX=0이면 끔
+  if (wl.stocks.length) {
+    status.index = {};
+    const prevIdx = readJSON(path.join(dir, 'status.json'), {}).index || {};
+    const iy = Math.max(3, wl.years || 0, ...wl.stocks.map((s) => s.years || 0)), istart = ymd(new Date(today.getTime() - iy * 365.25 * 86400000)), todayYmd2 = ymd(today), skipDate2 = today.getUTCHours() < 16 ? todayYmd2 : null;
+    for (const [sym, label] of INDEXES) {
+      if (!want('index') && !want('prices')) { status.index[sym] = prevIdx[sym] || { skipped: '이번 실행에서 제외' }; continue; }
+      if (env.COLLECT_INDEX === '0') { status.index[sym] = { skipped: '지수 수집을 껐습니다(COLLECT_INDEX=0)' }; continue; }
+      attempts++;
+      try {
+        const f = path.join(dir, 'index', `${sym}.csv`); let old = ''; try { old = fs.readFileSync(f, 'utf8'); } catch (e) { /* 없음 */ }
+        const oldRows = parseCsvRows(old), covered = !!oldRows.length && oldRows[0].d <= addDays(istart, 10);
+        const rows = (await fetchNaverPrices(sym, fetchFn, { base: NAVER_INDEX, stopDate: covered ? addDays(oldRows[oldRows.length - 1].d, -7) : istart, skipDate: skipDate2, delayMs: opt.pageDelayMs })).filter((r) => r.d >= istart);
+        const m = mergePrices(old, rows); if (!m.rows.length) throw new Error('받은 지수가 없습니다');
+        if (writeIfChanged(f, m.text)) changed++;
+        status.index[sym] = { ok: true, at: new Date().toISOString(), name: label, from: m.rows[0].d, last: m.rows[m.rows.length - 1].d, close: m.rows[m.rows.length - 1].c, count: m.rows.length };
+        log(`지수 ${label}: 성공 (${m.rows.length}일, 마지막 ${m.rows[m.rows.length - 1].d})`);
+      } catch (e) { failures++; status.index[sym] = { ok: false, at: new Date().toISOString(), error: mask(e.message || e) }; log(`지수 ${label}: 실패 ${mask(e.message || e)}`); }
+    }
   }
   writeJSON(path.join(dir, 'status.json'), status);
   const summary = `수집 완료: 종목 ${wl.stocks.length}개, 변경된 파일 ${changed}개, 실패 ${failures}건`;

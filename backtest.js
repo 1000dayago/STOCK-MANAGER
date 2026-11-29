@@ -438,6 +438,8 @@
     volBreak: { use: 'entry', group: '가격 흐름', label: '변동성 돌파: 시가 + 전일 변동폭 × K 에 닿으면 그 가격에 매수 (래리 윌리엄스)', params: [{ k: 'k', label: 'K (전일 고가−저가의 몇 배)', def: 0.5 }] },
     oops: { use: 'entry', group: '가격 흐름', label: 'Oops 패턴: 전일 저가보다 낮게 시작했다가 전일 저가로 회복하면 그 가격에 매수 (래리 윌리엄스)', params: [] },
     weekday: { use: 'both', group: '가격 흐름', label: '요일 (월~금 중 하루)', params: [{ k: 'day', label: '요일', def: '1', opts: [['1', '월요일'], ['2', '화요일'], ['3', '수요일'], ['4', '목요일'], ['5', '금요일']] }] },
+    mkt: { use: 'both', group: '시장 국면', label: '시장 지수(코스피·코스닥)가 이동평균 위·아래', params: [{ k: 'idx', label: '지수', def: 'KOSPI', opts: [['KOSPI', '코스피'], ['KOSDAQ', '코스닥']] }, { k: 'ma', label: '종류', def: 'sma', opts: MA_OPTS }, { k: 'n', label: '기간(일)', def: 120 }, { k: 'dir', label: '조건', def: 'above', opts: [['above', '위 (상승장)'], ['below', '아래 (약세장)']] }] },
+    mktDd: { use: 'both', group: '시장 국면', label: '시장 지수가 최근 N일 고점 대비 X% 이상 하락(조정·급락장)', params: [{ k: 'idx', label: '지수', def: 'KOSPI', opts: [['KOSPI', '코스피'], ['KOSDAQ', '코스닥']] }, { k: 'n', label: '고점 기준 기간(일)', def: 60 }, { k: 'pct', label: '하락률 % 이상', def: 10 }] },
     nearHigh: { use: 'both', group: '가격 흐름', label: 'N일 고점 근처 (고점 대비 X% 이내)', params: [{ k: 'n', label: '기간(일, 250 = 52주)', def: 250 }, { k: 'pct', label: '고점 대비 % 이내', def: 25 }] },
     fromHigh: { use: 'both', group: '가격 흐름', label: 'N일 고점 대비 X% 이상 하락 (낙폭)', params: [{ k: 'n', label: '기간(일)', def: 60 }, { k: 'pct', label: '하락 %', def: 15 }] },
     fromLow: { use: 'both', group: '가격 흐름', label: 'N일 저점 대비 X% 이상 반등', params: [{ k: 'n', label: '기간(일)', def: 20 }, { k: 'pct', label: '반등 %', def: 10 }] },
@@ -460,6 +462,14 @@
     return r;
   }
 
+  // 시장 지수 일봉: SM.market = { KOSPI: { d: [...], c: [...] }, ... } (앱·도구가 불러와 채움). 종목의 날짜에 맞춰 직전 값으로 정렬
+  const mktAligned = (data, sym) => {
+    const mk = SM.market && SM.market[sym]; if (!mk || !mk.d || !mk.d.length) return null;
+    const out = new Array(data.d.length).fill(null); let j = -1;
+    for (let i = 0; i < data.d.length; i++) { while (j + 1 < mk.d.length && mk.d[j + 1] <= data.d[i]) j++; out[i] = j >= 0 ? mk.c[j] : null; }
+    return out;
+  };
+  const isMktType = (c) => !!c && (c.type === 'mkt' || c.type === 'mktDd');
   function evalCond(data, cond, ctx) {
     const n = data.c.length;
     const out = new Array(n).fill(false);
@@ -497,6 +507,8 @@
       case 'volBreak': { const k = num(p.k, 0.5); for (let i = 1; i < n; i++) { const rng = data.h[i - 1] - data.l[i - 1]; out[i] = rng > 0 && data.h[i] >= data.o[i] + k * rng; } break; } // 당일 고가가 시가 + K×전일 변동폭에 닿음(그 가격에 체결 가정)
       case 'oops': { for (let i = 1; i < n; i++) out[i] = data.o[i] < data.l[i - 1] && data.h[i] >= data.l[i - 1]; break; } // 전일 저가보다 낮게 시작했다가 전일 저가를 회복
       case 'weekday': { const w = Number(p.day) || 1; for (let i = 0; i < n; i++) out[i] = new Date(data.d[i] + 'T00:00:00Z').getUTCDay() === w; break; }
+      case 'mkt': { const m = mktAligned(data, p.idx); if (!m) break; const ma = maOf(p.ma, m, num(p.n, 120)); for (let i = 0; i < n; i++) out[i] = ma[i] != null && m[i] != null && (p.dir === 'below' ? m[i] < ma[i] : m[i] > ma[i]); break; } // 시장 국면: 종목 날짜에 맞춘 지수 종가 기준
+      case 'mktDd': { const m = mktAligned(data, p.idx); if (!m) break; const k = Math.max(2, Math.floor(num(p.n, 60))), t = num(p.pct, 10) / 100; for (let i = k - 1; i < n; i++) { let hi = -Infinity; for (let j = i - k + 1; j <= i; j++) if (m[j] > hi) hi = m[j]; out[i] = m[i] != null && hi > 0 && m[i] <= hi * (1 - t); } break; }
       case 'nearHigh': { const k = Math.max(2, Math.floor(num(p.n, 250))), t = num(p.pct, 25) / 100; for (let i = k - 1; i < n; i++) { let hi = -Infinity; for (let j = i - k + 1; j <= i; j++) if (data.h[j] > hi) hi = data.h[j]; out[i] = data.c[i] >= hi * (1 - t); } break; } // 52주 고점 근처(미너비니 추세 템플릿 7번)
       case 'fromHigh': { const k = Math.max(2, Math.floor(num(p.n, 60))), t = num(p.pct, 15) / 100; for (let i = k - 1; i < n; i++) { let hi = -Infinity; for (let j = i - k + 1; j <= i; j++) if (data.h[j] > hi) hi = data.h[j]; out[i] = data.c[i] <= hi * (1 - t); } break; }
       case 'fromLow': { const k = Math.max(2, Math.floor(num(p.n, 20))), t = num(p.pct, 10) / 100; for (let i = k - 1; i < n; i++) { let lo = Infinity; for (let j = i - k + 1; j <= i; j++) if (data.l[j] < lo) lo = data.l[j]; out[i] = data.c[i] >= lo * (1 + t); } break; }
@@ -752,6 +764,7 @@
         for (const w of who) if (!data[w]) errors.push(`${{ frgn: '외국인', inst: '기관', indiv: '개인' }[w]} 수급 데이터가 없습니다. 선택한 데이터에 수급이 합쳐져 있지 않습니다. 시뮬레이션 › 1. 데이터 불러오기에서 “자동 수집 시세·수급 불러오기” 또는 수급 파일로 먼저 합치세요.`);
       }
     }
+    if (allConds.some((c) => isMktType(c) && !mktAligned(data, c.idx))) errors.push('시장 지수 데이터가 없습니다. 자동 수집(수집 대상 반영 후 자료 수집)에서 코스피·코스닥 지수를 받은 뒤 쓸 수 있습니다.');
     if (!entryConds.length) errors.push('매수 조건을 1개 이상 추가하세요.');
     if (errors.length) return { error: [...new Set(errors)].join(' ') };
 
@@ -1136,6 +1149,7 @@
     return { n: (rows || []).length, ran: ok.length, win: win.length, medRet: med(ok.map((r) => r.ret)), tested: tested.length, lateWin: late.length, beatBh: ok.filter((r) => r.bh != null && r.ret > r.bh).length, withBh: ok.filter((r) => r.bh != null).length };
   }
   Object.assign(SM, { summarizeMulti });
+  SM.market = SM.market || {};
   Object.assign(SM, { portfolioReplay, buildOrderSheet, exitSignalsAt, entrySignalsAt, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
   Object.assign(SM, { dataInfo, detectFlowUnit, parseOHLCV, parseTable, guessFlowCols, mergeFlow, parseDate, splitTable, guessCols, kindOf, analyzeTable, buildDataset, mergeDatasets, sameStockScore, sma, ema, rsi, macd, bollinger, COND_DEFS, runBacktest, runSplitValidation, overlayLines, blankCfg, closeOn, buyHoldFrom, needsFlow });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;

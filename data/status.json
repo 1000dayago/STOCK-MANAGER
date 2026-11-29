@@ -1,8 +1,8 @@
 {
- "updatedAt": "2026-11-29T01:31:09.626Z",
+ "updatedAt": "2026-11-29T09:39:10.414Z",
  "keys": {
   "prices": false,
-  "dart": true,
+  "dart": false,
   "news": false
  },
  "skipped": [],
@@ -616,6 +616,26 @@
     "count": 4,
     "msg": "(4건)"
    }
+  }
+ },
+ "index": {
+  "KOSPI": {
+   "ok": true,
+   "at": "2026-11-29T09:39:30.977Z",
+   "name": "코스피",
+   "from": "2016-11-29",
+   "last": "2026-11-27",
+   "close": 4915.68,
+   "count": 2451
+  },
+  "KOSDAQ": {
+   "ok": true,
+   "at": "2026-11-29T09:39:51.467Z",
+   "name": "코스닥",
+   "from": "2016-11-29",
+   "last": "2026-11-27",
+   "close": 708.99,
+   "count": 2451
   }
  }
 }
