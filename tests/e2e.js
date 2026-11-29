@@ -587,6 +587,35 @@ function fixtures() {
         ok('관심 종목 목록에 “내가 정한 순서” 정렬과 순서·그룹 버튼이 있음', await page.evaluate(() => { SM.app.ui.stockTab = 'watch'; SM.app.render(); return !!document.querySelector('[data-change=watchSort] option[value=manual]') && !!document.querySelector('[data-act=ordEdit][data-kind=watch]'); }));
         await page.evaluate(() => { const A = SM.app, S = A.getState(); S.stocks = S.stocks.filter((x) => !['005380', '000270', '006401'].includes(x.code)); S.layout = { held: [], watch: [] }; A.ui.stockTab = 'held'; A.ui.view = 'backtest'; A.save(); A.render(); });
       }
+      { // 그룹 이동(안의 종목째)과 긴 목록에서 끌 때 자동 스크롤
+        await page.evaluate(() => { const A = SM.app, S = A.getState(); const names = ['가1', '가2', '가3', '가4', '가5', '가6', '가7', '가8', '가9', '가10', '가11', '가12']; names.forEach((n, i) => { const k = SM.newStock({ name: n, code: 'X' + i, market: 'KR' }); SM.addLot(k, { date: '2026-01-05', qty: 1, price: 100 }, S.settings); S.stocks.push(k); });
+          const ids = S.stocks.filter((x) => /^가\d+$/.test(x.name)).map((x) => x.id); S.layout = { held: [{ g: 'ga', name: 'A그룹' }, ...ids.slice(0, 3), { g: 'gb', name: 'B그룹' }, ...ids.slice(3, 6), { g: 'gc', name: 'C그룹' }, ...ids.slice(6)], watch: [] }; A.save(); A.ui.view = 'home'; A.render(); });
+        const seq = () => page.evaluate(() => SM.orderedList(SM.app.getState(), 'held').filter((e) => e.sep || /^가\d+$/.test(e.st.name)).map((e) => (e.sep ? '[' + e.name + ']' : e.st.name)).join(','));
+        await page.click('[data-act=ordEdit][data-kind=held]'); await page.waitForSelector('#ordList .ordrow');
+        await page.click('#ordList .ordrow.grp:nth-of-type(1) [data-act=ordDown]'); await page.waitForTimeout(150);
+        const s1 = await seq();
+        ok('그룹의 ▼: 그룹 칸과 안의 종목이 함께 아래 그룹 뒤로 이동', /^\[B그룹\],가4,가5,가6,\[A그룹\],가1,가2,가3,\[C그룹\]/.test(s1), s1);
+        await page.click('#ordList .ordrow.grp:nth-of-type(5) [data-act=ordUp]').catch(() => {}); await page.waitForTimeout(100);
+        // 긴 목록: 맨 위 종목을 끌어 맨 아래로(가장자리에서 자동 스크롤)
+        const info = await page.evaluate(() => { const l = document.getElementById('ordList'); l.scrollTop = 0; const r = l.getBoundingClientRect(); return { h: Math.round(r.height), sh: l.scrollHeight, bottom: Math.round(r.bottom), left: Math.round(r.left) }; });
+        ok('목록이 길어 스크롤이 필요함(끌기 시험 전제)', info.sh > info.h + 40, info);
+        const firstName = (await seq()).split(',').find((x) => !x.startsWith('['));
+        const h0 = await page.$('#ordList .ordrow:not(.grp) .ordh'); const hb = await h0.boundingBox();
+        await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2); await page.mouse.down();
+        await page.mouse.move(info.left + 120, info.bottom - 14, { steps: 8 }); await page.waitForTimeout(2200);
+        const sc = await page.evaluate(() => { const l = document.getElementById('ordList'); return Math.round(l.scrollTop + l.clientHeight) >= l.scrollHeight - 4; });
+        await page.mouse.up(); await page.waitForTimeout(200);
+        const s2 = (await seq()).split(',');
+        ok('가장자리에서 자동 스크롤되어 끝까지 내려가고, 맨 위 종목을 맨 아래에 놓을 수 있음', sc && s2[s2.length - 1] === firstName, [sc, firstName, s2.slice(-3)]);
+        // 그룹을 끌어 맨 아래로: 그룹째 이동
+        const gh = await page.$('#ordList .ordrow.grp .ordh'); await page.evaluate(() => { document.getElementById('ordList').scrollTop = 0; }); const gb = await gh.boundingBox(); const gname = await page.evaluate(() => document.querySelector('#ordList .ordrow.grp .ordname').value);
+        await page.mouse.move(gb.x + gb.width / 2, gb.y + gb.height / 2); await page.mouse.down(); await page.mouse.move(info.left + 120, info.bottom - 10, { steps: 8 }); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(200);
+        const s3 = (await seq()).split(',');
+        const gi = s3.indexOf('[' + gname + ']');
+        ok('그룹 칸을 끌어 맨 아래로 놓으면 안의 종목도 함께 맨 아래로 이동(그룹 칸이 마지막 그룹이 됨)', gi >= 0 && !s3.slice(gi + 1).some((x) => x.startsWith('[')) && s3.length - gi - 1 >= 1, s3);
+        await page.click('[data-act=ordDone]');
+        await page.evaluate(() => { const A = SM.app, S = A.getState(); S.stocks = S.stocks.filter((x) => !/^가\d+$/.test(x.name)); S.layout = { held: [], watch: [] }; A.ui.view = 'backtest'; A.save(); A.render(); });
+      }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');
         await page.evaluate(() => { const o = SM.app.ui.bt.cfg, r = SM.app.ui.bt.repo && SM.app.ui.bt.repo.cache['003490']; const d = JSON.parse(JSON.stringify(r.data)); const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); ds.extra1 = { name: '추가 종목(테스트)', market: 'KR', added: Date.now(), data: d }; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); SM.app.render(); void o; });

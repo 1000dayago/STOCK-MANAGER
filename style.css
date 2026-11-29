@@ -1159,3 +1159,6 @@ table.cyc table.cycmini th.c-why, table.cyc table.cycmini td.c-why { min-width: 
 .ordbtns { display: flex; gap: 4px; flex: none; }
 .ordbtns .btn { padding: 4px 8px; min-width: 32px; }
 .orddrop { position: absolute; left: 0; right: 0; height: 3px; background: var(--accent); pointer-events: none; }
+.ordlist { max-height: 58vh; overscroll-behavior: contain; }
+.ordcnt { flex: none; white-space: nowrap; }
+.ordrow.grp.dragging, .ordrow.dragging { opacity: .4; }

@@ -361,6 +361,22 @@
   const layoutRaw = (state, kind) => orderedList(state, kind).map((e) => (e.sep ? { g: e.g, name: e.name } : e.st.id));
   function layoutStore(state, kind, raw) { if (!state.layout) state.layout = { held: [], watch: [] }; state.layout[kind] = raw; }
   function layoutMove(state, kind, from, to) { const raw = layoutRaw(state, kind); if (from < 0 || from >= raw.length) return false; to = Math.max(0, Math.min(raw.length - 1, to)); if (to === from) return false; const [x] = raw.splice(from, 1); raw.splice(to, 0, x); layoutStore(state, kind, raw); return true; }
+  // 그룹을 옮기면 그 그룹 칸과 아래 종목(다음 그룹 칸 전까지)이 한 덩어리로 같이 움직임
+  const isGrp = (x) => !!x && typeof x === 'object';
+  function layoutBlock(raw, i) { if (!isGrp(raw[i])) return null; let e = i + 1; while (e < raw.length && !isGrp(raw[e])) e++; return [i, e]; }
+  function layoutBounds(raw) { const b = [0]; raw.forEach((x, k) => { if (isGrp(x) && k > 0) b.push(k); }); b.push(raw.length); return b; } // 덩어리를 끼워 넣을 수 있는 경계(맨 위·각 그룹 칸 앞·맨 끝)
+  function layoutMoveBlock(state, kind, i, to) { // to: 놓을 위치(행 사이의 번호). 다른 그룹 한가운데는 못 놓으므로 가장 가까운 경계로
+    const raw = layoutRaw(state, kind), rg = layoutBlock(raw, i); if (!rg) return false; const [s, e] = rg, len = e - s;
+    const cand = layoutBounds(raw).filter((b) => b <= s || b >= e); let best = cand[0]; for (const c of cand) if (Math.abs(c - to) < Math.abs(best - to)) best = c;
+    if (best === s || best === e) return false;
+    const blk = raw.splice(s, len); raw.splice(best > s ? best - len : best, 0, ...blk); layoutStore(state, kind, raw); return true;
+  }
+  function layoutMoveGroupStep(state, kind, i, dir) { // dir -1: 앞 덩어리 위로, 1: 다음 덩어리 아래로
+    const raw = layoutRaw(state, kind), rg = layoutBlock(raw, i); if (!rg) return false; const [s, e] = rg, b = layoutBounds(raw);
+    const to = dir < 0 ? [...b].reverse().find((x) => x < s) : b.find((x) => x > e);
+    return to == null ? false : layoutMoveBlock(state, kind, i, to);
+  }
+  function layoutGroupSpan(state, kind, i) { const raw = layoutRaw(state, kind), rg = layoutBlock(raw, i); return rg ? { start: rg[0], end: rg[1], total: raw.length } : null; }
   function layoutAddGroup(state, kind, name, at) { const raw = layoutRaw(state, kind), g = { g: uid(), name: String(name == null ? '' : name).trim().slice(0, 30) }; raw.splice(Math.max(0, Math.min(raw.length, at == null ? raw.length : at)), 0, g); layoutStore(state, kind, raw); return g; }
   function layoutRename(state, kind, g, name) { const raw = layoutRaw(state, kind), e = raw.find((x) => typeof x === 'object' && x.g === g); if (!e) return false; e.name = String(name == null ? '' : name).trim().slice(0, 30); layoutStore(state, kind, raw); return true; }
   function layoutRemoveGroup(state, kind, g) { const raw = layoutRaw(state, kind), n = raw.filter((x) => !(typeof x === 'object' && x.g === g)); if (n.length === raw.length) return false; layoutStore(state, kind, n); return true; }
@@ -785,7 +801,7 @@
     DEFAULT_SETTINGS, uid, todayStr, num, isBlank, daysBetween, fmtNum, fmtMoney, fmtPct, curOf, ratesOf,
     newState, normalizeState, newStock, lotSold, lotRem, lotFeePerShare, addLot, addStrat, updateLot, deleteLot,
     mergeLots, unmergeLot, splitLot, stockSummary, lotView, computeSale, allocate, remainingAfter,
-    recordSale, SALE_REASONS, stratLedger, pnlReport, orderedList, layoutMove, layoutAddGroup, layoutRename, layoutRemoveGroup, avgCalc, qtyForTarget, breakEvenPrice, autoBuyFee,
+    recordSale, SALE_REASONS, stratLedger, pnlReport, orderedList, layoutMove, layoutMoveBlock, layoutMoveGroupStep, layoutGroupSpan, layoutAddGroup, layoutRename, layoutRemoveGroup, avgCalc, qtyForTarget, breakEvenPrice, autoBuyFee,
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

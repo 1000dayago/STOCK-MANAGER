@@ -466,6 +466,22 @@ t('목록 순서·그룹: 기본은 추가 순서, 이동·그룹 추가·이름
   const n = SM.normalizeState({ stocks: [], layout: { held: ['x', { g: 'g1', name: '가' }, 5, null, { nope: 1 }], watch: 'bad' } }); assert.deepEqual(n.layout, { held: ['x', { g: 'g1', name: '가' }], watch: [] });
   assert.deepEqual(SM.normalizeState({}).layout, { held: [], watch: [] });
 });
+t('그룹 이동: 그룹 칸을 옮기면 아래 종목이 함께 움직임, 그룹 한가운데는 못 놓고 가까운 경계로, 처음·끝에서는 이동 없음', () => {
+  const st = SM.newState(), mk = (n) => { const x = SM.newStock({ name: n, code: '', market: 'KR' }); st.stocks.push(x); return x; };
+  const [a, b, c, d, e] = ['A', 'B', 'C', 'D', 'E'].map(mk);
+  const g1 = SM.layoutAddGroup(st, 'held', '자동차', 1), g2 = SM.layoutAddGroup(st, 'held', '전지', 4); // A [자동차] B C [전지] D E
+  const nm = () => SM.orderedList(st, 'held').map((x) => (x.sep ? '[' + x.name + ']' : x.st.name)).join(',');
+  assert.equal(nm(), 'A,[자동차],B,C,[전지],D,E');
+  assert.ok(SM.layoutMoveGroupStep(st, 'held', 1, 1)); assert.equal(nm(), 'A,[전지],D,E,[자동차],B,C'); // 자동차 덩어리가 전지 덩어리 아래로
+  assert.ok(!SM.layoutMoveGroupStep(st, 'held', 4, 1)); // 맨 아래 덩어리는 더 못 내려감
+  assert.ok(SM.layoutMoveGroupStep(st, 'held', 4, -1)); assert.equal(nm(), 'A,[자동차],B,C,[전지],D,E');
+  assert.ok(SM.layoutMoveGroupStep(st, 'held', 1, -1)); assert.equal(nm(), '[자동차],B,C,A,[전지],D,E'); // 맨 위로 가면 그 아래에 있던 종목(A)도 그 그룹 소속이 됨(그룹 칸 아래 = 그 그룹)
+  assert.ok(SM.layoutMoveBlock(st, 'held', 0, 7)); assert.equal(nm(), '[전지],D,E,[자동차],B,C,A'); // 끝까지 끌면 맨 아래
+  assert.ok(SM.layoutMoveBlock(st, 'held', 3, 1)); assert.equal(nm(), '[자동차],B,C,A,[전지],D,E'); // 다른 그룹 한가운데(1)로 끌면 가까운 경계(맨 위)로
+  assert.ok(!SM.layoutMoveBlock(st, 'held', 0, 5)); // 가까운 경계가 제자리면 변화 없음
+  assert.deepEqual(SM.layoutGroupSpan(st, 'held', 4), { start: 4, end: 7, total: 7 });
+  assert.equal(SM.layoutGroupSpan(st, 'held', 1), null); // 종목 줄은 덩어리가 아님
+});
 t('종목에 전략 기록: 새 종목은 strats 빈 배열, 매수에 strat 저장, addStrat는 같은 전략이면 갱신·사이클 누적', () => {
   const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); assert.deepEqual(st.strats, []);
   const lot = SM.addLot(st, { date: '2025-03-03', qty: 3, price: 100, strat: { id: 's1', name: '전략A', cycle: '2-1' } }, S); assert.deepEqual(lot.strat, { id: 's1', name: '전략A', cycle: '2-1' });
