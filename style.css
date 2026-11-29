@@ -1264,3 +1264,38 @@ input.inp, select.inp, textarea.inp, .modal input, .modal select, .modal textare
 .sgform .sg > span { font-size: 12px; font-weight: 600; }
 .sgform .sgbtn { width: 100%; padding: 12px; font-size: 15px; }
 @media (min-width: 700px) { .sgform { grid-template-columns: 180px 1fr 140px; align-items: end; } .sgform .sgbtn { padding: 9px 14px; } }
+
+/* ---- 손익·설정·종목 화면에도 디자인 v2 ---- */
+.sitem .amt.upc { color: var(--up); } .sitem .amt.downc { color: var(--down); }
+.sitem .amt { font-weight: 800; }
+.totline { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--tone-emerald) 10%, var(--card)); font-weight: 700; }
+.pnlfilters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pnlfilters label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.pnlfilters label:first-child { grid-column: 1 / -1; }
+.pnlfilters .seg2 { width: 100%; } .pnlfilters .seg2 button { flex: 1; padding: 7px 4px; font-size: 13px; white-space: nowrap; }
+
+/* 설정: 칸 라벨과 그룹 제목 */
+.card h2 + .grid2, .card .grid2 { gap: 10px 12px; }
+.grid2 > label, .card label { font-weight: 600; font-size: 12.5px; color: var(--muted); }
+.card label input, .card label select { font-weight: 400; color: var(--fg); }
+.card h4 { display: flex; align-items: center; gap: 6px; color: color-mix(in srgb, var(--tone-slate) 80%, var(--fg)); }
+.card h4::before { content: ''; width: 4px; height: 14px; border-radius: 3px; background: var(--tone-teal); }
+.settabs, .tabs.settabs { gap: 6px; }
+
+/* 종목 화면: 섹션(접이식 카드) 머리줄 */
+details.card.sec { padding: 0; overflow: hidden; }
+details.card.sec > summary { display: flex; align-items: center; gap: 8px; padding: 13px 14px; cursor: pointer; list-style: none; }
+details.card.sec > summary::-webkit-details-marker { display: none; }
+details.card.sec > summary .st { font-weight: 700; letter-spacing: -.01em; }
+details.card.sec > summary .count { margin-left: 2px; background: color-mix(in srgb, var(--tone, var(--tone-slate)) 16%, transparent); color: color-mix(in srgb, var(--tone, var(--tone-slate)) 85%, var(--fg)); border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+details.card.sec[open] > summary { border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+details.card.sec > :not(summary) { margin-left: 14px; margin-right: 14px; }
+details.card.sec > :last-child { margin-bottom: 14px; }
+details.card.sec > summary + * { margin-top: 12px; }
+.stockhead { border-top: 4px solid var(--tone-teal); }
+.stockhead .sh-name { font-size: 20px; letter-spacing: -.02em; }
+.lrow { border-radius: 12px; }
+.pnlfilters label:nth-child(2) { grid-column: 1 / -1; }
+.card[data-tone=slate] .grid2 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.card[data-tone=slate] .grid2 label { font-size: 12px; }
+@media (max-width: 420px) { .card[data-tone=slate] .grid2 input { padding-left: 8px; padding-right: 8px; } }

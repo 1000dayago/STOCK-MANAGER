@@ -990,7 +990,7 @@
         const a = agg[r.key] || (agg[r.key] = { n: 0, w: 0, ret: 0, days: 0 }); for (const t of res.trades) { a.n++; if (t.pnl > 0) a.w++; a.ret += t.ret; a.days += t.days; }
       }
     }
-    for (const el of cells) { const a = agg[el.dataset.lbt]; if (el.isConnected) el.innerHTML = a ? `${a.n}순번 · 승률 ${(a.w / a.n * 100).toFixed(0)}% · 평균 ${(a.ret / a.n * 100).toFixed(1)}% · ${(a.days / a.n).toFixed(0)}일` : '<small class="muted">데이터 없음</small>'; }
+    for (const el of cells) { const a = agg[el.dataset.lbt]; if (el.isConnected) el.innerHTML = a ? `백테스트(같은 종목·기간) ${a.n}순번 · 승률 ${(a.w / a.n * 100).toFixed(0)}% · 평균 ${(a.ret / a.n * 100).toFixed(1)}% · ${(a.days / a.n).toFixed(0)}일` : '백테스트 비교: 데이터 없음'; }
   };
   Object.assign(A.handlers, { todoRefresh: () => A.fillTodo(true) });
   const setNum = (k) => (el) => { const S = A.getState(), v = Math.max(0, Math.round(Number(el.value) || 0)); S.settings[k] = v; A.save(); setTimeout(() => A.fillTodo(false), 0); }; // 입력 칸이 포커스를 잃는 중에 다시 그리면 오류가 나므로 한 박자 늦춤

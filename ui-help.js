@@ -9,10 +9,10 @@
     let f = m ? m[1] : t; if (f.length > MAXVIS + 14) f = f.slice(0, MAXVIS).replace(/[\s,·(]+\S*$/, '') + '…';
     return f;
   }
-  const TONES = [[/날짜별 신호/, 'indigo'], [/오늘 할 일|할 일/, 'indigo'], [/차트|공시|뉴스|재무/, 'sky'], [/배당|일정|메모/, 'slate'], [/적용 전략|전략/, 'violet'], [/관심/, 'amber'], [/매도/, 'sky'], [/매수|신호/, 'rose'], [/전략|포트폴리오|시뮬레이션|백테스트/, 'violet'], [/손익|성과|결과|수익/, 'emerald'], [/자산|요약|보유|내 종목/, 'teal'], [/배당|일정|메모|공시|뉴스/, 'slate']];
+  const TONES = [[/날짜별 신호/, 'indigo'], [/수수료|세금|동기화|백업|자동 수집|앱 정보|링크|수집/, 'slate'], [/실현 손익/, 'emerald'], [/오늘 할 일|할 일/, 'indigo'], [/차트|공시|뉴스|재무/, 'sky'], [/배당|일정|메모/, 'slate'], [/적용 전략|전략/, 'violet'], [/관심/, 'amber'], [/매도/, 'sky'], [/매수|신호/, 'rose'], [/전략|포트폴리오|시뮬레이션|백테스트/, 'violet'], [/손익|성과|결과|수익/, 'emerald'], [/자산|요약|보유|내 종목/, 'teal'], [/배당|일정|메모|공시|뉴스/, 'slate']];
   A.compactHints = function (scope) {
     if (!scope || !scope.querySelectorAll) return;
-    scope.querySelectorAll('p.hint:not(.warn):not(.keep):not(.hq)').forEach((p) => {
+    scope.querySelectorAll('p.hint:not(.keep):not(.hq):not(.warn), p.hint.warn.fold:not(.hq)').forEach((p) => {
       if (p.closest('details') || p.querySelector('button,a,input,select,textarea,details,table,ul,ol')) return; // 접이식 안의 설명은 이미 접혀 있으니 그대로
       const full = p.textContent.replace(/\s+/g, ' ').trim(); if (full.length < MINLEN) return;
       const first = firstSentence(full); if (first.length >= full.length - 6) return;

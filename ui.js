@@ -690,9 +690,11 @@
     const L = SM.stratLedger(state), f1 = (v) => (v == null ? '-' : (v * 100).toFixed(1) + '%');
     if (!L.rows.some((r) => r.lines || r.openLots)) return '';
     return `<section class="card"><h2>전략별 실제 성과 <small class="muted">내 매매 기록 기준 · 원화</small></h2>
-      <div class="tablewrap"><table class="mini"><thead><tr><th>전략</th><th>매도 순번</th><th>승률</th><th>실현손익</th><th>수익률</th><th>평균 보유일</th><th>손익비</th><th>보유 중 평가</th><th>백테스트(같은 종목·기간)</th></tr></thead><tbody>
-      ${L.rows.map((r) => `<tr><td><b>${esc(r.name)}</b></td><td>${r.lines}</td><td>${f1(r.winRate)}</td><td class="${r.pnl >= 0 ? 'up' : 'down'}">${money(r.pnl, 'KRW')}</td><td>${f1(r.ret)}</td><td>${r.avgDays == null ? '-' : r.avgDays.toFixed(0) + '일'}</td><td>${r.pf == null ? '-' : r.pf === Infinity ? '∞' : r.pf.toFixed(2)}</td><td>${r.openLots ? `${r.openLots}순번 · ${r.unrl == null ? '현재가 없음' : money(r.unrl, 'KRW') + ' (' + f1(r.unrlRet) + ')'}` : '-'}</td><td data-lbt="${esc(r.key)}"><small class="muted">${r.key ? '계산 중…' : '-'}</small></td></tr>`).join('')}</tbody></table></div>
-      ${L.reasons.length ? `<h4>매도 사유별 <small class="muted">(매도 창에서 사유를 고르면 쌓입니다)</small></h4><div class="tablewrap"><table class="mini"><thead><tr><th>사유</th><th>매도 건수</th><th>이익 건수</th><th>실현손익</th></tr></thead><tbody>${L.reasons.map((x) => `<tr><td>${esc(x.name)}</td><td>${x.count}</td><td>${x.wins}</td><td class="${x.pnl >= 0 ? 'up' : 'down'}">${money(x.pnl, 'KRW')}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <div class="slist">${L.rows.map((r) => `<div class="sitem"><div class="s1"><b>${esc(r.name)}</b><span class="amt ${r.pnl >= 0 ? 'upc' : 'downc'}">${money(r.pnl, 'KRW')}</span></div>
+        <div class="s2"><span class="chip off">매도 ${r.lines}순번</span><span class="chip neu">승률 ${f1(r.winRate)}</span><span class="chip ${r.ret != null && r.ret >= 0 ? 'up' : 'down'}">수익률 ${f1(r.ret)}</span><span class="chip off">${r.avgDays == null ? '-' : r.avgDays.toFixed(0) + '일'} 보유</span><span class="chip off">손익비 ${r.pf == null ? '-' : r.pf === Infinity ? '∞' : r.pf.toFixed(2)}</span></div>
+        ${r.openLots ? `<div class="s3">보유 중 ${r.openLots}순번 · ${r.unrl == null ? '현재가 없음' : money(r.unrl, 'KRW') + ' (' + f1(r.unrlRet) + ')'}</div>` : ''}
+        <div class="s3" data-lbt="${esc(r.key)}">${r.key ? '백테스트 비교 계산 중…' : ''}</div></div>`).join('')}</div>
+      ${L.reasons.length ? `<h4>매도 사유별 <small class="muted">(매도 창에서 사유를 고르면 쌓입니다)</small></h4><div class="slist">${L.reasons.map((x) => `<div class="sitem"><div class="s1"><b>${esc(x.name)}</b><span class="amt ${x.pnl >= 0 ? 'upc' : 'downc'}">${money(x.pnl, 'KRW')}</span></div><div class="s2"><span class="chip off">매도 ${x.count}건</span><span class="chip neu">이익 ${x.wins}건</span></div></div>`).join('')}</div>` : ''}
       <p class="hint">손익은 수수료·세금 반영 값이고, 매수 순번에 전략이 기록된 매매만 전략별로 잡힙니다(기록 없는 매매는 “전략 미기록”). 승률·손익비는 매도 <b>순번</b> 단위입니다. 표본이 작으면(수십 건 미만) 숫자에 큰 의미를 두지 마세요. 백테스트 칸은 같은 전략을 같은 종목에서 첫 매수일부터 오늘까지 돌려 본 청산 순번의 승률·평균 수익률이며, 실제와 차이가 크면 체결가·타이밍·전략 불이행을 의심해 보세요.</p></section>`;
   }
   A.renderers.pnl = function () {
@@ -702,12 +704,12 @@
     let unrlTot = 0, unrlRows = '';
     for (const s of state.stocks) {
       const sm = SM.stockSummary(s, state.settings);
-      if (sm.qty > 0 && sm.value != null) { unrlTot += sm.unrlKRW; unrlRows += `<tr><td>${esc(s.name)}</td><td>${fmtNum(sm.qty)}주</td><td>${money(sm.unrlKRW, 'KRW')}</td><td>${pct(sm.unrlRetKRW)}</td></tr>`; }
-      else if (sm.qty > 0) unrlRows += `<tr><td>${esc(s.name)}</td><td>${fmtNum(sm.qty)}주</td><td colspan="2" class="muted">현재가 미입력</td></tr>`;
+      if (sm.qty > 0 && sm.value != null) { unrlTot += sm.unrlKRW; unrlRows += `<div class="sitem"><div class="s1"><b>${esc(s.name)}</b><span class="amt ${sm.unrlKRW >= 0 ? 'upc' : 'downc'}">${fmtMoney(sm.unrlKRW, 'KRW')}</span></div><div class="s2"><span class="chip off">${fmtNum(sm.qty)}주</span><span class="chip ${sm.unrlRetKRW >= 0 ? 'up' : 'down'}">${pct(sm.unrlRetKRW)}</span></div></div>`; }
+      else if (sm.qty > 0) unrlRows += `<div class="sitem"><div class="s1"><b>${esc(s.name)}</b><span class="muted">현재가 미입력</span></div><div class="s2"><span class="chip off">${fmtNum(sm.qty)}주</span></div></div>`;
     }
     const gl = { month: '월별', year: '연도별', stock: '종목별', all: '기간 합계' }[f.group];
     return `<section class="card"><h2>실현 손익</h2>
-      <div class="filters"><label>보기<select data-change="pnlf" data-k="group" data-seg>${opts([['month', '월별'], ['year', '연도별'], ['stock', '종목별'], ['all', '기간 합계']], f.group)}</select></label>
+      <div class="filters pnlfilters"><label>보기<select data-change="pnlf" data-k="group" data-seg>${opts([['month', '월별'], ['year', '연도별'], ['stock', '종목별'], ['all', '기간 합계']], f.group)}</select></label>
       <label>종목<select data-change="pnlf" data-k="stockId">${opts(stockOpts, f.stockId)}</select></label>
       <label>시작일<input type="date" data-change="pnlf" data-k="from" value="${f.from}"></label>
       <label>종료일<input type="date" data-change="pnlf" data-k="to" value="${f.to}"></label></div>
@@ -725,7 +727,7 @@
       ${rep.usTax.length ? `<section class="card"><h2>해외주식 양도소득세 추정</h2><div class="tablewrap"><table><thead><tr><th>연도</th><th>해외 실현손익(원)</th><th>기본공제 후 과세표준</th><th>추정 세액</th><th>공제 여유</th></tr></thead><tbody>
       ${rep.usTax.map((t) => `<tr><td>${t.year}</td><td>${money(t.pnlKRW, 'KRW')}</td><td>${fmtMoney(t.taxable, 'KRW')}</td><td>${fmtMoney(t.tax, 'KRW')}</td><td>${fmtMoney(t.remainDeduction, 'KRW')}</td></tr>`).join('')}</tbody></table></div>
       <p class="hint warn">단순 추정입니다 (연간 해외주식 실현손익 합계 − 공제 ${fmtMoney(state.settings.us.deduction, 'KRW')}, 세율 ${state.settings.us.taxRate}%). 실제 신고는 증권사 자료와 세법 기준을 따르세요.</p></section>` : ''}
-      <section class="card"><h2>평가 손익 (보유 중)</h2>${unrlRows ? `<div class="tablewrap"><table><thead><tr><th>종목</th><th>수량</th><th>평가손익(원)</th><th>수익률</th></tr></thead><tbody>${unrlRows}<tr class="total"><td colspan="2">합계(현재가 입력된 종목)</td><td>${money(unrlTot, 'KRW')}</td><td></td></tr></tbody></table></div>` : '<p class="muted">보유 중인 종목이 없습니다.</p>'}
+      <section class="card"><h2>평가 손익 <small class="muted">보유 중</small></h2>${unrlRows ? `<div class="slist">${unrlRows}</div><div class="totline"><span>합계 <small class="muted">(현재가 입력된 종목)</small></span><b>${money(unrlTot, 'KRW')}</b></div>` : '<p class="muted">보유 중인 종목이 없습니다.</p>'}
       <p class="hint">평가손익은 아직 확정되지 않은 값이며 매도 수수료·세금은 반영되지 않았습니다. 실현손익과 합치지 않고 따로 보는 것을 권합니다.</p></section>${ledgerHtml()}`;
   };
   A.afterRender.pnl = function () {
@@ -799,7 +801,7 @@ service cloud.firestore {
     const s = state.settings;
     const f = (path, label, step) => `<label>${label}<input class="inp" data-setting="${path}" value="${path.split('.').reduce((o, k) => o[k], s)}" inputmode="decimal"></label>`;
     const T = {};
-    T.basic = `<section class="card"><h2>수수료 · 세금 (%)</h2><p class="hint warn">아래 기본값은 예시입니다. 실제 요율은 증권사·시기에 따라 다르므로 직접 확인해서 고쳐 주세요. 이미 기록된 매도 건은 <b>매도 당시의 금액이 그대로 보존</b>되고, 바꾼 요율은 이후 계산에만 적용됩니다.</p>
+    T.basic = `<section class="card"><h2>수수료 · 세금 (%)</h2><p class="hint warn fold">아래 기본값은 예시입니다. 실제 요율은 증권사·시기에 따라 다르므로 직접 확인해서 고쳐 주세요. 이미 기록된 매도 건은 <b>매도 당시의 금액이 그대로 보존</b>되고, 바꾼 요율은 이후 계산에만 적용됩니다.</p>
       <div class="cols"><div><h4>국내</h4><div class="grid2">${f('kr.buyFee', '매수 수수료')}${f('kr.sellFee', '매도 수수료')}${f('kr.sellTax', '매도 거래세 등')}</div></div>
       <div><h4>해외</h4><div class="grid2">${f('us.buyFee', '매수 수수료')}${f('us.sellFee', '매도 수수료')}${f('us.sellTax', '매도 시 기타 세금')}${f('us.taxRate', '양도세율')}${f('us.deduction', '연 기본공제(원)')}</div></div></div>
       <div class="grid2">${f('fxNow', '현재 환율 (원/$)')}<label>수익 색상<select data-setting="upColor" data-seg>${opts([['red', '빨강 수익 (한국식)'], ['green', '초록 수익 (해외식)']], s.upColor)}</select><small class="muted">한국식: 수익 빨강·손실 파랑 / 해외식: 수익 초록·손실 빨강</small></label></div></section>
