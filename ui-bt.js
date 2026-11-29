@@ -395,25 +395,26 @@
   }
   /* ---------- 기본 제공 전략: 물타기 기본값과 한국전력 탐색 예시 5가지를 ‘저장된 전략’에 한 번만 넣어 둠(지워도 다시 들어오지 않음) ---------- */
   const SEED_FOLDER_OLD = { 'k-bb': '볼린저 하단', 'k-bb-merge': '볼린저 하단', 'up-stoch': '상승장', 'up-gc': '상승장', minervini: '상승장', 'down-stoch': '하락장', 'down-streak': '하락장', 'k-dip5': '급락·저점 매수', 'k-rsi': '급락·저점 매수', 'k-ma20': '급락·저점 매수', 'k-ma60': '급락·저점 매수', mg: '물타기' }; // 예전 기본 폴더(사용자가 옮기지 않았다면 새 폴더로 정리)
-  const SEED_FOLDER = { 'sw-pull': '스윙 매매(1주)', 'sw-rsi': '스윙 매매(1주)', 'sw-stoch': '스윙 매매(1주)', minervini: '돌파 매매', 'll-vb': '돌파 매매', 'up-stoch': '상승장 매매', 'up-gc': '상승장 매매', 'down-stoch': '하락장 매매', 'down-streak': '하락장 매매', 'k-bb': '과매도 반등 매매', 'k-bb-merge': '과매도 반등 매매', 'k-dip5': '과매도 반등 매매', 'k-rsi': '과매도 반등 매매', 'll-oops': '과매도 반등 매매', 'k-ma20': '이격도 매매', 'k-ma60': '이격도 매매', mg: '물타기(분할 매수)' }; // 매매법별 폴더
-  const SEED_VER = 9; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로 · 6: 폴더(상승장·하락장·볼린저 하단·급락·저점 매수·물타기) · 7: 마크 미너비니 전략 추가 · 8: 래리 윌리엄스 전략 2개, 매매법별 폴더 · 9: 스윙(1주) 전략 3개
+  const SEED_FOLDER = { 'k-bb': '과매도 반등 매매', 'k-bb-merge': '과매도 반등 매매', 'k-dip5': '과매도 반등 매매', 'k-rsi': '과매도 반등 매매', 'rsi2-a': '과매도 반등 매매', 'rsi2-b': '과매도 반등 매매', 'down-streak': '과매도 반등 매매', 'll-oops': '과매도 반등 매매', 'sw-pull': '스윙 매매(1주)', 'sw-rsi': '스윙 매매(1주)', 'sw-stoch': '스윙 매매(1주)', 'sw-low10': '스윙 매매(1주)', minervini: '돌파 매매', 'll-vb': '돌파 매매', 'up-stoch': '상승장 매매', 'up-gc': '상승장 매매', 'down-stoch': '하락장 매매', 'k-ma20': '이격도 매매', 'k-ma60': '이격도 매매', mg: '물타기(분할 매수)', 'mg-hi': '물타기(분할 매수)' }; // 매매법별 폴더
+  const SEED_FOLDER_PREV = { 'down-streak': ['하락장 매매'] }; // 폴더가 바뀐 전략의 예전 기본 폴더(사용자가 옮기지 않았다면 새 폴더로)
+  const SEED_VER = 10; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로 · 6: 폴더(상승장·하락장·볼린저 하단·급락·저점 매수·물타기) · 7: 마크 미너비니 전략 추가 · 8: 래리 윌리엄스 전략 2개, 매매법별 폴더 · 9: 스윙(1주) 전략 3개 · 10: 전 종목 재최적화, 새 전략 4개
   function seedStrategies() {
     const stt = A.getState(); if (!stt || !Array.isArray(stt.strategies)) return;
     if (!Array.isArray(stt.seeded)) stt.seeded = [];
-    const defs = [{ id: 'mg', name: '물타기 기본값 : 상승 추세(30일선 상승) 종목이 잠깐 빠질 때 나눠 살 때', note: '30일선 상승 중일 때 직전 매수가보다 10% 하락하면 2배씩 추가 매수(20만 → 40만 → 80만 원…, 최대 5회, 최대 투입금 200만 원). 평단 +5%에서 전량 매도, −20%면 손절.', cfg: presetCfg() }]
+    const defs = [{ id: 'mg', name: '물타기 기본값 : 상승 추세(30일선 상승) 종목이 잠깐 빠질 때 나눠 살 때', note: '안전형: 30일선 상승 중일 때 직전 매수가보다 10% 하락하면 2배씩 추가 매수(20만 → 40만 → 80만 원…, 최대 5회, 최대 투입금 200만 원). 평단 +5%에서 전량 매도, −20%면 손절. 손절과 추세 필터 때문에 6종목 앞 70% 구간은 거의 0%, 뒤 30% 구간은 +32%로 구간에 따라 결과가 크게 달랐음. 수익을 더 높인 “물타기 · 5% 하락마다 2배(손절 없음)” 전략은 위험이 큼', cfg: presetCfg() }]
       .concat(SM.EXAMPLES.map((e) => ({ id: e.id, name: '예시 · ' + e.name + (e.when ? ' : ' + e.when : ''), note: e.note + (e.res ? ' ｜ 시험값(최대 투입금 대비): ' + e.res : '') + ' ｜ 과거 시험값이며 앞으로를 보장하지 않습니다.', cfg: e.mk() })));
     let changed = false;
     for (const d of defs) {
       const sid = 'seed-' + d.id, cur = stt.strategies.find((x) => x.id === sid), body = { name: d.name, note: d.note, cfg: Object.assign(d.cfg, { from: '', to: '' }), seedVer: SEED_VER };
       if (SEED_FOLDER[d.id] && !(stt.stratFolders || (stt.stratFolders = [])).includes(SEED_FOLDER[d.id]) && !cur) { stt.stratFolders.push(SEED_FOLDER[d.id]); changed = true; }
-      if (cur) { if (cur.seedVer !== SEED_VER) { const keepName = cur.renamed ? cur.name : body.name, mine = cur.folderSet || !(cur.folder == null || cur.folder === '' || cur.folder === SEED_FOLDER_OLD[d.id]); Object.assign(cur, body, { name: keepName }); cur.folder = mine ? (cur.folder || '') : (SEED_FOLDER[d.id] || ''); if (cur.folder && !stt.stratFolders.includes(cur.folder)) stt.stratFolders.push(cur.folder); changed = true; } continue; } // 내가 옮긴 폴더는 유지, 예전 기본 폴더에 있던 것만 새 매매법 폴더로 // 이름을 고쳤거나 폴더를 옮겼다면 그대로 둠 // 기본 제공 전략은 덮어쓰기 대상이 아니므로 새 버전이 나오면 그대로 갱신
+      if (cur) { if (cur.seedVer !== SEED_VER) { const keepName = cur.renamed ? cur.name : body.name, mine = cur.folderSet || !(cur.folder == null || cur.folder === '' || cur.folder === SEED_FOLDER_OLD[d.id] || (SEED_FOLDER_PREV[d.id] || []).includes(cur.folder)); Object.assign(cur, body, { name: keepName }); cur.folder = mine ? (cur.folder || '') : (SEED_FOLDER[d.id] || ''); if (cur.folder && !stt.stratFolders.includes(cur.folder)) stt.stratFolders.push(cur.folder); changed = true; } continue; } // 내가 옮긴 폴더는 유지, 예전 기본 폴더에 있던 것만 새 매매법 폴더로 // 이름을 고쳤거나 폴더를 옮겼다면 그대로 둠 // 기본 제공 전략은 덮어쓰기 대상이 아니므로 새 버전이 나오면 그대로 갱신
       if (stt.seeded.includes(d.id)) continue; // 사용자가 지운 전략은 다시 넣지 않음
       stt.seeded.push(d.id); changed = true; stt.strategies.push(Object.assign({ id: sid, folder: SEED_FOLDER[d.id] || '' }, body));
     }
     { const used = new Set(stt.strategies.map((x) => x.folder).filter(Boolean)), oldNames = new Set(Object.values(SEED_FOLDER_OLD)); const keep = stt.stratFolders.filter((f) => used.has(f) || !oldNames.has(f)); if (keep.length !== stt.stratFolders.length) { stt.stratFolders = keep; changed = true; } } // 더 이상 안 쓰는 예전 기본 폴더 정리
     if (changed) A.save();
   }
-  const SEED_ORDER = ['seed-k-bb', 'seed-k-bb-merge', 'seed-k-dip5', 'seed-k-rsi', 'seed-ll-oops', 'seed-sw-pull', 'seed-sw-rsi', 'seed-sw-stoch', 'seed-minervini', 'seed-ll-vb', 'seed-up-stoch', 'seed-up-gc', 'seed-down-stoch', 'seed-down-streak', 'seed-k-ma20', 'seed-k-ma60', 'seed-mg']; // 기본 제공 전략의 목록 순서(볼린저 하단이 맨 위)
+  const SEED_ORDER = ['seed-k-bb', 'seed-k-bb-merge', 'seed-k-dip5', 'seed-k-rsi', 'seed-rsi2-a', 'seed-rsi2-b', 'seed-down-streak', 'seed-ll-oops', 'seed-sw-pull', 'seed-sw-rsi', 'seed-sw-stoch', 'seed-sw-low10', 'seed-minervini', 'seed-ll-vb', 'seed-up-stoch', 'seed-up-gc', 'seed-down-stoch', 'seed-k-ma20', 'seed-k-ma60', 'seed-mg', 'seed-mg-hi']; // 기본 제공 전략의 목록 순서(볼린저 하단이 맨 위)
   const orderedStrats = (list) => { const rank = (x) => { const i = SEED_ORDER.indexOf(x.id); return i < 0 ? 1e6 : i; }; return list.map((x, i) => [x, i]).sort((a, b) => (rank(a[0]) - rank(b[0])) || (a[1] - b[1])).map((q) => q[0]); }; // 기본 제공이 먼저, 내 전략은 저장한 순서대로
   /* ---------- 전략 폴더(한 단계): 전략의 folder 필드, 빈 폴더는 state.stratFolders 에 보관. bt.folder: '*' 전체 · '' 폴더 없음 · 이름 ---------- */
   const cleanFolder = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20);

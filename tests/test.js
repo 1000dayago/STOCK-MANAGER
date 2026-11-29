@@ -296,7 +296,7 @@ t('규칙별 수량: 규칙마다 수량이 다르고, 같은 날 여러 규칙�
   assert.deepEqual(SM.runBacktest(d, Object.assign({}, cfg, { rules: [Object.assign({}, cfg.rules[0], { minGap: 5 })] }), S).buys.map((b) => b.qty), [5, 20, 5]);
 });
 t('기본 제공 예시: 금액 단위·한도 200만, 볼린저 합친 고정은 두 묶음 OR, 모두 실행 가능', () => {
-  assert.equal(SM.EXAMPLES.length, 16);
+  assert.equal(SM.EXAMPLES.length, 20);
   for (const e of SM.EXAMPLES) { const c = e.mk(); assert.equal(c.qtyMode, 'amount'); assert.equal(c.qty, e.id === 'minervini' ? 500000 : 200000); assert.equal(c.maxInvest, 2000000); assert(e.res && /한국전력/.test(e.res), e.id); }
   const m = SM.EXAMPLES.find((e) => e.id === 'k-bb-merge').mk(), ex = SM.exprOf(m.entries);
   assert.equal(ex.op, 'OR'); assert.equal(ex.items.length, 2); assert(ex.items.every((g) => g.op === 'AND' && g.items.length === 2)); assert.equal(m.rules.length, 0);
@@ -319,7 +319,7 @@ t('고점 근처(nearHigh): N일 고점 대비 X% 이내일 때 참, 마크 미�
   assert.equal(SM.signalStats(d, { expr: { op: 'AND', items: [{ type: 'nearHigh', n: 5, pct: 10 }] } }).leaves[0].days, 3);
   const m = SM.EXAMPLES.find((e) => e.id === 'minervini'); assert(m && /\(마크 미너비니\)$/.test(m.name));
   const c = m.mk(), types = SM.exprLeaves(SM.exprOf(c.entries)).map((x) => x.type); assert(['priceMa', 'maAlign', 'maSlope', 'fromLow', 'nearHigh', 'breakout', 'volMa'].every((t) => types.includes(t)), types.join());
-  assert.deepEqual(SM.exprLeaves(SM.exprOf(c.exits)).map((x) => x.type), ['avgPct', 'priceMa']); assert(!SM.runBacktest(d, c, S).error || /기간|데이터/.test(SM.runBacktest(d, c, S).error));
+  assert.deepEqual(SM.exprLeaves(SM.exprOf(c.exits)).map((x) => x.type), ['avgPct', 'priceMa', 'trail']); assert(!SM.runBacktest(d, c, S).error || /기간|데이터/.test(SM.runBacktest(d, c, S).error));
 });
 t('래리 윌리엄스 조건: 변동성 돌파는 돌파 가격에 체결·다음 날 시가 청산, Oops는 전일 저가에 체결, 요일 조건', () => {
   const rows = [ // 날짜, 시가, 고가, 저가, 종가
@@ -353,12 +353,21 @@ t('기본 제공 전략 폴더: 매매법별 폴더 매핑이 모든 예시를 �
   assert(['minervini', 'll-vb'].every((id) => map[id] === '돌파 매매'));
 });
 t('스윙 1주 전략: 손절 −5%·목표 +6%·5거래일 보유 청산, 한 번에 1회', () => {
-  for (const id of ['sw-pull', 'sw-rsi', 'sw-stoch']) { const e = SM.EXAMPLES.find((x) => x.id === id), c = e.mk(), x = SM.exprLeaves(SM.exprOf(c.exits)).map((q) => [q.type, q.dir, q.pct, q.n].join(':'));
-    assert.deepEqual(x, ['avgPct:down:5:', 'avgPct:up:6:', 'holdDays:::5'], id); assert.equal(c.maxLots, 1); assert(/^스윙 1주/.test(e.name) && e.when && e.res); }
+  for (const id of ['sw-pull', 'sw-rsi', 'sw-stoch', 'sw-low10']) { const e = SM.EXAMPLES.find((x) => x.id === id), c = e.mk(), x = SM.exprLeaves(SM.exprOf(c.exits)).map((q) => [q.type, q.dir, q.n].join(':')); // 손절·목표 값은 전략마다 다르고 5거래일 청산은 공통
+    assert.deepEqual(x, ['avgPct:down:', 'avgPct:up:', 'holdDays::5'], id); assert.equal(c.maxLots, 1); assert(/^스윙 1주/.test(e.name) && e.when && e.res); }
   // 5거래일 지나면 청산: 계속 오르지도 내리지도 않는 데이터에서 매수 후 정확히 5거래일 뒤 신호 → 다음 날 시가 매도
   const c = [100, 99, 98, 97, 96, 96, 96, 96, 96, 96, 96, 96, 96], d = { d: [], o: c.slice(), h: c.slice(), l: c.slice(), c: c.slice(), v: c.map(() => 1), hasVol: true, hasHL: true }, dt = new Date('2025-03-03'); c.forEach(() => { d.d.push(dt.toISOString().slice(0, 10)); dt.setDate(dt.getDate() + 1); });
   const cfg = Object.assign(SM.blankCfg(), { fill: 'nextOpen', qty: 1, growth: 1, maxLots: 1, minGap: 0, entries: { mode: 'AND', conds: [{ type: 'streakDays', n: 4, dir: 'down' }] }, exits: { mode: 'OR', conds: [{ type: 'avgPct', dir: 'down', pct: 5 }, { type: 'avgPct', dir: 'up', pct: 6 }, { type: 'holdDays', n: 5 }] } });
   const r = SM.runBacktest(d, cfg, S), t0 = r.trades[0]; assert(t0, JSON.stringify(r.summary)); const bi = d.d.indexOf(t0.buyDate), si = d.d.indexOf(t0.sellDate); assert.equal(si - bi, 6, `${t0.buyDate}→${t0.sellDate}`); // 5거래일 보유 신호 다음 날 시가
+});
+t('재최적화 전략: 값이 바뀐 전략의 핵심 설정이 반영됨(RSI 33·볼린저 1.5배·K 0.9·골든크로스 RSI 80 등)', () => {
+  const g = (id) => SM.EXAMPLES.find((e) => e.id === id).mk(), lv = (c) => SM.exprLeaves(SM.exprOf(c.entries)), lx = (c) => SM.exprLeaves(SM.exprOf(c.exits));
+  assert.equal(lv(g('k-rsi')).find((x) => x.type === 'rsi').v, 33); assert.equal(lv(g('k-bb')).find((x) => x.type === 'bb').k, 1.5);
+  assert.equal(lv(g('ll-vb')).find((x) => x.type === 'volBreak').k, 0.9); assert(!lv(g('ll-vb')).some((x) => x.type === 'priceMa'));
+  assert.equal(lx(g('up-gc')).find((x) => x.type === 'rsi').v, 80); assert.equal(g('up-gc').maxLots, 3); assert.equal(lv(g('down-streak')).length, 1);
+  assert.equal(lx(g('k-dip5')).find((x) => x.type === 'avgPct').pct, 10); assert.equal(g('mg-hi').growth, 2); assert(!lx(g('mg-hi')).some((x) => x.dir === 'down'));
+  assert.equal(lv(g('rsi2-a')).find((x) => x.type === 'rsi').n, 2);
+  for (const e of SM.EXAMPLES) assert(e.res && /종목 앞 70%/.test(e.res) && /뒤 30%/.test(e.res), e.id + ' 시험값');
 });
 t('재생: cutRaw는 모든 배열을 같은 길이로 자름', () => {
   const raw = { d: ['2025-01-01', '2025-01-02', '2025-01-03'], o: [1, 2, 3], h: [1, 2, 3], l: [1, 2, 3], c: [1, 2, 3], v: [1, 1, 1], frgn: [5, null, 7], hasVol: true, flowUnit: 'shares' };
