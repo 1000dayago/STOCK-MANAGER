@@ -133,7 +133,7 @@
 
   /* ---------- 화면 조각 ---------- */
   /* ---------- 조건 UI: 선택한 조건은 한 줄 요약으로 모아 보이고, 눌러서 펼쳐 값을 고침 · 추가는 아래에서 올라오는 선택창 ---------- */
-  const COND_SHORT = { vol: '거래량 N주 이상', volChange: '거래량 증가·감소 (전일 대비)', volMa: '거래량 이동평균 비교 (넘음·낮음)', dropVol: '하락 + 거래량 급증 (손절 신호)', volPrev: '거래량이 전일보다 높음', volRatio: '거래량이 평균 대비 급증', maCross: '이동평균 교차 (골든·데드)', maState: '단기·장기선 위치', maSlope: '이동평균선 방향 (상승·하락 중)', priceMa: '종가와 이동평균선 위치', bb: '볼린저밴드 터치', rsi: 'RSI', macd: 'MACD 시그널 교차', breakout: '신고가·신저가', change: '전일 대비 등락률', flow: '수급 (외국인·기관·개인)', flowSum: '수급 누적 순매수 (N일 합)', riseLast: '상승 시 추가 매수 (불타기)', maGap: '이동평균 이격도', maAlign: '이동평균 정배열·역배열', retN: 'N일 전 대비 등락률', streakDays: 'N일 연속 상승·하락', gapOpen: '갭 상승·하락', fromHigh: '고점 대비 낙폭', fromLow: '저점 대비 반등', candle: '양봉·음봉', stoch: '스토캐스틱', bbWidth: '볼린저 밴드폭', dropLast: '하락 시 추가 매수', tp: '목표수익 도달 (순번별)', sl: '손절 (순번별)', trail: '고점 대비 하락 (순번별)', holdDays: 'N일 보유 후 (순번별)', avgPct: '평단 대비 ±N% (전량)' };
+  const COND_SHORT = { vol: '거래량 N주 이상', volChange: '거래량 증가·감소 (전일 대비)', volMa: '거래량 이동평균 비교 (넘음·낮음)', dropVol: '하락 + 거래량 급증 (손절 신호)', volPrev: '거래량이 전일보다 높음', volRatio: '거래량이 평균 대비 급증', maCross: '이동평균 교차 (골든·데드)', maState: '단기·장기선 위치', maSlope: '이동평균선 방향 (상승·하락 중)', priceMa: '종가와 이동평균선 위치', bb: '볼린저밴드 터치', rsi: 'RSI', macd: 'MACD 시그널 교차', breakout: '신고가·신저가', change: '전일 대비 등락률', flow: '수급 (외국인·기관·개인)', flowSum: '수급 누적 순매수 (N일 합)', riseLast: '상승 시 추가 매수 (불타기)', maGap: '이동평균 이격도', maAlign: '이동평균 정배열·역배열', retN: 'N일 전 대비 등락률', streakDays: 'N일 연속 상승·하락', gapOpen: '갭 상승·하락', nearHigh: 'N일 고점 근처 (고점 대비 X% 이내)', fromHigh: '고점 대비 낙폭', fromLow: '저점 대비 반등', candle: '양봉·음봉', stoch: '스토캐스틱', bbWidth: '볼린저 밴드폭', dropLast: '하락 시 추가 매수', tp: '목표수익 도달 (순번별)', sl: '손절 (순번별)', trail: '고점 대비 하락 (순번별)', holdDays: 'N일 보유 후 (순번별)', avgPct: '평단 대비 ±N% (전량)' };
   const WHO_TXT = { frgn: '외국인', inst: '기관', indiv: '개인', both: '외국인·기관 동시', combo: '외국인+기관 합산' };
   function condSummary(c) {
     const base = condSummaryCore(c), w = Math.floor(Number(c.within)); return w > 1 && !(SM.COND_DEFS[c.type] || {}).dyn ? `${base} · 최근 ${w}일 이내` : base;
@@ -169,6 +169,7 @@
       case 'retN': return `${n(c.n)}일 전 대비 종가 ${n(c.v)}% ${c.op === 'gte' ? '이상' : '이하'}`;
       case 'streakDays': return `${n(c.n)}일 연속 ${c.dir === 'up' ? '상승' : '하락'}`;
       case 'gapOpen': return `시가가 전일 종가보다 ${n(c.pct)}% 이상 ${c.dir === 'up' ? '갭 상승' : '갭 하락'}`;
+      case 'nearHigh': return `${n(c.n)}일 고점의 ${n(c.pct)}% 이내 (고점 근처)`;
       case 'fromHigh': return `${n(c.n)}일 고점 대비 ${n(c.pct)}% 이상 하락`;
       case 'fromLow': return `${n(c.n)}일 저점 대비 ${n(c.pct)}% 이상 반등`;
       case 'candle': return `${c.dir === 'down' ? '음봉' : '양봉'} (몸통 ${n(c.pct)}% 이상)`;
@@ -389,8 +390,8 @@
     return `<div class="rset">${f('qty', '수량', u, 96)}${f('growth', '배수', '배', 46)}${f('maxLots', '최대', '회', 46)}${f('minGap', '간격', '일', 46)}</div>`;
   }
   /* ---------- 기본 제공 전략: 물타기 기본값과 한국전력 탐색 예시 5가지를 ‘저장된 전략’에 한 번만 넣어 둠(지워도 다시 들어오지 않음) ---------- */
-  const SEED_FOLDER = { 'k-bb': '볼린저 하단', 'k-bb-merge': '볼린저 하단', 'up-stoch': '상승장', 'up-gc': '상승장', 'down-stoch': '하락장', 'down-streak': '하락장', 'k-dip5': '급락·저점 매수', 'k-rsi': '급락·저점 매수', 'k-ma20': '급락·저점 매수', 'k-ma60': '급락·저점 매수', mg: '물타기' }; // 관련 있는 전략끼리
-  const SEED_VER = 6; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로 · 6: 폴더(상승장·하락장·볼린저 하단·급락·저점 매수·물타기)
+  const SEED_FOLDER = { 'k-bb': '볼린저 하단', 'k-bb-merge': '볼린저 하단', 'up-stoch': '상승장', 'up-gc': '상승장', minervini: '상승장', 'down-stoch': '하락장', 'down-streak': '하락장', 'k-dip5': '급락·저점 매수', 'k-rsi': '급락·저점 매수', 'k-ma20': '급락·저점 매수', 'k-ma60': '급락·저점 매수', mg: '물타기' }; // 관련 있는 전략끼리
+  const SEED_VER = 7; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로 · 6: 폴더(상승장·하락장·볼린저 하단·급락·저점 매수·물타기) · 7: 마크 미너비니 전략 추가
   function seedStrategies() {
     const stt = A.getState(); if (!stt || !Array.isArray(stt.strategies)) return;
     if (!Array.isArray(stt.seeded)) stt.seeded = [];
@@ -406,7 +407,7 @@
     }
     if (changed) A.save();
   }
-  const SEED_ORDER = ['seed-k-bb', 'seed-k-bb-merge', 'seed-up-stoch', 'seed-up-gc', 'seed-down-stoch', 'seed-down-streak', 'seed-mg', 'seed-k-dip5', 'seed-k-rsi', 'seed-k-ma20', 'seed-k-ma60']; // 기본 제공 전략의 목록 순서(볼린저 하단이 맨 위)
+  const SEED_ORDER = ['seed-k-bb', 'seed-k-bb-merge', 'seed-up-stoch', 'seed-up-gc', 'seed-minervini', 'seed-down-stoch', 'seed-down-streak', 'seed-mg', 'seed-k-dip5', 'seed-k-rsi', 'seed-k-ma20', 'seed-k-ma60']; // 기본 제공 전략의 목록 순서(볼린저 하단이 맨 위)
   const orderedStrats = (list) => { const rank = (x) => { const i = SEED_ORDER.indexOf(x.id); return i < 0 ? 1e6 : i; }; return list.map((x, i) => [x, i]).sort((a, b) => (rank(a[0]) - rank(b[0])) || (a[1] - b[1])).map((q) => q[0]); }; // 기본 제공이 먼저, 내 전략은 저장한 순서대로
   /* ---------- 전략 폴더(한 단계): 전략의 folder 필드, 빈 폴더는 state.stratFolders 에 보관. bt.folder: '*' 전체 · '' 폴더 없음 · 이름 ---------- */
   const cleanFolder = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20);

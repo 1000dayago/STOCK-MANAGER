@@ -296,7 +296,7 @@ t('규칙별 수량: 규칙마다 수량이 다르고, 같은 날 여러 규칙�
   assert.deepEqual(SM.runBacktest(d, Object.assign({}, cfg, { rules: [Object.assign({}, cfg.rules[0], { minGap: 5 })] }), S).buys.map((b) => b.qty), [5, 20, 5]);
 });
 t('기본 제공 예시: 금액 단위·한도 200만, 볼린저 합친 고정은 두 묶음 OR, 모두 실행 가능', () => {
-  assert.equal(SM.EXAMPLES.length, 10);
+  assert.equal(SM.EXAMPLES.length, 11);
   for (const e of SM.EXAMPLES) { const c = e.mk(); assert.equal(c.qtyMode, 'amount'); assert.equal(c.qty, 200000); assert.equal(c.maxInvest, 2000000); assert(e.res && /한국전력/.test(e.res), e.id); }
   const m = SM.EXAMPLES.find((e) => e.id === 'k-bb-merge').mk(), ex = SM.exprOf(m.entries);
   assert.equal(ex.op, 'OR'); assert.equal(ex.items.length, 2); assert(ex.items.every((g) => g.op === 'AND' && g.items.length === 2)); assert.equal(m.rules.length, 0);
@@ -313,6 +313,13 @@ t('희망 사이클 수익: 금액 단위에서는 수량·한도를 k배 하면
   const k = 3, c3 = JSON.parse(JSON.stringify(cfg)); c3.qty = cfg.qty * k; c3.maxInvest = cfg.maxInvest * k;
   const r3 = SM.runBacktest(d, c3, S); assert.equal(r3.cycles.length, r1.cycles.length);
   const ratio = avg(r3) / avg(r1); assert(Math.abs(ratio - k) < 0.2, '비율 ' + ratio.toFixed(2));
+});
+t('고점 근처(nearHigh): N일 고점 대비 X% 이내일 때 참, 마크 미너비니 전략은 이름에 표시', () => {
+  const px = [100, 110, 120, 130, 125, 100, 90, 129, 135], d = { d: [], o: px.slice(), h: px.slice(), l: px.slice(), c: px.slice(), v: px.map(() => 1), hasVol: true, hasHL: true }, dt = new Date('2025-01-01'); px.forEach(() => { d.d.push(dt.toISOString().slice(0, 10)); dt.setDate(dt.getDate() + 1); });
+  assert.equal(SM.signalStats(d, { expr: { op: 'AND', items: [{ type: 'nearHigh', n: 5, pct: 10 }] } }).leaves[0].days, 3);
+  const m = SM.EXAMPLES.find((e) => e.id === 'minervini'); assert(m && /\(마크 미너비니\)$/.test(m.name));
+  const c = m.mk(), types = SM.exprLeaves(SM.exprOf(c.entries)).map((x) => x.type); assert(['priceMa', 'maAlign', 'maSlope', 'fromLow', 'nearHigh', 'breakout', 'volMa'].every((t) => types.includes(t)), types.join());
+  assert.deepEqual(SM.exprLeaves(SM.exprOf(c.exits)).map((x) => x.type), ['avgPct', 'priceMa']); assert(!SM.runBacktest(d, c, S).error || /기간|데이터/.test(SM.runBacktest(d, c, S).error));
 });
 t('재생: cutRaw는 모든 배열을 같은 길이로 자름', () => {
   const raw = { d: ['2025-01-01', '2025-01-02', '2025-01-03'], o: [1, 2, 3], h: [1, 2, 3], l: [1, 2, 3], c: [1, 2, 3], v: [1, 1, 1], frgn: [5, null, 7], hasVol: true, flowUnit: 'shares' };
