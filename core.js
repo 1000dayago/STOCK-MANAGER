@@ -82,8 +82,8 @@
     s.noteIdx = obj.noteIdx && typeof obj.noteIdx === 'object' ? obj.noteIdx : {};
     s.lastBackupAt = obj.lastBackupAt || 0;
     s.stocks = (obj.stocks || []).map((st) =>
-      Object.assign({ id: uid(), name: '', code: '', market: 'KR', price: null, priceAt: null, priceSrc: '', lots: [], sales: [], nextNo: 1, events: [], splits: [], dividends: [], watch: false, target: null, watchAt: 0, collect: true, collectSet: false, paper: null, plan: [] }, st)
-    ).map((o) => { if (!o.collectSet) o.collect = true; return o; }); // 자동 수집은 기본 켜짐. 예전에 기본값(꺼짐)으로 저장된 종목도 켬(사용자가 직접 끈 종목(collectSet)만 유지)
+      Object.assign({ id: uid(), name: '', code: '', market: 'KR', price: null, priceAt: null, priceSrc: '', lots: [], sales: [], nextNo: 1, events: [], splits: [], dividends: [], watch: false, target: null, watchAt: 0, collect: true, collectSet: false, strats: [], paper: null, plan: [] }, st)
+    ).map((o) => { if (!o.collectSet) o.collect = true; if (!Array.isArray(o.strats)) o.strats = []; return o; }); // 자동 수집은 기본 켜짐. 예전에 기본값(꺼짐)으로 저장된 종목도 켬(사용자가 직접 끈 종목(collectSet)만 유지)
     s.stocks.forEach((st) => {
       const maxNo = st.lots.reduce((m, l) => Math.max(m, l.no || 0), 0);
       if (st.nextNo <= maxNo) st.nextNo = maxNo + 1;
@@ -98,7 +98,7 @@
     return s;
   }
   function newStock({ name, code, market, watch }) {
-    return { id: uid(), name: name || '', code: code || '', market: market === 'US' ? 'US' : 'KR', price: null, priceAt: null, priceSrc: '', lots: [], sales: [], nextNo: 1, events: [], splits: [], dividends: [], watch: !!watch, target: null, watchAt: watch ? Date.now() : 0, collect: true, collectSet: false, paper: { lots: [], sales: [], nextNo: 1, fee: true }, plan: [] };
+    return { id: uid(), name: name || '', code: code || '', market: market === 'US' ? 'US' : 'KR', price: null, priceAt: null, priceSrc: '', lots: [], sales: [], nextNo: 1, events: [], splits: [], dividends: [], watch: !!watch, target: null, watchAt: watch ? Date.now() : 0, collect: true, collectSet: false, strats: [], paper: { lots: [], sales: [], nextNo: 1, fee: true }, plan: [] };
   }
 
   /* ---------- 순번(lot) ---------- */
@@ -122,8 +122,18 @@
       id: uid(), no: stock.nextNo++, date: f.date || todayStr(), qty, price,
       fx: stock.market === 'US' ? num(f.fx, settings.fxNow) : 1, fee, note: f.note || '',
     };
+    if (f.strat && f.strat.name) lot.strat = { id: String(f.strat.id || ''), name: String(f.strat.name).slice(0, 80), cycle: String(f.strat.cycle || '') }; // 이 매수를 어떤 전략으로 했는지
     stock.lots.push(lot);
     return lot;
+  }
+  // 종목에 ‘이 전략으로 공략’ 기록(같은 전략이면 갱신). 전략을 나중에 고치거나 지워도 기록은 남도록 조건 문장과 설정 사본을 함께 저장
+  function addStrat(stock, s) {
+    if (!Array.isArray(stock.strats)) stock.strats = [];
+    const name = String(s.name || '').trim().slice(0, 80); if (!name) throw new Error('전략 이름이 필요합니다.');
+    const key = (x) => (s.id ? x.id === s.id : x.name === name), cur = stock.strats.find(key), rec = { id: String(s.id || ''), name, entries: String(s.entries || ''), exits: String(s.exits || ''), cfg: s.cfg || null, addedAt: cur ? cur.addedAt : Date.now(), cycles: cur && Array.isArray(cur.cycles) ? cur.cycles.slice() : [] };
+    if (s.cycle && !rec.cycles.includes(s.cycle)) rec.cycles.push(String(s.cycle));
+    if (cur) Object.assign(cur, rec); else stock.strats.push(rec);
+    return rec;
   }
 
   function updateLot(stock, lotId, f, settings) {
@@ -723,7 +733,7 @@
     paperStock, paperSettings, paperStats, tagPaper, isPre, watchGap, addPlan, removePlan, planPreview,
     qtyForAmount, lotPreview, compareVersions, setPrice, applyAutoPrice, priceNote, addDividend, removeDividend, dividendTotals, DIV_TAX, priceAge, splitAdjust, addEvent, removeEvent, upcomingEvents, fillLink, linksFor, portfolio, noteKey, noteKeysOfStock,
     DEFAULT_SETTINGS, uid, todayStr, num, isBlank, daysBetween, fmtNum, fmtMoney, fmtPct, curOf, ratesOf,
-    newState, normalizeState, newStock, lotSold, lotRem, lotFeePerShare, addLot, updateLot, deleteLot,
+    newState, normalizeState, newStock, lotSold, lotRem, lotFeePerShare, addLot, addStrat, updateLot, deleteLot,
     mergeLots, unmergeLot, splitLot, stockSummary, lotView, computeSale, allocate, remainingAfter,
     recordSale, pnlReport, avgCalc, qtyForTarget, breakEvenPrice, autoBuyFee,
   });

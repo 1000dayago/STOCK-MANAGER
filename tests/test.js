@@ -375,6 +375,15 @@ t('거래정지일(시가·고가·저가 0, 종가는 전일 값)은 데이터�
   assert(r.warnings.some((w) => /거래정지/.test(w))); assert(r.data.o.every((x) => x > 0) && r.data.l.every((x) => x > 0));
   const cfg = Object.assign(SM.blankCfg(), { fill: 'close', qty: 1, growth: 1, maxLots: 1, entries: { mode: 'AND', conds: [{ type: 'vol', n: 1 }] }, exits: { mode: 'OR', conds: [] } }), res = SM.runBacktest(r.data, cfg, S); assert(Number.isFinite(res.summary.total), '손익이 유한한 수');
 });
+t('종목에 전략 기록: 새 종목은 strats 빈 배열, 매수에 strat 저장, addStrat는 같은 전략이면 갱신·사이클 누적', () => {
+  const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); assert.deepEqual(st.strats, []);
+  const lot = SM.addLot(st, { date: '2025-03-03', qty: 3, price: 100, strat: { id: 's1', name: '전략A', cycle: '2-1' } }, S); assert.deepEqual(lot.strat, { id: 's1', name: '전략A', cycle: '2-1' });
+  assert.equal(SM.addLot(st, { date: '2025-03-04', qty: 1, price: 100 }, S).strat, undefined);
+  SM.addStrat(st, { id: 's1', name: '전략A', entries: 'E', exits: 'X', cfg: { a: 1 }, cycle: '2' }); SM.addStrat(st, { id: 's1', name: '전략A(이름변경)', entries: 'E2', exits: 'X2', cfg: { a: 2 }, cycle: '3' });
+  assert.equal(st.strats.length, 1); assert.deepEqual(st.strats[0].cycles, ['2', '3']); assert.equal(st.strats[0].name, '전략A(이름변경)'); assert.equal(st.strats[0].exits, 'X2');
+  SM.addStrat(st, { id: '', name: '직접 만든', entries: '', exits: '' }); assert.equal(st.strats.length, 2); assert.throws(() => SM.addStrat(st, { name: '  ' }));
+  const n = SM.normalizeState({ stocks: [{ name: 'B', code: '000660', market: 'KR' }, { name: 'C', code: '035420', market: 'KR', strats: 'x' }] }).stocks; assert.deepEqual(n.map((x) => x.strats), [[], []]);
+});
 t('재생: cutRaw는 모든 배열을 같은 길이로 자름', () => {
   const raw = { d: ['2025-01-01', '2025-01-02', '2025-01-03'], o: [1, 2, 3], h: [1, 2, 3], l: [1, 2, 3], c: [1, 2, 3], v: [1, 1, 1], frgn: [5, null, 7], hasVol: true, flowUnit: 'shares' };
   const a = SM.cutRaw(raw, '2025-01-02'); assert.deepEqual(a.d, ['2025-01-01', '2025-01-02']); assert.deepEqual(a.frgn, [5, null]); assert.equal(a.hasVol, true); assert.equal(a.flowUnit, 'shares');

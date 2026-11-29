@@ -229,6 +229,7 @@
         ${sm.qty > 0 ? `<div class="sline">보유 <b>${fmtNum(sm.qty, sm.qty % 1 ? 4 : 0)}주</b> · 평단 <b>${fmtMoney(sm.avg, cur)}</b>${st.price ? ` · 현재가 <b>${fmtMoney(st.price, cur)}</b> <small class="${pn.stale ? 'stale' : 'muted'}">(${pn.auto ? pn.text : age > 365 ? '입력일 불명' : age === 0 ? '오늘' : age + '일 전'})</small>` : ' · <span class="stale">현재가 미입력</span>'}</div>
         ${sm.value != null ? `<div class="sline">평가손익 ${money(sm.unrlKRW, 'KRW')}</div>` : ''}
         <div class="lchips">${lots.map((l) => { const v = SM.lotView(st, l, state.settings); return `<span class="lchip"><b>${l.no}번</b> ${fmtNum(v.rem, v.rem % 1 ? 4 : 0)}주 @${fmtNum(l.price, cur === 'USD' ? 2 : 0)}${v.ret != null ? ` <em class="${cls(v.ret)}">${fmtPct(v.ret)}</em>` : ''}${state.noteIdx['lot_' + l.id] ? ' ' + ic('note') : ''}</span>`; }).join('')}</div>` : '<div class="sline muted">보유 수량 없음</div>'}
+        ${(st.strats || []).length ? `<div class="sline stratline">전략 ${(st.strats || []).map((q) => `<span class="tag stratag">${esc(q.name)}</span>`).join(' ')}</div>` : ''}
         ${mem ? `<div class="nprev">${ic('pin')} ${esc(mem.t)}</div>` : ''}</article>`;
     }
     h += `</div>`;
@@ -357,6 +358,9 @@
     h += section('paper', '가상 매매 <small class="muted">실제 계좌와 무관한 시험</small>', st.paper.lots.length + st.paper.sales.length, A.paperBody ? A.paperBody(st) : '', !!st.watch);
     h += section('plan', '분할 매수 계획 <small class="muted">가격별 단계</small>', (st.plan || []).filter((p) => !p.done).length, A.planBody ? A.planBody(st) : '', !!st.watch);
 
+    /* 이 종목에 적용한 전략: 어떤 전략으로 샀는지(매도 신호가 나왔을 때 확인) */
+    h += section('strat', '적용 전략 <small class="muted">이 종목을 공략한 전략과 매수·매도 조건</small>', (st.strats || []).length, `${(st.strats || []).length ? (st.strats || []).map((q, i) => `<div class="stratcard"><div class="row between wrap"><b>${esc(q.name)}</b><span class="row gap"><button type="button" class="btn sm" data-act="stratOpenSim" data-i="${i}" title="이 전략을 시뮬레이션에서 열기">시뮬레이션으로 열기</button><button type="button" class="btn sm danger" data-act="stratDel" data-i="${i}">연결 해제</button></span></div><p class="hint"><b>매수</b> ${esc(q.entries || '-')}<br><b>매도</b> ${esc(q.exits || '-')}</p><small class="muted">${new Date(q.addedAt || Date.now()).toLocaleDateString('ko-KR')} 기록${(q.cycles || []).length ? ' · 사이클 ' + q.cycles.map(esc).join(', ') : ''} · 이 종목 매수 ${st.lots.filter((l) => l.strat && (q.id ? l.strat.id === q.id : l.strat.name === q.name)).length}건에 연결</small></div>`).join('') : '<p class="muted">아직 연결된 전략이 없습니다. 시뮬레이션에서 사이클을 펼쳐 “보유로 입력” 또는 “관심에 추가”를 누르면 전략이 함께 기록됩니다.</p>'}`, (st.strats || []).length > 0);
+
     /* 자동 수집 자료 (공시·뉴스·재무·시세) */
     h += section('auto', '공시 · 뉴스 · 재무 <small class="muted">자동 수집</small>', null, A.autoBody ? A.autoBody(st) : '');
 
@@ -402,12 +406,12 @@
     ].join('');
     return `<div class="lrow ${done ? 'done' : ''} ${open ? 'open' : ''}" role="listitem" data-act="lotToggle" data-id="${l.id}">
       <label class="lchk">${done ? '' : `<input type="checkbox" data-change="selLot" data-id="${l.id}" ${ui.selected.has(l.id) ? 'checked' : ''} aria-label="${l.no}번 선택">`}</label>
-      <b class="lno">${l.no}번${l.parts ? ' <small class="tag">병합</small>' : ''}${has ? ` <button type="button" class="nmark" data-act="note" data-key="${key}" title="사유 보기" aria-label="${l.no}번 사유 보기">${ic('note')}</button>` : ''}</b>
+      <b class="lno">${l.no}번${l.parts ? ' <small class="tag">병합</small>' : ''}${l.strat ? ` <small class="tag stratag" title="사용 전략: ${esc(l.strat.name)}${l.strat.cycle ? ' · 사이클 ' + esc(l.strat.cycle) : ''}">${esc(l.strat.name.length > 10 ? l.strat.name.slice(0, 10) + '…' : l.strat.name)}</small>` : ''}${has ? ` <button type="button" class="nmark" data-act="note" data-key="${key}" title="사유 보기" aria-label="${l.no}번 사유 보기">${ic('note')}</button>` : ''}</b>
       <span class="ldate">${fd(l.date)}<small class="muted"> · ${days}일</small></span>
       <span class="lqty">${done ? '<span class="muted">매도완료</span>' : `<b>${qn(v.rem)}주</b>${v.rem !== l.qty ? `<small class="muted">/${qn(l.qty)}</small>` : ''}`} <span class="muted">@${fmtNum(l.price, us ? 2 : 0)}</span></span>
       <span class="lret">${chip}</span><span class="lpnl">${pnl}</span>
       <span class="acts">${acts}</span>
-      <div class="ldet">수수료 ${fmtMoney(l.fee, cur)} · 수수료 포함 단가 ${fmtMoney(l.price + SM.lotFeePerShare(l), cur)}${us ? ` · 매수환율 ${fmtNum(l.fx, 2)}${!done && v.ret != null ? ` · 달러 기준 ${fmtPct(v.ret)}` : ''}` : ''}${l.note ? ` · ${esc(l.note)}` : ''}${has ? `<div class="nprev">${esc(state.noteIdx[key].t)}</div>` : ''}</div>
+      <div class="ldet">${l.strat ? `전략 <b>${esc(l.strat.name)}</b>${l.strat.cycle ? ' (사이클 ' + esc(l.strat.cycle) + ')' : ''} · ` : ''}수수료 ${fmtMoney(l.fee, cur)} · 수수료 포함 단가 ${fmtMoney(l.price + SM.lotFeePerShare(l), cur)}${us ? ` · 매수환율 ${fmtNum(l.fx, 2)}${!done && v.ret != null ? ` · 달러 기준 ${fmtPct(v.ret)}` : ''}` : ''}${l.note ? ` · ${esc(l.note)}` : ''}${has ? `<div class="nprev">${esc(state.noteIdx[key].t)}</div>` : ''}</div>
     </div>`;
   }
 
@@ -878,6 +882,8 @@ service cloud.firestore {
       if (st.collect && st.market !== 'KR') return toast('해외 종목은 자동 수집을 지원하지 않아 수집 대상 목록에 들어가지 않습니다.', true);
       if (st.collect && !/^[0-9A-Z]{6}$/.test(code)) return toast(`종목코드가 ${code ? '“' + code + '”로 6자리(숫자·영문 대문자) 코드가 아니라' : '비어 있어'} 목록에 들어가지 않습니다. ⋯ 메뉴 › 종목 수정에서 6자리 코드를 입력하세요.`, true);
       toast(st.collect ? '자동 수집 대상에 포함했습니다. 공개 저장소의 목록에 이 종목이 보입니다.' : '자동 수집 대상에서 뺐습니다'); },
+    stratDel: (el) => { const st = curStock(), q = (st.strats || [])[Number(el.dataset.i)]; if (!q || !confirm(`“${q.name}” 전략 연결을 해제할까요? (매수 순번에 남은 전략 표시는 그대로입니다)`)) return; st.strats.splice(Number(el.dataset.i), 1); save(); render(); },
+    stratOpenSim: (el) => { const st = curStock(), q = (st.strats || [])[Number(el.dataset.i)]; if (!q || !q.cfg || !A.ui.bt) return toast('저장된 전략 설정이 없습니다', true); const bt = A.ui.bt; bt.cfg = JSON.parse(JSON.stringify(q.cfg)); bt.strategyId = (q.id && state.strategies.some((x) => x.id === q.id)) ? q.id : ''; bt.result = null; bt.val = null; bt.condOpen = ''; bt.wrap = null; A.handlers.simForStock(); },
     simForStock: () => { const st = curStock(); if (A.ui.bt) { A.ui.bt.stockId = st.id; A.ui.bt.simTab = 'bt'; if (A.btPickStock) A.btPickStock(st.id); } ui.view = 'backtest'; render(); window.scrollTo(0, 0); },
     note: (el) => openNote(el.dataset.key),
     noteEdit: (el) => editNote(el.dataset.key),

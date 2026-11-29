@@ -1101,3 +1101,9 @@ table.cyc table.cycmini th.c-why, table.cyc table.cycmini td.c-why { min-width: 
 .chartwrap.picking { outline: 2px dashed #5b21b6; outline-offset: -2px; }
 .chartwrap.picking::after { content: attr(data-pick); position: absolute; left: 50%; top: 8px; transform: translateX(-50%); background: rgba(17, 24, 39, .88); color: #fff; padding: 5px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600; pointer-events: none; z-index: 5; white-space: nowrap; }
 .rp-se .se.on { box-shadow: 0 0 0 2px #5b21b6; }
+
+/* 종목에 기록된 전략 */
+.tag.stratag { background: color-mix(in srgb, #5b21b6 14%, var(--card)); color: #5b21b6; font-weight: 700; margin-left: 4px; }
+.stratline { margin-top: 2px; }
+.stratcard { padding: 8px 0; border-top: 1px solid var(--line); } .stratcard:first-child { border-top: 0; } .stratcard .hint { margin: 4px 0; }
+.modeseg { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }

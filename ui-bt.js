@@ -810,6 +810,55 @@
       <div class="row gap wrap"><button type="button" class="btn primary" data-act="btGoalApply">이 금액으로 적용하고 다시 실행</button></div>`}` : ''}
     </details>`;
   }
+  /* ---------- 사이클을 클릭해 보유·관심 종목으로 바로 입력(사용 전략을 함께 기록) ---------- */
+  const plainTxt = (h) => String(h == null ? '' : h).replace(/<[^>]+>/g, '');
+  function sideText(side, dynOnly) { // 조건식을 한 줄 문장으로(저장용 사본)
+    const ex = SM.exprOf(side), walk = (node) => node.items.map((it) => (isLeaf(it) ? plainTxt(condSummary(it)) : `( ${walk(it)} )`)).filter(Boolean).join(node.op === 'OR' ? ' 또는 ' : ' 그리고 ');
+    return walk(ex);
+  }
+  function cfgTexts(cfg) {
+    const mainE = sideText(cfg.entries), rules = (cfg.rules || []).map((r, k) => `규칙 ${k + 2}(${fmtNum(num(r.qty, 0), 0)}${cfg.qtyMode === 'amount' ? '원' : '주'}): ${sideText(r)}`);
+    return { entries: [mainE ? (rules.length ? `규칙 1(${fmtNum(num(cfg.qty, 0), 0)}${cfg.qtyMode === 'amount' ? '원' : '주'}): ` : '') + mainE : ''].concat(rules).filter(Boolean).join(' / '), exits: sideText(cfg.exits) };
+  }
+  function simStockInfo() { // 지금 시뮬레이션 데이터가 가리키는 종목(코드·이름)과 앱에 이미 있는 종목
+    const id = String(bt.datasetId || ''), ds = allDS()[id] || {}; let code = '', name = '';
+    if (isRepoId(id)) { code = id.slice(5); const w = (repo.all || repo.list || []).find((x) => x.code === code); name = (w && w.name) || String(ds.name || '').replace(/\s*·\s*자동 수집\s*$/, ''); }
+    const stt = A.getState().stocks;
+    let own = (code && stt.find((x) => String(x.code || '').trim() === code)) || (ds.stockId && stt.find((x) => x.id === ds.stockId)) || (bt.stockId && !code ? stt.find((x) => x.id === bt.stockId) : null) || null;
+    if (own && !code) { code = String(own.code || '').trim(); name = name || own.name; }
+    return { code, name: name || (own ? own.name : String(ds.name || '')), own, market: own ? own.market : (ds.market || 'KR') };
+  }
+  function cycToStock(cd, mode) {
+    const r = bt.result; if (!r) return;
+    const cy = r.cycles.concat(r.openCycle ? [r.openCycle] : []).find((x) => `${x.no}${x.open ? 'o' : ''}` === cd); if (!cy) return;
+    const info = simStockInfo(); if (!info.name) return toast('종목을 알 수 없는 데이터입니다. 종목에 연결된 데이터나 자동 수집 데이터를 선택하세요.', true);
+    const stg = strategies().find((x) => x.id === bt.strategyId), defName = (stg ? stg.name : '직접 만든 전략').replace(/ : .*$/, '').replace(/^예시 · /, '');
+    const txt = cfgTexts(r.cfg), cur = r.cfg.market === 'US' ? 'USD' : 'KRW', label = (b) => SM.cycleLabel(cy.no, b.seq);
+    const state = info.own ? (info.own.watch ? '관심 종목' : '보유 종목') : '새 종목';
+    A.openModal(`<h3>${esc(info.name)}${info.code ? ` <small class="muted">${esc(info.code)}</small>` : ''} · 사이클 ${cy.no}${cy.open ? ' (진행 중)' : ''}</h3>
+      <p class="hint">앱에 <b>${state}</b>으로 있습니다. 사용한 전략을 같이 기록하면 나중에 매도 신호가 나왔을 때 어떤 전략의 어떤 조건인지 바로 확인할 수 있습니다.</p>
+      <label>사용 전략 이름<input name="sname" class="inp" value="${esc(defName)}" maxlength="80"></label>
+      <div class="seg2 modeseg" role="group"><label class="chk"><input type="radio" name="mode" value="held" ${mode === 'held' ? 'checked' : ''}> 보유 종목으로 입력(매수 기록)</label><label class="chk"><input type="radio" name="mode" value="watch" ${mode === 'watch' ? 'checked' : ''}> 관심 종목에 추가(전략만 기록)</label></div>
+      <div class="tablewrap"><table class="mini"><thead><tr><th></th><th>매수</th><th>날짜</th><th>가격</th><th>수량</th></tr></thead><tbody>${cy.buys.map((b, i) => `<tr><td><input type="checkbox" name="b${i}" checked aria-label="${label(b)} 포함"></td><td>${label(b)}</td><td>${b.date}</td><td>${fmtNum(b.price, 2)}</td><td>${fmtNum(b.qty, 0)}주</td></tr>`).join('')}</tbody></table></div>
+      <p class="hint">보유로 입력하면 체크한 매수가 이 종목의 매수 순번으로 기록됩니다(수수료는 자동 계산). 실제로 산 내용과 다르면 종목 화면에서 수정하세요. ${cur === 'USD' ? '' : ''}</p>
+      <details class="box"><summary>기록될 전략 내용</summary><p class="hint"><b>매수</b> ${esc(txt.entries) || '-'}<br><b>매도</b> ${esc(txt.exits) || '-'}</p></details>
+      <div class="btns"><button class="btn primary" type="submit">입력</button><button class="btn" type="button" data-act="closeModal">취소</button></div>`, (fd) => {
+      const sname = String(fd.get('sname') || '').trim(); if (!sname) return toast('전략 이름을 입력하세요', true);
+      const md2 = fd.get('mode') === 'watch' ? 'watch' : 'held', picked = cy.buys.filter((b, i) => fd.get('b' + i));
+      if (md2 === 'held' && !picked.length) return toast('입력할 매수를 하나 이상 체크하세요', true);
+      const stt = A.getState(); let st = info.own, created = false;
+      if (!st) { st = SM.newStock({ name: info.name, code: info.code, market: info.market === 'US' ? 'US' : 'KR', watch: md2 === 'watch' }); stt.stocks.push(st); created = true; }
+      const body = clone(r.cfg); body.from = ''; body.to = '';
+      SM.addStrat(st, { id: stg ? stg.id : '', name: sname, entries: txt.entries, exits: txt.exits, cfg: body, cycle: String(cy.no) });
+      let n = 0;
+      if (md2 === 'held') {
+        if (st.watch) { st.watch = false; }
+        for (const b of picked) { try { SM.addLot(st, { date: b.date, qty: b.qty, price: b.price, note: `전략: ${sname} · 사이클 ${label(b)}`, strat: { id: stg ? stg.id : '', name: sname, cycle: label(b) } }, stt.settings); n++; } catch (e) { toast(e.message, true); } }
+      }
+      A.save(); A.closeModal(); A.render();
+      toast(md2 === 'held' ? `${st.name}: 매수 ${n}건을 보유 종목으로 입력하고 전략 “${sname}”을 기록했습니다${created ? '(새 종목)' : ''}` : `${st.name}: 전략 “${sname}”을 기록했습니다${st.watch ? '(관심 종목)' : '(보유 종목)'}${created ? '(새 종목)' : ''}`);
+    });
+  }
   // 사이클(첫 매수 → 보유 순번 전부 매도) 요약: 청산까지 몇 번·얼마·몇 주를 샀는지(평균·최대)와 사이클별 목록(눌러서 펼침)
   function cycleSection(r, cur) {
     const cs = r.cycleStats, oc = r.openCycle, cfg = r.cfg;
@@ -838,7 +887,7 @@
       const last = x.buys[x.buys.length - 1];
       const end = x.open ? `<tr class="muted"><td colspan="9">진행 중 · ${md(x.endDate)} 종가 ${fmtNum(x.lastPrice, 2)} · 평가손익 ${fmtMoney(x.realized + x.unrealized, cur)} (${pc(x.ret)})</td></tr>`
         : `<tr class="cycsell"><td>${x.no}✓ 매도</td><td>${md(x.endDate)}</td><td>${fmtNum(x.sellPrice, 2)} × ${fmtNum(x.sellQty, 0)}</td><td></td><td></td><td>평단 ${fmtNum(last.avg, 2)}</td><td class="c-why">${sellWhyHtml(x.sellWhy)}</td><td class="c-target">${tp != null ? '+' + tp + '%' : ''}</td><td class="${cls(x.realized)}"><b>${fmtMoney(x.realized, cur)}</b> (${pc(x.ret)})</td></tr>`;
-      return `<tr class="cycdet" data-cd="${x.no}${x.open ? 'o' : ''}" hidden><td colspan="5"><p class="cycsum"><button type="button" class="btn sm" data-act="btCycChart" data-from="${x.startDate}" data-to="${x.endDate}">차트에서 보기</button> 최저 평가손익 ${fmtMoney(x.worst, cur)} · 최대 투입금 ${fmtMoney(x.peakInv, cur)} (수수료 포함)</p><div class="tablewrap"><table class="mini cycmini"><thead><tr><th>매수</th><th>날짜</th><th>가격 × 수량</th><th>누적</th><th>누적 투입금</th><th>평단</th><th class="c-why">매수·매도 조건</th><th class="c-target">목표가</th><th class="c-pnl">이 순번 매도·손익</th></tr></thead><tbody>${rows}${end}</tbody></table></div></td></tr>`;
+      return `<tr class="cycdet" data-cd="${x.no}${x.open ? 'o' : ''}" hidden><td colspan="5"><p class="cycsum"><button type="button" class="btn sm" data-act="btCycChart" data-from="${x.startDate}" data-to="${x.endDate}">차트에서 보기</button> <button type="button" class="btn sm primary" data-act="btCycToStock" data-cd="${x.no}${x.open ? 'o' : ''}" data-mode="held" title="이 사이클의 매수를 보유 종목으로 입력하고 사용 전략을 기록">보유로 입력</button> <button type="button" class="btn sm" data-act="btCycToStock" data-cd="${x.no}${x.open ? 'o' : ''}" data-mode="watch" title="관심 종목에 추가하고 사용 전략을 기록">관심에 추가</button> 최저 평가손익 ${fmtMoney(x.worst, cur)} · 최대 투입금 ${fmtMoney(x.peakInv, cur)} (수수료 포함)</p><div class="tablewrap"><table class="mini cycmini"><thead><tr><th>매수</th><th>날짜</th><th>가격 × 수량</th><th>누적</th><th>누적 투입금</th><th>평단</th><th class="c-why">매수·매도 조건</th><th class="c-target">목표가</th><th class="c-pnl">이 순번 매도·손익</th></tr></thead><tbody>${rows}${end}</tbody></table></div></td></tr>`;
     };
     const cumOf = new Map(); { let acc = 0; for (const x of r.cycles) { acc += x.realized; cumOf.set(x, acc); } if (oc) cumOf.set(oc, acc + oc.realized + oc.unrealized); } // 누적 손익: 청산된 사이클의 실현손익을 차례로 더함(진행 중 사이클은 평가손익까지 포함)
     const row = (x, k) => `<tr class="cycrow ${x.open ? 'muted' : ''}" data-act="btCycToggle" data-cd="${x.no}${x.open ? 'o' : ''}" data-from="${x.startDate}" data-to="${x.endDate}" tabindex="0" role="button" aria-expanded="false" title="눌러서 매수별 내역 보기"><td data-label="사이클"><span class="v"><i class="cycar">▸</i> ${x.no}${x.open ? ' (진행 중)' : ''}<small class="muted">${md(x.startDate)}~${x.open ? '…' : md(x.endDate)} · ${d(x.days)}</small></span></td><td data-label="매수"><span class="v">${x.lots}회 · ${fmtNum(x.qty, 0)}주</span></td><td data-label="투입금"><span class="v">${fmtMoney(x.peakInv, cur)}</span></td><td data-label="손익"><span class="v ${cls(x.open ? x.realized + x.unrealized : x.realized)}">${fmtMoney(x.open ? x.realized + x.unrealized : x.realized, cur)} <small>(${pc(x.ret)})</small></span></td><td data-label="누적 손익"><span class="v cumc ${cls(cumOf.get(x))}">${fmtMoney(cumOf.get(x), cur)}</span></td></tr>${detail(x)}`;
@@ -1100,6 +1149,7 @@
       list.splice(i, 1); bt.strategyId = ''; A.save(); A.render();
     },
     btStratNew: () => { const keep = { from: bt.cfg.from, to: bt.cfg.to, market: bt.cfg.market }; bt.cfg = Object.assign(SM.blankCfg(), keep); bt.strategyId = ''; bt.result = null; bt.val = null; A.render(); },
+    btCycToStock: (el) => cycToStock(el.dataset.cd, el.dataset.mode === 'watch' ? 'watch' : 'held'),
     btCycChart: (el) => { if (A.chartFocus) A.chartFocus(el.dataset.from, el.dataset.to, { scroll: true }); },
     btCycOpt: (el) => { const o = bt.cycOpt || (bt.cycOpt = { target: false, pnl: false }), k = el.dataset.k; o[k] = !o[k]; el.classList.toggle('on', o[k]); const w = el.closest('section, .card') && el.closest('section, .card').querySelector('.cycwrap'); if (w) w.classList.toggle('show-' + k, o[k]); },
     btCycToggle: (el) => {
