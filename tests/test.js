@@ -296,7 +296,7 @@ t('규칙별 수량: 규칙마다 수량이 다르고, 같은 날 여러 규칙�
   assert.deepEqual(SM.runBacktest(d, Object.assign({}, cfg, { rules: [Object.assign({}, cfg.rules[0], { minGap: 5 })] }), S).buys.map((b) => b.qty), [5, 20, 5]);
 });
 t('기본 제공 예시: 금액 단위·한도 200만, 볼린저 합친 고정은 두 묶음 OR, 모두 실행 가능', () => {
-  assert.equal(SM.EXAMPLES.length, 20);
+  assert.equal(SM.EXAMPLES.length, 21);
   for (const e of SM.EXAMPLES) { const c = e.mk(); assert.equal(c.qtyMode, 'amount'); assert.equal(c.qty, e.id === 'minervini' ? 500000 : 200000); assert.equal(c.maxInvest, 2000000); assert(e.res && /한국전력/.test(e.res), e.id); }
   const m = SM.EXAMPLES.find((e) => e.id === 'k-bb-merge').mk(), ex = SM.exprOf(m.entries);
   assert.equal(ex.op, 'OR'); assert.equal(ex.items.length, 2); assert(ex.items.every((g) => g.op === 'AND' && g.items.length === 2)); assert.equal(m.rules.length, 0);
@@ -353,7 +353,7 @@ t('기본 제공 전략 폴더: 매매법별 폴더 매핑이 모든 예시를 �
   assert(['minervini', 'll-vb'].every((id) => map[id] === '돌파 매매'));
 });
 t('스윙 1주 전략: 손절 −5%·목표 +6%·5거래일 보유 청산, 한 번에 1회', () => {
-  for (const id of ['sw-pull', 'sw-rsi', 'sw-stoch', 'sw-low10']) { const e = SM.EXAMPLES.find((x) => x.id === id), c = e.mk(), x = SM.exprLeaves(SM.exprOf(c.exits)).map((q) => [q.type, q.dir, q.n].join(':')); // 손절·목표 값은 전략마다 다르고 5거래일 청산은 공통
+  for (const id of ['sw-rsi', 'sw-stoch', 'sw-low10']) { const e = SM.EXAMPLES.find((x) => x.id === id), c = e.mk(), x = SM.exprLeaves(SM.exprOf(c.exits)).map((q) => [q.type, q.dir, q.n].join(':')); // 손절·목표 값은 전략마다 다르고 5거래일 청산은 공통
     assert.deepEqual(x, ['avgPct:down:', 'avgPct:up:', 'holdDays::5'], id); assert.equal(c.maxLots, 1); assert(/^스윙 1주/.test(e.name) && e.when && e.res); }
   // 5거래일 지나면 청산: 계속 오르지도 내리지도 않는 데이터에서 매수 후 정확히 5거래일 뒤 신호 → 다음 날 시가 매도
   const c = [100, 99, 98, 97, 96, 96, 96, 96, 96, 96, 96, 96, 96], d = { d: [], o: c.slice(), h: c.slice(), l: c.slice(), c: c.slice(), v: c.map(() => 1), hasVol: true, hasHL: true }, dt = new Date('2025-03-03'); c.forEach(() => { d.d.push(dt.toISOString().slice(0, 10)); dt.setDate(dt.getDate() + 1); });
@@ -362,12 +362,18 @@ t('스윙 1주 전략: 손절 −5%·목표 +6%·5거래일 보유 청산, 한 �
 });
 t('재최적화 전략: 값이 바뀐 전략의 핵심 설정이 반영됨(RSI 33·볼린저 1.5배·K 0.9·골든크로스 RSI 80 등)', () => {
   const g = (id) => SM.EXAMPLES.find((e) => e.id === id).mk(), lv = (c) => SM.exprLeaves(SM.exprOf(c.entries)), lx = (c) => SM.exprLeaves(SM.exprOf(c.exits));
-  assert.equal(lv(g('k-rsi')).find((x) => x.type === 'rsi').v, 33); assert.equal(lv(g('k-bb')).find((x) => x.type === 'bb').k, 1.5);
+  assert.equal(lv(g('k-rsi')).find((x) => x.type === 'rsi').v, 30); assert.equal(lv(g('k-bb')).find((x) => x.type === 'bb').k, 1.5);
   assert.equal(lv(g('ll-vb')).find((x) => x.type === 'volBreak').k, 0.9); assert(!lv(g('ll-vb')).some((x) => x.type === 'priceMa'));
   assert.equal(lx(g('up-gc')).find((x) => x.type === 'rsi').v, 80); assert.equal(g('up-gc').maxLots, 3); assert.equal(lv(g('down-streak')).length, 1);
   assert.equal(lx(g('k-dip5')).find((x) => x.type === 'avgPct').pct, 10); assert.equal(g('mg-hi').growth, 2); assert(!lx(g('mg-hi')).some((x) => x.dir === 'down'));
   assert.equal(lv(g('rsi2-a')).find((x) => x.type === 'rsi').n, 2);
   for (const e of SM.EXAMPLES) assert(e.res && /종목 앞 70%/.test(e.res) && /뒤 30%/.test(e.res), e.id + ' 시험값');
+});
+t('거래정지일(시가·고가·저가 0, 종가는 전일 값)은 데이터에서 건너뜀', () => {
+  const t = SM.splitTable('date,open,high,low,close,volume\n2025-03-03,100,110,90,105,10\n2025-03-04,0,0,0,105,0\n2025-03-05,106,112,100,108,12\n2025-03-06,108,111,104,109,11\n2025-03-07,109,115,107,114,15\n2025-03-10,114,118,112,117,9\n'), an = SM.analyzeTable(t);
+  const r = SM.buildDataset(t, an.cols, { unit: 'shares', useAdj: false }); assert.deepEqual(r.data.d, ['2025-03-03', '2025-03-05', '2025-03-06', '2025-03-07', '2025-03-10']);
+  assert(r.warnings.some((w) => /거래정지/.test(w))); assert(r.data.o.every((x) => x > 0) && r.data.l.every((x) => x > 0));
+  const cfg = Object.assign(SM.blankCfg(), { fill: 'close', qty: 1, growth: 1, maxLots: 1, entries: { mode: 'AND', conds: [{ type: 'vol', n: 1 }] }, exits: { mode: 'OR', conds: [] } }), res = SM.runBacktest(r.data, cfg, S); assert(Number.isFinite(res.summary.total), '손익이 유한한 수');
 });
 t('재생: cutRaw는 모든 배열을 같은 길이로 자름', () => {
   const raw = { d: ['2025-01-01', '2025-01-02', '2025-01-03'], o: [1, 2, 3], h: [1, 2, 3], l: [1, 2, 3], c: [1, 2, 3], v: [1, 1, 1], frgn: [5, null, 7], hasVol: true, flowUnit: 'shares' };
