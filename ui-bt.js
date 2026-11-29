@@ -416,7 +416,7 @@
     const all = [c].concat(rulesOf()), unlimited = !(Number(c.maxInvest) > 0) && all.some((r) => Number(r.growth) > 1 && !(Number(r.maxLots) > 0));
     return `<div class="sgrid sgrid-common">
       <label class="sg"><span>수량 단위</span><span class="sgi"><select class="inp sg-u" data-change="btTop" data-k="qtyMode" aria-label="수량 단위"><option value="shares" ${c.qtyMode !== 'amount' ? 'selected' : ''}>주</option><option value="amount" ${c.qtyMode === 'amount' ? 'selected' : ''}>금액</option></select></span></label>
-      ${f('maxInvest', '최대 투입금 (공통)', '원')}${f('cooldown', '청산 후 쉬는 날 (공통)', '일')}${f('slip', '체결 슬리피지 (매수·매도 각각 불리하게)', '%')}
+      ${f('maxInvest', '최대 투입금', '원')}${f('cooldown', '청산 후 쉼', '일')}${f('slip', '슬리피지', '%')}
     </div>${unlimited ? '<p class="hint warn">배수가 1보다 큰 규칙에 최대 횟수가 없고 최대 투입금도 0입니다. 하락이 이어지면 투입금이 끝없이 커집니다.</p>' : ''}`;
   }
   // 매수 규칙 머리줄의 설정: 수량 · 배수 · 최대 횟수 · 매수 간격 (기본 규칙은 전략 값, 추가 규칙은 규칙 값)
@@ -451,7 +451,7 @@
   }
   const SEED_ORDER = ['seed-k-bb', 'seed-k-bb-merge', 'seed-k-dip5', 'seed-k-rsi', 'seed-rsi2-a', 'seed-rsi2-b', 'seed-down-streak', 'seed-ll-oops', 'seed-sw-rsi', 'seed-sw-stoch', 'seed-sw-low10', 'seed-minervini', 'seed-ll-vb', 'seed-up-stoch', 'seed-up-pull', 'seed-up-gc', 'seed-down-stoch', 'seed-down-ret', 'seed-k-ma20', 'seed-k-ma60', 'seed-mg', 'seed-mg-hi']; // 기본 제공 전략의 목록 순서(볼린저 하단이 맨 위)
   /* 정렬: 기본 제공 전략의 37종목(슬리피지 0.2%) 시험값 기준. [전체 평균 이익, 이익 종목 수, 뒤 30% 평균 이익, 뒤 30% 이익 종목 수, 평균 최대 손실폭] — 시험값이 없는 전략(내 전략 등)은 맨 뒤 */
-  const SORTS_ST = [['base', '기본 순서'], ['recent', '최근 구간 수익 높은 순'], ['avg', '전체 평균 수익 높은 순'], ['wins', '이익 종목 많은 순'], ['mdd', '최대 손실폭 작은 순'], ['name', '이름순']];
+  const SORTS_ST = [['base', '기본순'], ['recent', '최근 수익순'], ['avg', '평균 수익순'], ['wins', '이익 종목순'], ['mdd', '손실폭순'], ['name', '이름순']];
   const statOf = (x) => (SM.EX_STATS && SM.EX_STATS[String(x.id).replace(/^seed-/, '')]) || null;
   const sortKey = { recent: (s) => s[2], avg: (s) => s[0], wins: (s) => s[1] + s[3] / 100, mdd: (s) => s[4] };
   const orderedStrats = (list) => {
@@ -459,7 +459,7 @@
     if (m === 'base') return base; if (m === 'name') return base.slice().sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     return base.map((x, i) => [x, i]).sort((a, b) => { const sa = statOf(a[0]), sb = statOf(b[0]); if (!sa !== !sb) return sa ? -1 : 1; if (!sa) return a[1] - b[1]; return (sortKey[m](sb) - sortKey[m](sa)) || (a[1] - b[1]); }).map((q) => q[0]);
   };
-  const statLabel = (x) => { const s = statOf(x), m = bt.stratSort || 'base'; if (!s || m === 'base' || m === 'name') return ''; const f = (v) => (v >= 0 ? '+' : '') + v; return m === 'recent' ? ` — 최근 ${f(s[2])}만 · 이익 ${s[3]}/37` : m === 'avg' ? ` — 평균 ${f(s[0])}만 · 이익 ${s[1]}/37` : m === 'wins' ? ` — 이익 ${s[1]}/37 · 최근 ${s[3]}/37` : ` — 손실폭 ${s[4]}만 · 평균 ${f(s[0])}만`; }; // 기본 제공이 먼저, 내 전략은 저장한 순서대로
+  const statLabel = (x) => { const s = statOf(x), m = bt.stratSort || 'base'; if (!s || m === 'base' || m === 'name') return ''; const f = (v) => (v >= 0 ? '+' : '') + v; return m === 'recent' ? ` · ${f(s[2])}만 (${s[3]}/37)` : m === 'avg' ? ` · ${f(s[0])}만 (${s[1]}/37)` : m === 'wins' ? ` · ${s[1]}/37 · 최근 ${s[3]}/37` : ` · 손실폭 ${s[4]}만`; }; // 기본 제공이 먼저, 내 전략은 저장한 순서대로
   /* ---------- 전략 폴더(한 단계): 전략의 folder 필드, 빈 폴더는 state.stratFolders 에 보관. bt.folder: '*' 전체 · '' 폴더 없음 · 이름 ---------- */
   const cleanFolder = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20);
   const FOLDER_ORDER = ['과매도 반등 매매', '스윙 매매(1주)', '돌파 매매', '상승장 매매', '하락장 매매', '이격도 매매', '물타기(분할 매수)', SM.CAUTION_FOLDER]; // 기본 폴더의 표시 순서(내가 만든 폴더는 그 뒤에 만든 순서대로)
@@ -474,7 +474,8 @@
     <ul class="dslist">${foldersOf().map((f) => `<li><input class="inp" data-fold-old="${esc(f)}" value="${esc(f)}" maxlength="20" aria-label="폴더 이름"><small class="muted">${list.filter((x) => (x.folder || '') === f).length}개</small><button type="button" class="btn sm" data-act="btFolderRename" data-f="${esc(f)}">이름 변경</button><button type="button" class="btn sm danger" data-act="btFolderDel" data-f="${esc(f)}">삭제</button></li>`).join('') || '<li class="muted">폴더가 아직 없습니다.</li>'}</ul>
     <div class="row gap wrap"><input id="newFolder" class="inp" placeholder="새 폴더 이름" maxlength="20"><button type="button" class="btn sm primary" data-act="btFolderAdd">폴더 추가</button></div></div>`;
   const stratOptions = (list) => { // 선택한 폴더 안의 전략만(전체일 때는 폴더별로 묶음)
-    const opt = (x) => `<option value="${x.id}" ${bt.strategyId === x.id ? 'selected' : ''}>${esc(x.name)}${esc(statLabel(x))}</option>`;
+    const short = (x) => String(x.name).replace(/ : .*$/, '').replace(/^예시 · /, ''); // 목록에는 제목만(‘: 언제 쓰나’는 전략 설명에서 봄)
+    const opt = (x) => `<option value="${x.id}" ${bt.strategyId === x.id ? 'selected' : ''}>${esc(short(x))}${esc(statLabel(x))}</option>`;
     if (bt.folder !== '*') return orderedStrats(list.filter(inFolder)).map(opt).join('');
     const groups = foldersOf().concat(['']), ord = orderedStrats(list);
     return groups.map((f) => { const m = ord.filter((x) => (x.folder || '') === f); return m.length ? (f || foldersOf().length ? `<optgroup label="${esc(f || '폴더 없음')}">${m.map(opt).join('')}</optgroup>` : m.map(opt).join('')) : ''; }).join('');
@@ -517,11 +518,9 @@
     <section class="card">
       <div class="stratsave" aria-label="전략 저장·불러오기">
         ${folderChips(st)}
-        <div class="stratbar"><select class="inp" data-change="btStratSort" aria-label="전략 정렬" title="37종목·슬리피지 0.2% 시험값 기준(시험값이 없는 전략은 맨 뒤)">${SORTS_ST.map(([v, l]) => `<option value="${v}" ${(bt.stratSort || 'base') === v ? 'selected' : ''}>정렬: ${l}</option>`).join('')}</select></div>
-        <div class="stratbar"><select class="inp" data-change="btStratPick"><option value="">${bt.folder === '*' ? '저장된 전략 불러오기…' : `“${esc(bt.folder || '폴더 없음')}” 폴더의 전략 불러오기…`}</option>${stratOptions(st)}</select></div>
-        <div class="stratbar"><input id="stratName" class="inp" placeholder="전략 이름" value="${esc((st.find((x) => x.id === bt.strategyId) || {}).name || '')}"></div>
-        <div class="stratbar stratact">${folderSelect(((st.find((x) => x.id === bt.strategyId) || {}).folder) != null ? (st.find((x) => x.id === bt.strategyId) || {}).folder : (bt.folder === '*' ? '' : bt.folder))}
-          <button class="btn sm primary" data-act="btStratSave">저장</button>${bt.strategyId ? '<button class="btn sm" data-act="btStratMove" title="전략 내용은 그대로 두고 이름과 폴더만 바꿉니다">이동·이름 변경</button><button class="btn sm danger" data-act="btStratDel">삭제</button>' : ''}<button class="btn sm" data-act="btStratNew">새로 만들기</button></div>
+        <div class="stratbar stratpick"><select class="inp" data-change="btStratPick" aria-label="저장된 전략 불러오기"><option value="">${bt.folder === '*' ? '저장된 전략 불러오기…' : `“${esc(bt.folder || '폴더 없음')}” 전략 불러오기…`}</option>${stratOptions(st)}</select><select class="inp sortsel" data-change="btStratSort" aria-label="전략 정렬" title="정렬 기준: 기본 제공 전략의 37종목·슬리피지 0.2% 시험값(시험값이 없는 전략은 맨 뒤)">${SORTS_ST.map(([v, l]) => `<option value="${v}" ${(bt.stratSort || 'base') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="stratbar stratname"><input id="stratName" class="inp" placeholder="전략 이름" aria-label="전략 이름" value="${esc((st.find((x) => x.id === bt.strategyId) || {}).name || '')}">${folderSelect(((st.find((x) => x.id === bt.strategyId) || {}).folder) != null ? (st.find((x) => x.id === bt.strategyId) || {}).folder : (bt.folder === '*' ? '' : bt.folder))}<button class="btn sm primary" data-act="btStratSave">저장</button></div>
+        <div class="stratbar stratmore"><button class="btn sm" data-act="btStratNew">＋ 새로 만들기</button>${bt.strategyId ? '<button class="btn sm" data-act="btStratMove" title="전략 내용은 그대로 두고 이름과 폴더만 바꿉니다">이동·이름 변경</button><button class="btn sm danger" data-act="btStratDel">삭제</button>' : ''}</div>
       </div>
       ${stratNote(st)}
       ${versionsHtml(st)}
@@ -538,8 +537,9 @@
         ${bt.validate ? `<div class="row gap wrap"><label class="mini">앞 구간 비율 %<input class="inp" data-btsplit="1" value="${bt.splitPct}" inputmode="numeric" style="width:90px"></label><span class="hint">전체 기간의 앞 ${bt.splitPct}%를 “설정용”, 나머지를 “검증용”으로 나눠 각각 돌립니다.</span></div>` : '<p class="hint">조건과 숫자를 마음껏 바꾸다 보면 과거에만 딱 맞는 설정이 만들어지기 쉽습니다. 이 옵션을 켜면 설정하지 않은 구간에서의 결과를 함께 보여줍니다.</p>'}</div>
       </details>
     </section>
-    <div class="btns runrow"><button class="btn primary runbtn" data-act="btRun" ${cur ? '' : 'disabled'}>시뮬레이션 실행</button>${st.filter(inFolder).length ? `<button class="btn" data-act="btCmp" ${cur ? '' : 'disabled'}>${bt.folder === '*' ? '저장된 전략 모두 비교' : `“${esc(bt.folder || '폴더 없음')}” 폴더 전략 비교`} (${st.filter(inFolder).length}개)</button>` : ''}${Object.keys(ds).length > 1 ? `<button class="btn" data-act="btAll" ${bt.allBusy ? 'disabled' : ''}>${bt.allBusy ? '돌리는 중…' : `모든 데이터에 같은 전략 비교 (${Object.keys(ds).length}개)`}</button>` : ''}</div>
-    ${Object.keys(ds).length > 1 ? pfHtml() : ''}${bt.all ? allHtml() : ''}${bt.cmp ? cmpHtml() : ''}${bt.val ? valHtml() : ''}${bt.result ? resultHtml() : ''}${pickerHtml()}</div>`;
+    <div class="runbar"><button class="btn primary runbtn" data-act="btRun" ${cur ? '' : 'disabled'}>▶ 시뮬레이션 실행</button></div>
+    <div class="btns runrow">${st.filter(inFolder).length ? `<button class="btn" data-act="btCmp" ${cur ? '' : 'disabled'}>${bt.folder === '*' ? '저장된 전략 모두 비교' : `“${esc(bt.folder || '폴더 없음')}” 폴더 전략 비교`} (${st.filter(inFolder).length}개)</button>` : ''}${Object.keys(ds).length > 1 ? `<button class="btn" data-act="btAll" ${bt.allBusy ? 'disabled' : ''}>${bt.allBusy ? '돌리는 중…' : `모든 데이터에 같은 전략 비교 (${Object.keys(ds).length}개)`}</button>` : ''}</div>
+    ${bt.result ? `<div id="btResultTop">${resultHtml()}</div>` : ''}${bt.val ? valHtml() : ''}${bt.cmp ? `<div id="btCmpTop">${cmpHtml()}</div>` : ''}${bt.all ? `<div id="btAllTop">${allHtml()}</div>` : ''}${Object.keys(ds).length > 1 ? `<div id="btPfTop">${pfHtml()}</div>` : ''}${pickerHtml()}</div>`;
   };
 
   /* ---------- 불러오기 패널(열 지정 · 미리보기 · 저장 위치) ---------- */
@@ -610,12 +610,13 @@
   }
   // 모든 데이터(종목)에 지금 전략을 돌려 한 표로: 총손익·최대 투입금·수익률·단순 보유·앞/뒤 기간 분할
   /* ---------- 포트폴리오 백테스트: 같은 전략을 여러 종목에 돌리되 하나의 자금·동시 보유 한도로 ---------- */
+  const scrollToCard = (id) => setTimeout(() => { const e = document.getElementById(id); if (e) { const y = e.getBoundingClientRect().top + window.scrollY - 56; window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' }); } }, 60); // 눌러서 만든 결과 카드로 바로 이동(고정 머리줄만큼 위 여백)
   const pf = (bt.pf = { capital: 10000000, maxStocks: 3, perStock: 0, busy: false, res: null, n: 0 });
   function pfHtml() {
     const r = pf.res, won = (v) => fmtNum(v, 0) + '원', sgn = (v) => (v >= 0 ? '+' : '') + fmtNum(v, 0) + '원', pc = (v) => (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
     let h = `<h3 class="sim-h">포트폴리오 백테스트 <small>지금 전략을 여러 종목에 하나의 자금으로</small></h3><section class="card"><p class="hint">종목마다 따로 돌린 결과를 <b>하나의 자금</b>으로 다시 맞춰 봅니다. 매수일에 현금이 모자라거나 동시 보유 종목 수·종목당 한도를 넘으면 그 순번(매수~매도)을 건너뜁니다. 종목별 합계보다 현실에 가까운 숫자입니다.</p>
-      <div class="row gap wrap todoset"><label>총 자금 <input class="inp" type="number" min="0" step="1000000" inputmode="numeric" data-change="pfCap" value="${pf.capital}"> 원</label><label>동시 보유 종목 <input class="inp" type="number" min="0" step="1" inputmode="numeric" data-change="pfMax" value="${pf.maxStocks}"> 개(0=제한 없음)</label><label>종목당 한도 <input class="inp" type="number" min="0" step="100000" inputmode="numeric" data-change="pfPer" value="${pf.perStock || ''}" placeholder="제한 없음"> 원</label>
-      <button class="btn primary" data-act="btPf" ${pf.busy ? 'disabled' : ''}>${pf.busy ? '계산 중…' : '포트폴리오로 돌리기'}</button></div>`;
+      <div class="sgrid sgrid3"><label class="sg"><span>총 자금</span><span class="sgi"><input class="inp" type="number" min="0" step="1000000" inputmode="numeric" data-change="pfCap" value="${pf.capital}"><i>원</i></span></label><label class="sg"><span>동시 보유 종목</span><span class="sgi"><input class="inp" type="number" min="0" step="1" inputmode="numeric" data-change="pfMax" value="${pf.maxStocks}" title="0이면 제한 없음"><i>개</i></span></label><label class="sg"><span>종목당 한도</span><span class="sgi"><input class="inp" type="number" min="0" step="100000" inputmode="numeric" data-change="pfPer" value="${pf.perStock || ''}" placeholder="없음"><i>원</i></span></label></div>
+      <div class="btns"><button class="btn primary" data-act="btPf" ${pf.busy ? 'disabled' : ''}>${pf.busy ? '계산 중…' : '포트폴리오로 돌리기'}</button></div>`;
     if (r) {
       if (r.error) return h + `<p class="hint warn">${esc(r.error)}</p></section>`;
       h += `<div class="cards small"><div class="stat"><span>최종 손익 (${esc(r.first)} ~ ${esc(r.last)})</span><b class="${r.total >= 0 ? 'pos' : 'neg'}">${sgn(r.total)}</b><small>총 자금 대비 ${pc(r.ret)}</small></div>
@@ -643,7 +644,7 @@
       }
       pf.res = items.length ? SM.portfolioReplay(items, pf, settings) : { error: '이 전략으로 돌릴 수 있는 데이터가 없습니다(조건·시장 확인).' };
     } catch (e) { pf.res = { error: e.message }; }
-    pf.busy = false; A.render();
+    pf.busy = false; A.render(); scrollToCard('btPfTop');
   };
   function allHtml() {
     const a = bt.all, sm = SM.summarizeMulti(a.rows), cur = a.cur, pc = (v) => (v == null ? '-' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`), cl = (v) => (v == null ? '' : v >= 0 ? 'pos' : 'neg');
@@ -1373,7 +1374,7 @@
         [bt.val.a, bt.val.b].forEach((x) => { if (x.cfg) { /* 기간 표시용 */ } });
       }
       A.render();
-      setTimeout(() => { const e = document.getElementById('btCandle'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50);
+      scrollToCard('btResultTop');
     },
     btAll: async () => {
       if (bt.allBusy) return; const settings = A.getState().settings, base = clone(bt.cfg);
@@ -1389,7 +1390,7 @@
           rows.push({ name: e.name, range: `${d[r.startIdx]} ~ ${d[r.endIdx]}`, buys: s.buyCount, cycles: r.cycles.length, loss: r.cycles.filter((c) => c.realized < 0).length, total: s.total, peak: s.peakInvested, ret: s.retOnPeak, bh: s.bh ? s.bh.ret : null, ret1: v.a && !v.a.error ? v.a.summary.retOnPeak : null, ret2: v.b && !v.b.error ? v.b.summary.retOnPeak : null });
         }
         bt.all = { rows, cur: base.market === 'US' ? 'USD' : 'KRW' };
-      } finally { bt.allBusy = false; A.render(); }
+      } finally { bt.allBusy = false; A.render(); scrollToCard('btAllTop'); }
     },
     btCmp: () => {
       const ds = curDS();
@@ -1397,7 +1398,7 @@
       const base = cfgForRun();
       bt.cmp = strategies().filter(inFolder).map((s) => ({ name: s.name, res: SM.runBacktest(ds.data, Object.assign(clone(s.cfg), { from: base.from, to: base.to }), A.getState().settings) }));
       bt.cmpCur = base.market === 'US' ? 'USD' : 'KRW';
-      A.render();
+      A.render(); scrollToCard('btCmpTop');
     },
   });
   Object.assign(C, {

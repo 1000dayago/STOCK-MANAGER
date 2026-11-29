@@ -109,7 +109,7 @@ function fixtures() {
       if (process.env.SIM_SHOT1) await page.screenshot({ path: process.env.SIM_SHOT1, fullPage: true });
       { // 기본 제공 전략: 탭 없이 하나의 전략 화면, 물타기 기본값·예시 5가지는 ‘저장된 전략’으로 들어 있음
         ok('탭(물타기 전략·직접 조건 만들기·예시)이 없고 처음 화면은 물타기 기본값이 채워진 전략 화면', (await page.$('.ios-seg')) === null && (await page.$('[data-act=btMode2]')) === null && (await page.$('.excard')) === null && (await page.$('.cndbox.buy')) !== null && Number(await page.evaluate(() => SM.app.ui.bt.cfg.growth)) === 2);
-        const names = await page.$$eval('[data-change=btStratPick] option', (e) => e.map((x) => x.textContent.trim()));
+        let names = await page.$$eval('[data-change=btStratPick] option', (e) => e.map((x) => x.textContent.trim()));
         ok('기본 제공 목록 맨 위는 볼린저 하단 전략', /볼린저 하단/.test(names[1]), names.slice(0, 3));
         { // 물타기가 아닌 기본 제공 전략(배수 1·하락 시 추가 매수 없음)에서도 사이클 목록과 차트 연동이 나옴
           await page.evaluate(() => { const b = SM.app.ui.bt, mk = (t, o) => Object.assign({ type: t }, o); Object.assign(b.cfg, { qtyMode: 'shares', qty: 10, growth: 1, maxLots: 1, maxInvest: 0, minGap: 0, rules: [] }); b.cfg.entries.expr = { op: 'AND', items: [mk('vol', { n: 1 })] }; b.cfg.entries.conds = SM.exprLeaves(b.cfg.entries.expr); b.cfg.exits.expr = { op: 'OR', items: [mk('holdDays', { n: 3 })] }; b.cfg.exits.conds = SM.exprLeaves(b.cfg.exits.expr); SM.app.render(); }); // 배수 1·하락 시 추가 매수 없음
@@ -119,7 +119,9 @@ function fixtures() {
           if (nr) { await page.click('tr.cycrow'); await page.waitForTimeout(100); ok('사이클 줄을 누르면 세부(매수별 평단·수익)가 펼쳐짐', (await page.$eval('tr.cycdet:not([hidden])', (e) => /평단/.test(e.textContent))) === true); } }
         await page.evaluate(() => { const x = SM.app.getState().strategies.find((q) => q.id === 'seed-k-bb'); x.seedVer = 1; x.cfg.qtyMode = 'shares'; x.cfg.qty = 10; SM.app.render(); });
         ok('예전 버전의 기본 제공 전략은 열 때 새 버전(금액 단위)으로 갱신됨', await page.evaluate(() => { const x = SM.app.getState().strategies.find((q) => q.id === 'seed-k-bb'); return x.seedVer === 13 && x.cfg.qtyMode === 'amount' && Number(x.cfg.qty) === 200000; }));
-        ok('불러오기 목록에 물타기 기본값과 예시 20가지(재최적화·신규 전략 포함)가 들어 있음', names.some((x) => /^물타기 기본값 : /.test(x)) && names.filter((x) => /^예시 · /.test(x)).every((x) => / : /.test(x)) && names.filter((x) => /^예시 · /.test(x)).length === 21 && names.filter((x) => /^예시 · 스윙 1주/.test(x)).length === 3 && names.some((x) => /합친 고정/.test(x)) && names.filter((x) => /^예시 · 상승장/.test(x)).length === 4 && names.some((x) => /\(마크 미너비니\)/.test(x)) && names.filter((x) => /^예시 · 하락장/.test(x)).length === 2 && names.some((x) => /RSI\(2\)/.test(x)) && names.some((x) => /물타기 · 5% 하락마다/.test(x)) && names.some((x) => /5일 급락 \+ 양봉/.test(x)), names);
+        ok('불러오기 목록은 제목만 보임(예시 접두·‘: 언제 쓰나’ 없음)', names.slice(1).every((x) => !/ : /.test(x) && !/^예시 · /.test(x)), names.slice(0, 3));
+        names = await page.evaluate(() => SM.app.getState().strategies.map((q) => q.name));
+        ok('저장된 전략에 물타기 기본값과 예시 20가지(재최적화·신규 전략 포함)가 들어 있음', names.some((x) => /^물타기 기본값 : /.test(x)) && names.filter((x) => /^예시 · /.test(x)).every((x) => / : /.test(x)) && names.filter((x) => /^예시 · /.test(x)).length === 21 && names.filter((x) => /^예시 · 스윙 1주/.test(x)).length === 3 && names.some((x) => /합친 고정/.test(x)) && names.filter((x) => /^예시 · 상승장/.test(x)).length === 4 && names.some((x) => /\(마크 미너비니\)/.test(x)) && names.filter((x) => /^예시 · 하락장/.test(x)).length === 2 && names.some((x) => /RSI\(2\)/.test(x)) && names.some((x) => /물타기 · 5% 하락마다/.test(x)) && names.some((x) => /5일 급락 \+ 양봉/.test(x)), names);
         if (process.env.EXT_SHOT) await page.screenshot({ path: process.env.EXT_SHOT, fullPage: false });
         const pick = (id) => page.evaluate((v) => { const sel = document.querySelector('[data-change=btStratPick]'); sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })); }, id);
         await pick('seed-k-rsi'); await page.waitForSelector('#cnd-r1');
@@ -375,7 +377,7 @@ function fixtures() {
         let S0 = await st(); ok('기본 제공 전략이 매매법 폴더에 들어 있음(RSI→과매도 반등, 마크 미너비니→돌파, 골든크로스→상승장, 역배열→하락장, 물타기→물타기)', S0.m['seed-k-rsi'][0] === '과매도 반등 매매' && S0.m['seed-minervini'][0] === '돌파 매매' && S0.m['seed-ll-vb'][0] === '비용 민감 (실전 비추천)' && S0.m['seed-sw-rsi'][0] === '비용 민감 (실전 비추천)' && S0.m['seed-up-gc'][0] === '상승장 매매' && S0.m['seed-down-stoch'][0] === '하락장 매매' && S0.m['seed-mg'][0] === '물타기(분할 매수)' && S0.m['seed-k-bb-merge'][0] === '과매도 반등 매매', S0.m);
         await page.click('.folders .chip[data-v="상승장 매매"]'); await page.waitForTimeout(100);
         const optsUp = await page.$$eval('[data-change=btStratPick] option', (e) => e.map((x) => x.textContent.trim()));
-        ok('폴더(상승장 매매)를 누르면 그 안의 전략 3개만 목록에 나옴', optsUp.length === 4 && /상승장 매매/.test(optsUp[0]) && optsUp.slice(1).every((x) => /예시 · 상승장/.test(x)), optsUp);
+        ok('폴더(상승장 매매)를 누르면 그 안의 전략 3개만 목록에 나옴', optsUp.length === 4 && /상승장 매매/.test(optsUp[0]) && optsUp.slice(1).every((x) => /^상승장/.test(x)), optsUp);
         ok('비교 버튼이 선택한 폴더의 전략만 비교(3개)', /“상승장 매매” 폴더 전략 비교 \(3개\)/.test(await page.textContent('[data-act=btCmp]')));
         await page.click('.folders .chip[data-v="*"]'); await page.waitForTimeout(80);
         // 전략 이동·이름 변경(내용은 그대로)
@@ -540,12 +542,23 @@ function fixtures() {
         ok('전략 불러오기 위에 정렬 선택이 있음', (await page.$('[data-change=btStratSort]')) !== null);
         const order = async (sort, folder) => page.evaluate(async ([so, fo]) => { const b = SM.app.ui.bt; b.stratSort = so; b.folder = fo; SM.app.render(); return Array.from(document.querySelectorAll('[data-change=btStratPick] option')).slice(1).map((o) => o.textContent); }, [sort, folder]);
         const rec = await order('recent', '과매도 반등 매매'), base = await order('base', '과매도 반등 매매');
-        const val = (t) => { const m = t.match(/최근 ([+-]?[\d.]+)만/); return m ? +m[1] : null; };
+        const val = (t) => { const m = t.match(/ · ([+-]?[\d.]+)만 \(\d+\/37\)$/); return m ? +m[1] : null; };
         ok('최근 구간 수익 높은 순: 과매도 반등 폴더가 최근 수익 내림차순이고 항목에 시험값이 붙음', rec.length >= 3 && rec.every((t) => val(t) != null) && rec.every((t, i) => i === 0 || val(rec[i - 1]) >= val(t)), rec);
         ok('기본 순서는 시험값 문구 없이 원래 목록 순서', base.length === rec.length && base.every((t) => !/ — /.test(t)) && /볼린저 하단/.test(base[0]), base);
         const all = await order('wins', '*');
         ok('전체 보기에서도 폴더(매매법)별로 묶인 채 정렬됨', all.length >= 20, all.length);
         await page.evaluate(() => { const b = SM.app.ui.bt; b.stratSort = 'base'; b.folder = '*'; SM.app.render(); });
+      }
+      { // UX: 전략 선택 영역이 컴팩트하고, 실행 바가 있으며, 실행하면 결과로 이동함
+        await page.evaluate(() => { const b = SM.app.ui.bt; b.stratSort = 'base'; b.folder = '*'; b.result = null; SM.app.render(); window.scrollTo(0, 0); });
+        const hh = await page.evaluate(() => Math.round(document.querySelector('.stratsave').getBoundingClientRect().height));
+        ok('전략 선택·저장 영역이 컴팩트함(폴더 칩 한 줄 + 불러오기·정렬 한 줄 + 이름·폴더·저장 한 줄 + 보조 버튼 한 줄)', hh < 230, hh);
+        ok('실행 버튼이 화면 아래에 고정되는 실행 바 안에 있음', (await page.$('.runbar [data-act=btRun]')) !== null);
+        await page.evaluate(() => { const b = SM.app.ui.bt; b.cfg.entries.expr = { op: 'AND', items: [{ type: 'vol', n: 1 }] }; b.cfg.entries.conds = SM.exprLeaves(b.cfg.entries.expr); b.cfg.rules = []; SM.app.render(); });
+        await page.click('[data-act=btRun]'); await page.waitForSelector('#btResultTop', { timeout: 15000 }); await page.waitForTimeout(1200);
+        const top = await page.evaluate(() => Math.round(document.getElementById('btResultTop').getBoundingClientRect().top));
+        ok('실행하면 결과 카드로 스크롤됨(결과가 화면 위쪽에 보임)', top > -40 && top < 250, top);
+        await page.evaluate(() => { SM.app.ui.bt.result = null; SM.app.render(); });
       }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');

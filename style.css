@@ -1112,3 +1112,33 @@ table.cyc table.cycmini th.c-why, table.cyc table.cycmini td.c-why { min-width: 
 .sigline.sell,.sigdet.sell{color:#c62828}.sigline.near,.sigdet.near{color:#b26a00}.sigdet{margin:6px 0;font-size:.9em}
 /* 오늘 할 일 */
 .todo h4{margin:12px 0 4px}.todoset{align-items:center;margin:6px 0}.todoset .inp{width:9em}.todobox:empty{display:none}
+
+/* ---- 전략 선택·저장 줄 컴팩트화: 폴더 칩 한 줄(가로 스크롤) · 불러오기+정렬 · 이름+폴더+저장 · 보조 버튼 ---- */
+.stratsave { gap: 6px; }
+.stratsave .folders .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; margin: 0; }
+.stratsave .folders .chips::-webkit-scrollbar { display: none; }
+.stratsave .folders .chip { padding: 4px 10px; font-size: 12.5px; }
+.stratsave .stratpick, .stratsave .stratname { flex-wrap: nowrap; }
+.stratsave .stratpick > select:first-child { flex: 1 1 0; min-width: 0; width: auto; }
+.stratsave .stratbar.stratpick select.inp.sortsel { flex: 0 0 104px; width: 104px; min-width: 0; }
+.stratsave .stratname > input { flex: 1 1 0; min-width: 0; width: auto; }
+.stratsave .stratbar.stratname > select#stratFolder { flex: 0 0 96px; width: 96px; min-width: 0; max-width: 96px; }
+.stratsave .stratname > .btn { flex: 0 0 auto; }
+.stratsave .stratmore { gap: 4px; }
+.stratsave .stratmore .btn { background: transparent; border: 0; color: var(--accent); padding: 4px 8px; font-size: 12.5px; }
+.stratsave .stratmore .btn.danger { color: var(--down, #c62828); }
+.stratsave .stratbar .inp { padding-top: 7px; padding-bottom: 7px; font-size: 14px; }
+.sgrid-common .sg > span:first-child { white-space: nowrap; }
+.stratsave .stratbar.stratpick select.inp.sortsel { flex: 0 0 116px; width: 116px; padding-left: 8px; padding-right: 4px; font-size: 13px; }
+.stratsave .stratbar.stratmore .btn.danger { background: transparent; border: 0; color: var(--down, #c62828); }
+@media (min-width: 700px) {
+  .stratsave .folders .chips { flex-wrap: wrap; overflow: visible; }
+  .stratsave .stratbar.stratpick select.inp.sortsel { flex-basis: 150px; width: 150px; }
+  .stratsave .stratbar.stratname > select#stratFolder { flex-basis: 150px; width: 150px; max-width: 150px; }
+}
+
+/* 실행 바: 전략 설정이 길어도 실행 버튼이 항상 보이도록 화면 아래에 붙음(모바일은 하단 탭 위) */
+.runbar { position: sticky; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); z-index: 6; margin: 10px 0 6px; padding: 8px 0 4px; background: linear-gradient(to top, var(--bg) 70%, transparent); }
+.runbar .runbtn { width: 100%; padding: 13px; font-size: 16px; border-radius: 14px; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+@media (min-width: 700px) { .runbar { bottom: 10px; } }
+.sgrid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
