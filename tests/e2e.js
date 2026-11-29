@@ -485,6 +485,14 @@ function fixtures() {
         ok('홈 종목 카드에 전략 신호 한 줄 자리가 있음', (await page.$('.scard .sigline')) !== null);
         await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); st.strats.length = 0; st.lots.forEach((l) => { l.strat = undefined; }); A.save(); A.ui.view = 'backtest'; A.render(); });
       }
+      { // 날짜별 신호 탭
+        await page.evaluate(() => { SM.app.ui.view = 'backtest'; SM.app.ui.bt.simTab = 'sig'; SM.app.render(); });
+        ok('시뮬레이션에 “날짜별 신호” 탭과 날짜·전략 선택, 검색 버튼이 있음', (await page.$('[data-act=simTab][data-v=sig].on')) !== null && (await page.$('[data-change=sgDate]')) !== null && (await page.$('[data-change=sgStrat]')) !== null && (await page.$('[data-act=sgRun]')) !== null);
+        await page.click('[data-act=sgRun]'); await page.waitForFunction(() => /보유 종목 매도 신호/.test(document.body.textContent), null, { timeout: 15000 });
+        const sgt = await page.textContent('#app, main, body');
+        ok('검색하면 기준 날짜가 들어간 매수 신호·보유 종목 매도 신호 결과가 나옴', /20\d\d-\d\d-\d\d 매수 신호/.test(sgt) && /매도 신호/.test(sgt));
+        await page.evaluate(() => { SM.app.ui.bt.simTab = 'bt'; SM.app.render(); });
+      }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');
         await page.evaluate(() => { const o = SM.app.ui.bt.cfg, r = SM.app.ui.bt.repo && SM.app.ui.bt.repo.cache['003490']; const d = JSON.parse(JSON.stringify(r.data)); const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); ds.extra1 = { name: '추가 종목(테스트)', market: 'KR', added: Date.now(), data: d }; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); SM.app.render(); void o; });

@@ -623,7 +623,24 @@
 
   /* ---------- 보유 종목 매도 신호: 마지막 봉 기준으로 전략의 매도 조건을 평가 ----------
      lots: [{date, qty, price}] 현재 보유분. 반환: {asOf, close, avg, qty, signals:[{why,text,lots}], levels, near:[...]} */
-  function exitSignalsAt(data, cfg, lots) {
+  const truncData = (data, m) => { const n = data.c.length, o = {}; for (const k of Object.keys(data)) o[k] = Array.isArray(data[k]) && data[k].length === n ? data[k].slice(0, m) : data[k]; return o; };
+  // 날짜별 매수 신호: idx일 기준으로 각 매수 규칙의 조건식이 참인지(보유 상태에 따르는 분할매수 조건은 제외하고 평가)
+  function entrySignalsAt(data, cfg, idx) {
+    const n = data && data.c ? data.c.length : 0; if (!n || !(idx >= 0 && idx < n)) return [];
+    const ctx = {}, base = { qty: num(cfg.qty, 1) };
+    const rules = [Object.assign({ expr: exprOf(cfg.entries) }, base)].concat((Array.isArray(cfg.rules) ? cfg.rules : []).map((r) => ({ expr: exprOf(r), qty: num(r.qty, base.qty) })));
+    const out = [];
+    rules.forEach((r, k) => {
+      const leaves = exprLeaves(r.expr).filter((c) => COND_DEFS[c.type] && COND_DEFS[c.type].use !== 'exit'), stat = leaves.filter((c) => !isDyn(c));
+      if (!stat.length) return;
+      const trig = stat.find((c) => c.type === 'volBreak' || c.type === 'oops') || null, arr = new Map(); for (const c of stat) arr.set(c, condArr(data, c, ctx));
+      const set = new Set(stat), val = (c) => (trig && c !== trig && !(c.type === 'volBreak' || c.type === 'oops') ? (idx > 0 ? arr.get(c)[idx - 1] : false) : arr.get(c)[idx]);
+      if (evalExpr(r.expr, val, set)) out.push({ rule: k, qty: r.qty, trig: !!trig, dynSkipped: leaves.length > stat.length, why: stat.filter((c) => val(c)).map((c) => Object.assign({}, c)) });
+    });
+    return out;
+  }
+  function exitSignalsAt(data, cfg, lots, asOfIdx) {
+    if (data && data.c && asOfIdx != null && asOfIdx >= 0 && asOfIdx < data.c.length - 1) { data = truncData(data, asOfIdx + 1); lots = (lots || []).filter((l) => l.date <= data.d[asOfIdx]); }
     const n = data && data.c ? data.c.length : 0; if (!n || !lots || !lots.length) return null;
     const i = n - 1, c = data.c[i], ctx = {}, xExpr = exprOf(cfg.exits);
     const exitConds = exprLeaves(xExpr).filter((x) => COND_DEFS[x.type] && COND_DEFS[x.type].use !== 'entry');
@@ -1063,7 +1080,7 @@
     return { n: (rows || []).length, ran: ok.length, win: win.length, medRet: med(ok.map((r) => r.ret)), tested: tested.length, lateWin: late.length, beatBh: ok.filter((r) => r.bh != null && r.ret > r.bh).length, withBh: ok.filter((r) => r.bh != null).length };
   }
   Object.assign(SM, { summarizeMulti });
-  Object.assign(SM, { exitSignalsAt, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
+  Object.assign(SM, { exitSignalsAt, entrySignalsAt, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
   Object.assign(SM, { dataInfo, detectFlowUnit, parseOHLCV, parseTable, guessFlowCols, mergeFlow, parseDate, splitTable, guessCols, kindOf, analyzeTable, buildDataset, mergeDatasets, sameStockScore, sma, ema, rsi, macd, bollinger, COND_DEFS, runBacktest, runSplitValidation, overlayLines, blankCfg, closeOn, buyHoldFrom, needsFlow });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

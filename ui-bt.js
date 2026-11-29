@@ -1339,10 +1339,63 @@
   };
 
   A.renderers.backtest = function () {
-    const tabs = `<div class="grpseg-wrap"><div class="seg2 grpseg"><button class="${bt.simTab !== 'paper' ? 'on' : ''}" data-act="simTab" data-v="bt">전략 백테스트</button><button class="${bt.simTab === 'paper' ? 'on' : ''}" data-act="simTab" data-v="paper">가상 매매 현황</button></div></div>`;
-    return tabs + (bt.simTab === 'paper' ? A.paperOverview() : A.renderers.btMain());
+    const tb = (v, t) => `<button class="${(bt.simTab || 'bt') === v ? 'on' : ''}" data-act="simTab" data-v="${v}">${t}</button>`;
+    const tabs = `<div class="grpseg-wrap"><div class="seg2 grpseg">${tb('bt', '전략 백테스트')}${tb('sig', '날짜별 신호')}${tb('paper', '가상 매매 현황')}</div></div>`;
+    return tabs + (bt.simTab === 'paper' ? A.paperOverview() : bt.simTab === 'sig' ? sgView() : A.renderers.btMain());
   };
-  A.afterRender.backtest = ((orig) => function () { if (bt.simTab !== 'paper' && orig) orig(); })(A.afterRender.backtest);
+  A.afterRender.backtest = ((orig) => function () { if ((bt.simTab || 'bt') === 'bt' && orig) orig(); })(A.afterRender.backtest);
+
+  /* ---------- 날짜별 신호: 고른 날짜에 자동 수집 종목 × 저장된 전략의 매수·매도 신호 ---------- */
+  const sg = (bt.sg = { date: '', strat: '*', busy: false, res: null });
+  function sgView() {
+    const all = strategies(), folders = [...new Set(all.map((x) => x.folder || ''))], r = sg.res;
+    const fill = (c) => (c.fill === 'close' ? '당일 종가' : '다음 거래일 시가');
+    let h = `<section class="card"><h2>날짜별 신호</h2><p class="hint">고른 날짜에 자동 수집 종목마다 저장된 전략의 <b>매수 조건</b>이 참인지, 내가 전략을 연결한 <b>보유 종목의 매도 신호</b>가 있는지 한 번에 찾습니다. 과거 날짜도 되고, 비워 두면 수집된 가장 최근 날짜입니다. 분할매수·물타기처럼 보유 상태에 따르는 조건은 이 검색에서 제외하고 나머지 조건만 확인합니다. 신호는 종가 기준이고 체결은 전략 설정(기본: 다음 거래일 시가)을 따릅니다.</p>
+      <div class="row gap wrap"><label>날짜 <input type="date" class="inp" data-change="sgDate" value="${esc(sg.date)}"></label>
+      <label>전략 <select class="inp" data-change="sgStrat"><option value="*" ${sg.strat === '*' ? 'selected' : ''}>저장된 모든 전략 (${all.length})</option>${folders.map((f) => `<optgroup label="${esc(f || '폴더 없음')}">${all.filter((x) => (x.folder || '') === f).map((x) => `<option value="${esc(x.id)}" ${sg.strat === x.id ? 'selected' : ''}>${esc(x.name.replace(/ : .*$/, ''))}</option>`).join('')}</optgroup>`).join('')}</select></label>
+      <button class="btn primary" data-act="sgRun" ${sg.busy ? 'disabled' : ''}>${sg.busy ? '검색 중…' : '신호 검색'}</button></div></section>`;
+    if (!r) return h;
+    h += `<section class="card"><h3>${esc(r.date)} 매수 신호 <small class="muted">${r.buys.length}건 · 데이터가 이 날짜에 없는 종목 ${r.missing}개</small></h3>`;
+    if (!r.buys.length) h += '<p class="muted">이 날짜에 매수 조건이 참인 종목·전략이 없습니다.</p>';
+    else {
+      const byS = new Map(); r.buys.forEach((b) => { if (!byS.has(b.code)) byS.set(b.code, []); byS.get(b.code).push(b); });
+      h += [...byS.entries()].sort((a, b) => b[1].length - a[1].length).map(([code, list]) => `<details class="box" open><summary><b>${esc(list[0].name)}</b> <small class="muted">${esc(code)} · 종가 ${fmtNum(list[0].close, 0)} · 전략 ${new Set(list.map((x) => x.sid)).size}개</small></summary>
+        <div class="tablewrap"><table class="mini"><thead><tr><th>전략</th><th>규칙</th><th>제안 수량</th><th>체결</th><th>참인 조건</th></tr></thead><tbody>${list.map((b) => `<tr><td>${esc(b.sname)}</td><td>${b.rule + 1}</td><td>${fmtNum(b.qtyShown, 0)}주${b.amt ? ` <small class="muted">(${fmtNum(b.amt, 0)}원)</small>` : ''}</td><td>${b.trig && b.fill !== 'close' ? '당일 돌파가' : fill({ fill: b.fill })}</td><td><small>${esc(b.why)}${b.dyn ? ' <span class="muted">(보유 상태 조건 제외)</span>' : ''}</small></td></tr>`).join('')}</tbody></table></div></details>`).join('');
+    }
+    h += `</section><section class="card"><h3>${esc(r.date)} 보유 종목 매도 신호 <small class="muted">${r.sells.length}건</small></h3>`;
+    h += r.sells.length ? `<ul class="evlist">${r.sells.map((x) => `<li><b>${esc(x.name)}</b> · ${esc(x.sname)} — ${esc(x.text)}</li>`).join('')}</ul>` : '<p class="muted">전략을 연결한 보유 종목 중 이 날짜에 매도 신호가 있는 것이 없습니다. (종목 화면 › 적용 전략에서 전략을 연결하면 여기에 나옵니다.)</p>';
+    return h + '</section>';
+  }
+  async function sgRun() {
+    sg.busy = true; A.render();
+    try {
+      await A.btRepoInit(); const list = repo.list || [], all = strategies().filter((x) => sg.strat === '*' || x.id === sg.strat), stocks = A.getState().stocks;
+      const data = {}; for (const w of list) { const c = await A.btRepoLoad(w.code); if (c && c.data) data[w.code] = c.data; }
+      let date = sg.date; if (!date) date = Object.values(data).map((d) => d.d[d.d.length - 1]).sort().pop() || '';
+      const res = { date, buys: [], sells: [], missing: 0 };
+      for (const w of list) {
+        const d = data[w.code]; if (!d) continue;
+        let idx = -1; for (let j = d.d.length - 1; j >= 0; j--) if (d.d[j] <= date) { idx = j; break; }
+        if (idx < 0 || d.d[idx] !== date) { res.missing++; continue; }
+        for (const sv of all) {
+          if (!sv.cfg || (sv.cfg.market || 'KR') !== 'KR') continue;
+          for (const e of SM.entrySignalsAt(d, sv.cfg, idx)) {
+            const px = d.c[idx], amt = sv.cfg.qtyMode === 'amount' ? e.qty : 0;
+            res.buys.push({ code: w.code, name: w.name, close: px, sid: sv.id, sname: sv.name.replace(/ : .*$/, '').replace(/^예시 · /, ''), rule: e.rule, qtyShown: amt ? Math.floor(amt / px) : e.qty, amt, trig: e.trig, fill: sv.cfg.fill, dyn: e.dynSkipped, why: e.why.map((c) => plainTxt(condSummary(c))).join(' 그리고 ') });
+          }
+        }
+        const own = stocks.find((x) => String(x.code || '').trim() === w.code && (x.strats || []).length);
+        if (own) for (const q of own.strats) {
+          if (!q.cfg) continue; const lots = A.stratLots(own, q); if (!lots.length) continue;
+          const r = SM.exitSignalsAt(d, q.cfg, lots, idx); if (r && r.signals.length) res.sells.push({ name: own.name, sname: q.name, text: [...new Set(r.signals.map((x) => x.why + ': ' + x.text))].join(' · ') });
+        }
+      }
+      sg.res = res;
+    } catch (e) { toast('신호 검색에 실패했습니다: ' + e.message, true); }
+    sg.busy = false; A.render();
+  }
+  Object.assign(A.changeHandlers, { sgDate: (el) => { sg.date = el.value; sg.res = null; A.render(); }, sgStrat: (el) => { sg.strat = el.value; sg.res = null; A.render(); } });
+  A.handlers.sgRun = sgRun;
 
   // 가상 매매 vs 백테스트 비교
   Object.assign(A.handlers, {
