@@ -394,6 +394,21 @@
     c.entries = { mode: 'AND', conds: [tr, dl], expr: { op: 'AND', items: [tr, dl] } }; c.exits = { mode: 'OR', conds: [tp, sl], expr: { op: 'OR', items: [tp, sl] } };
     return c;
   }
+  /* ---------- 전략 버전 기록: 내용을 바꿔 덮어저장하면 이전 설정과 그때 시험값을 남김 ---------- */
+  function lastResFor(body) { // 지금 결과가 이 설정으로 돌린 것이면 요약을 같이 저장
+    const r = bt.result; if (!r || !r.summary || !r.cfg) return null;
+    const a = clone(r.cfg); a.from = ''; a.to = ''; if (JSON.stringify(a) !== JSON.stringify(body)) return null;
+    const ds = curDS(), s = r.summary, d = ds && ds.data ? ds.data.d : null;
+    return { at: Date.now(), data: ds ? String(ds.name || '').replace(/\s*·\s*자동 수집\s*$/, '') : '', range: d ? `${d[r.startIdx]} ~ ${d[r.endIdx]}` : '', total: Math.round(s.total), buys: s.buyCount, closed: s.closed, ret: s.retOnPeak, cur: (r.cfg.market || 'KR') === 'US' ? 'USD' : 'KRW' };
+  }
+  function versionsHtml(st) {
+    const sv = st.find((x) => x.id === bt.strategyId); if (!sv || !(sv.versions || []).length) return '';
+    const rs = (r) => (r ? `${esc(r.data || '데이터')} ${esc(r.range)} · 총 손익 ${fmtNum(r.total, 0)} · 매수 ${r.buys}회${r.ret != null ? ` · 최대 투입금 대비 ${(r.ret * 100).toFixed(1)}%` : ''}` : '시험값 없음');
+    return `<div class="stratbar"><button class="btn sm" data-act="btVerToggle">이전 버전 ${sv.versions.length}개 ${bt.verOpen ? '접기' : '보기'}</button></div>${bt.verOpen ? `<div class="box verbox"><p class="hint">내용을 바꿔 다시 저장할 때마다 바뀌기 전 설정이 남습니다(최대 10개). 시험값은 그 버전을 저장할 때 같은 화면의 결과가 있을 때만 기록됩니다. 불러오기는 지금 편집 중인 설정만 바꾸며, 저장해야 반영됩니다.</p>
+      <div class="tablewrap"><table class="mini"><thead><tr><th>저장 전 시각</th><th>이름</th><th>그때의 시험값</th><th></th></tr></thead><tbody>
+      <tr><td>현재</td><td>${esc(sv.name)}</td><td><small>${rs(sv.lastRes)}</small></td><td></td></tr>
+      ${sv.versions.map((v, i) => ({ v, i })).reverse().map(({ v, i }) => `<tr><td>${new Date(v.at).toLocaleString('ko-KR')}</td><td>${esc(v.name)}</td><td><small>${rs(v.res)}</small></td><td><button class="btn sm" data-act="btVerLoad" data-i="${i}">불러오기</button></td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
+  }
   // 수량·한도: 촘촘한 격자(한 줄에 여러 칸)
   function sgrid(c) { // 전략 전체 공통: 수량 단위 · 최대 투입금 · 청산 후 쉬는 날 (수량·배수·최대 횟수·간격은 매수 규칙마다)
     const f = (k, label, unit) => `<label class="sg"><span>${label}</span><span class="sgi"><input class="inp" data-btc="${k}" value="${esc(c[k] == null ? '' : c[k])}" inputmode="decimal">${unit ? `<i>${unit}</i>` : ''}</span></label>`;
@@ -498,6 +513,7 @@
           <button class="btn sm primary" data-act="btStratSave">저장</button>${bt.strategyId ? '<button class="btn sm" data-act="btStratMove" title="전략 내용은 그대로 두고 이름과 폴더만 바꿉니다">이동·이름 변경</button><button class="btn sm danger" data-act="btStratDel">삭제</button>' : ''}<button class="btn sm" data-act="btStratNew">새로 만들기</button></div>
       </div>
       ${stratNote(st)}
+      ${versionsHtml(st)}
       ${sgrid(c)}
       ${condBox('entries')}${rulesOf().map((_, k) => condBox('r' + (k + 1))).join('')}${rulesHint()}${condBox('exits')}
       <details class="box"><summary>고급 설정 <small class="muted">(체결 방식 · 수수료 · 기간 분할 검증)</small></summary>
@@ -1272,6 +1288,8 @@
       bt.imp = newImp(); bt.warn = msgs;
       A.render(); toast('저장했습니다');
     },
+    btVerToggle: () => { bt.verOpen = !bt.verOpen; A.render(); },
+    btVerLoad: (el) => { const sv = strategies().find((x) => x.id === bt.strategyId), v = sv && (sv.versions || [])[Number(el.dataset.i)]; if (!v) return; bt.cfg = Object.assign(clone(v.cfg), { from: bt.cfg.from, to: bt.cfg.to }); bt.result = null; bt.val = null; bt.cmp = null; bt.condOpen = ''; bt.wrap = null; A.render(); toast('이전 버전을 불러왔습니다. 저장하면 지금 버전이 이전 버전으로 남습니다.'); },
     btStratSave: () => {
       const name = (document.getElementById('stratName').value || '').trim();
       if (!name) return toast('전략 이름을 입력하세요', true);
@@ -1280,8 +1298,12 @@
       const mine = (x) => x && !String(x.id).startsWith('seed-'); // 기본 제공 전략은 덮어쓰지 않고 새 전략으로 저장
       const sel = list.find((x) => x.id === bt.strategyId), ex = mine(sel) ? sel : list.find((x) => mine(x) && x.name === name);
       const fsel = document.getElementById('stratFolder'), folder = fsel && fsel.value !== '__new' ? cleanFolder(fsel.value) : '';
-      if (ex) { ex.name = name; ex.cfg = body; ex.folder = folder; bt.strategyId = ex.id; }
-      else { const n = { id: SM.uid(), name: list.some((x) => x.name === name) ? name + ' (내 전략)' : name, cfg: body, folder }; list.push(n); bt.strategyId = n.id; }
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), res = lastResFor(body);
+      if (ex) {
+        if (!same(ex.cfg, body)) { ex.versions = (ex.versions || []).concat([{ at: Date.now(), name: ex.name, cfg: ex.cfg, res: ex.lastRes || null }]).slice(-10); ex.lastRes = res; } // 내용이 바뀐 저장만 이전 버전으로 남김(최대 10개)
+        else if (res) ex.lastRes = res;
+        ex.name = name; ex.cfg = body; ex.folder = folder; bt.strategyId = ex.id;
+      } else { const n = { id: SM.uid(), name: list.some((x) => x.name === name) ? name + ' (내 전략)' : name, cfg: body, folder, lastRes: res }; list.push(n); bt.strategyId = n.id; }
       A.save(); A.render(); toast(folder ? `전략을 “${folder}” 폴더에 저장했습니다` : '전략을 저장했습니다');
     },
     btFolderSel: (el) => { bt.folder = el.dataset.v; A.render(); },

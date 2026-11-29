@@ -522,6 +522,20 @@ function fixtures() {
         ok('입력한 슬리피지가 전략 설정에 반영됨', (await page.evaluate(() => String(SM.app.ui.bt.cfg.slip))) === '0.3');
         await page.evaluate(() => { SM.app.ui.bt.cfg.slip = ''; });
       }
+      { // 전략 버전 기록: 내용을 바꿔 덮어저장하면 이전 설정이 남고 불러올 수 있음
+        await page.evaluate(() => { const b = SM.app.ui.bt; b.cfg.entries.expr = { op: 'AND', items: [{ type: 'vol', n: 1 }] }; b.cfg.entries.conds = SM.exprLeaves(b.cfg.entries.expr); b.cfg.rules = []; b.strategyId = ''; b.result = null; b.verOpen = false; SM.app.render(); });
+        await page.fill('#stratName', '버전 테스트'); await page.click('[data-act=btStratSave]'); await page.waitForTimeout(200);
+        const vid = await page.evaluate(() => SM.app.ui.bt.strategyId);
+        await page.evaluate(() => { const b = SM.app.ui.bt; b.cfg.qty = 77; SM.app.render(); });
+        await page.click('[data-act=btStratSave]'); await page.waitForTimeout(200);
+        await page.click('[data-act=btStratSave]'); await page.waitForTimeout(200); // 내용이 같으면 버전을 더 만들지 않음
+        const v1 = await page.evaluate((id) => { const x = SM.app.getState().strategies.find((q) => q.id === id); return { n: (x.versions || []).length, oldQty: x.versions && x.versions[0] && x.versions[0].cfg.qty, qty: x.cfg.qty }; }, vid);
+        ok('내용을 바꿔 덮어저장하면 이전 버전이 1개 남고, 같은 내용으로 다시 저장해도 늘지 않음', v1.n === 1 && v1.oldQty !== 77 && String(v1.qty) === '77', v1);
+        await page.click('[data-act=btVerToggle]'); await page.waitForSelector('[data-act=btVerLoad]');
+        await page.click('[data-act=btVerLoad][data-i="0"]'); await page.waitForTimeout(200);
+        ok('이전 버전 불러오기: 편집 중인 설정이 그때 값으로 돌아옴(저장 전)', await page.evaluate((q) => String(SM.app.ui.bt.cfg.qty) !== '77' && String(SM.app.getState().strategies.find((x) => x.id === SM.app.ui.bt.strategyId).cfg.qty) === '77', 0));
+        await page.evaluate((id) => { const S = SM.app.getState(); S.strategies = S.strategies.filter((q) => q.id !== id); SM.app.ui.bt.strategyId = ''; SM.app.ui.bt.verOpen = false; SM.app.save(); SM.app.render(); }, vid);
+      }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');
         await page.evaluate(() => { const o = SM.app.ui.bt.cfg, r = SM.app.ui.bt.repo && SM.app.ui.bt.repo.cache['003490']; const d = JSON.parse(JSON.stringify(r.data)); const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); ds.extra1 = { name: '추가 종목(테스트)', market: 'KR', added: Date.now(), data: d }; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); SM.app.render(); void o; });
