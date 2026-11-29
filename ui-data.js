@@ -68,7 +68,7 @@
     if (!cur || cur.dataset.code !== st.code) return; // 그 사이에 화면이 바뀜
     cur.innerHTML = content(stc, d);
   }
-  A.afterRender.stocks = () => fillAuto(false);
+  A.afterRender.stocks = ((o) => () => { if (o) o(); fillAuto(false); })(A.afterRender.stocks);
 
   /* ---------- 설정: 자동 수집 카드 ---------- */
   // “수집 대상 반영” 버튼: GitHub 이슈 화면을 새 창으로 엽니다(제출만 누르면 목록 갱신과 수집이 자동 실행). 토큰은 쓰지 않습니다.

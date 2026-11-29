@@ -1107,3 +1107,6 @@ table.cyc table.cycmini th.c-why, table.cyc table.cycmini td.c-why { min-width: 
 .stratline { margin-top: 2px; }
 .stratcard { padding: 8px 0; border-top: 1px solid var(--line); } .stratcard:first-child { border-top: 0; } .stratcard .hint { margin: 4px 0; }
 .modeseg { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+
+/* 매도 신호 */
+.sigline.sell,.sigdet.sell{color:#c62828}.sigline.near,.sigdet.near{color:#b26a00}.sigdet{margin:6px 0;font-size:.9em}

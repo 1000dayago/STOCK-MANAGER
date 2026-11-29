@@ -621,6 +621,39 @@
   const flowWho = (c) => (c.who === 'both' || c.who === 'combo' ? ['frgn', 'inst'] : [c.who]);
   function needsFlow(cfg) { return [].concat(exprLeaves(exprOf(cfg.entries)), ...(cfg.rules || []).map((r) => exprLeaves(exprOf(r))), exprLeaves(exprOf(cfg.exits))).some(isFlowType); }
 
+  /* ---------- 보유 종목 매도 신호: 마지막 봉 기준으로 전략의 매도 조건을 평가 ----------
+     lots: [{date, qty, price}] 현재 보유분. 반환: {asOf, close, avg, qty, signals:[{why,text,lots}], levels, near:[...]} */
+  function exitSignalsAt(data, cfg, lots) {
+    const n = data && data.c ? data.c.length : 0; if (!n || !lots || !lots.length) return null;
+    const i = n - 1, c = data.c[i], ctx = {}, xExpr = exprOf(cfg.exits);
+    const exitConds = exprLeaves(xExpr).filter((x) => COND_DEFS[x.type] && COND_DEFS[x.type].use !== 'entry');
+    const stat = exitConds.filter((x) => !isDyn(x)), set = new Set(stat), dyn = (t) => exitConds.filter((x) => x.type === t);
+    const qty = lots.reduce((a, l) => a + l.qty, 0), avg = lots.reduce((a, l) => a + l.qty * l.price, 0) / qty;
+    const idxOf = (d) => { let k = 0; for (let j = 0; j < n; j++) { if (data.d[j] <= d) k = j; else break; } return k; };
+    const signals = [], near = [], levels = { target: null, stop: null, trail: null, holdLeft: null, daysHeld: null };
+    const lbl = (x) => (COND_DEFS[x.type] ? COND_DEFS[x.type].label : x.type);
+    if (stat.length) {
+      const arr = new Map(); for (const x of stat) arr.set(x, condArr(data, x, ctx));
+      if (evalExpr(xExpr, (x) => arr.get(x)[i], set)) signals.push({ why: '신호 청산', text: '매도 조건식 충족', lots: 'all' });
+    }
+    for (const a of dyn('avgPct')) {
+      const pc = num(a.pct, 10) / 100, lv = a.dir === 'down' ? avg * (1 - pc) : avg * (1 + pc);
+      if (a.dir === 'down') { levels.stop = levels.stop == null ? lv : Math.max(levels.stop, lv); } else levels.target = levels.target == null ? lv : Math.min(levels.target, lv);
+      if (a.dir === 'down' ? c <= lv : c >= lv) signals.push({ why: a.dir === 'down' ? '평단 손절' : '평단 목표', text: `평단 ${a.dir === 'down' ? '-' : '+'}${num(a.pct, 10)}% (${Math.round(lv).toLocaleString('en-US')}) 도달`, lots: 'all' });
+      else if (Math.abs(c / lv - 1) < 0.03) near.push({ why: a.dir === 'down' ? '평단 손절' : '평단 목표', gap: (lv / c - 1) * 100 });
+    }
+    for (const l of lots) {
+      const li = idxOf(l.date), ret = c / l.price - 1; let peak = l.price; for (let j = li; j <= i; j++) if (data.c[j] > peak) peak = data.c[j];
+      const held = i - li; levels.daysHeld = Math.max(levels.daysHeld == null ? 0 : levels.daysHeld, held);
+      const hit = (why, text) => signals.push({ why, text, lots: [l.date] });
+      for (const x of dyn('tp')) { const lv = l.price * (1 + num(x.pct) / 100); levels.target = levels.target == null ? lv : Math.min(levels.target, lv); if (ret >= num(x.pct) / 100) hit('목표수익', `${l.date} 매수분 +${num(x.pct)}% 도달`); else if (Math.abs(c / lv - 1) < 0.03) near.push({ why: '목표수익', gap: (lv / c - 1) * 100 }); }
+      for (const x of dyn('sl')) { const lv = l.price * (1 - num(x.pct) / 100); levels.stop = levels.stop == null ? lv : Math.max(levels.stop, lv); if (ret <= -num(x.pct) / 100) hit('손절', `${l.date} 매수분 -${num(x.pct)}% 도달`); else if (Math.abs(c / lv - 1) < 0.03) near.push({ why: '손절', gap: (lv / c - 1) * 100 }); }
+      for (const x of dyn('trail')) { const lv = peak * (1 - num(x.pct) / 100); levels.trail = levels.trail == null ? lv : Math.max(levels.trail, lv); if (held > 0 && c <= lv) hit('트레일링', `${l.date} 매수분 고점 대비 -${num(x.pct)}% 이탈`); else if (Math.abs(c / lv - 1) < 0.03) near.push({ why: '트레일링', gap: (lv / c - 1) * 100 }); }
+      for (const x of dyn('holdDays')) { const left = num(x.n) - held; levels.holdLeft = levels.holdLeft == null ? left : Math.min(levels.holdLeft, left); if (left <= 0) hit('보유기간', `${l.date} 매수분 ${num(x.n)}거래일 보유 초과`); else if (left <= 2) near.push({ why: '보유기간', left }); }
+    }
+    return { asOf: data.d[i], close: c, avg, qty, signals, levels, near };
+  }
+
   /* ---------- 엔진 ---------- */
   function runBacktest(data, cfg, settings) {
     const n = data.c.length;
@@ -1030,7 +1063,7 @@
     return { n: (rows || []).length, ran: ok.length, win: win.length, medRet: med(ok.map((r) => r.ret)), tested: tested.length, lateWin: late.length, beatBh: ok.filter((r) => r.bh != null && r.ret > r.bh).length, withBh: ok.filter((r) => r.bh != null).length };
   }
   Object.assign(SM, { summarizeMulti });
-  Object.assign(SM, { detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
+  Object.assign(SM, { exitSignalsAt, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
   Object.assign(SM, { dataInfo, detectFlowUnit, parseOHLCV, parseTable, guessFlowCols, mergeFlow, parseDate, splitTable, guessCols, kindOf, analyzeTable, buildDataset, mergeDatasets, sameStockScore, sma, ema, rsi, macd, bollinger, COND_DEFS, runBacktest, runSplitValidation, overlayLines, blankCfg, closeOn, buyHoldFrom, needsFlow });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

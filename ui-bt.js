@@ -820,6 +820,60 @@
     const mainE = sideText(cfg.entries), rules = (cfg.rules || []).map((r, k) => `규칙 ${k + 2}(${fmtNum(num(r.qty, 0), 0)}${cfg.qtyMode === 'amount' ? '원' : '주'}): ${sideText(r)}`);
     return { entries: [mainE ? (rules.length ? `규칙 1(${fmtNum(num(cfg.qty, 0), 0)}${cfg.qtyMode === 'amount' ? '원' : '주'}): ` : '') + mainE : ''].concat(rules).filter(Boolean).join(' / '), exits: sideText(cfg.exits) };
   }
+  /* ---------- 보유 종목 매도 신호(기록된 전략의 매도 조건을 수집된 시세로 확인) + 수동 전략 연결 ---------- */
+  const sameStrat = (q, s) => !!s && (q.id ? s.id === q.id : s.name === q.name);
+  A.stratLots = (st, q) => { // 이 전략에 속한 남은 보유분: 전략이 기록된 매수 + (전략이 하나뿐이면) 기록 없는 매수
+    const one = (st.strats || []).length === 1;
+    return st.lots.map((l) => ({ l, rem: SM.lotRem(st, l) })).filter((x) => x.rem > 0 && (x.l.strat ? sameStrat(q, x.l.strat) : one)).map((x) => ({ date: x.l.date, qty: x.rem, price: x.l.price }));
+  };
+  A.stratSignal = async (st, q) => {
+    if (!q.cfg) return { err: '저장된 전략 설정이 없습니다' };
+    const lots = A.stratLots(st, q); if (!lots.length) return { none: true };
+    const ds = await A.stockDataset(st); if (!ds || !ds.data) return { err: '시세 데이터가 없습니다(자동 수집 대상이거나 연결된 데이터가 필요)' };
+    const r = SM.exitSignalsAt(ds.data, q.cfg, lots); return r ? { r, cur: st.market === 'US' ? 'USD' : 'KRW' } : { none: true };
+  };
+  const sigText = (x) => { // 한 전략의 신호를 문장으로
+    if (x.err) return { cls: 'muted', html: esc(x.err) };
+    if (x.none) return { cls: 'muted', html: '이 전략으로 보유 중인 매수가 없습니다' };
+    const r = x.r, lv = r.levels, f = (v) => fmtNum(v, x.cur === 'USD' ? 2 : 0);
+    const parts = [`기준 ${r.asOf} 종가 ${f(r.close)} · 평단 ${f(r.avg)} (${r.close >= r.avg ? '+' : ''}${((r.close / r.avg - 1) * 100).toFixed(1)}%)`];
+    if (lv.target != null) parts.push(`목표가 ${f(lv.target)}`); if (lv.stop != null) parts.push(`손절가 ${f(lv.stop)}`); if (lv.trail != null) parts.push(`트레일링 ${f(lv.trail)}`); if (lv.holdLeft != null) parts.push(`보유기간 ${lv.holdLeft > 0 ? lv.holdLeft + '거래일 남음' : '초과'}`);
+    if (r.signals.length) return { cls: 'sell', html: `<b>매도 신호</b> ${[...new Set(r.signals.map((s) => esc(s.why + ': ' + s.text)))].join(' · ')}<br><small>${parts.join(' · ')}</small>` };
+    return { cls: r.near.length ? 'near' : 'muted', html: `${r.near.length ? '<b>신호 임박</b> ' + r.near.map((n) => esc(n.why) + (n.gap != null ? ` ${n.gap.toFixed(1)}%` : ` ${n.left}거래일`)).join(', ') + '<br>' : '매도 신호 없음 · '}<small>${parts.join(' · ')}</small>` };
+  };
+  A.fillSignals = async () => { // 홈 카드(한 줄 요약)와 종목 화면(전략별 상세) 자리를 채움
+    const st0 = A.getState().stocks;
+    for (const el of Array.from(document.querySelectorAll('[data-sig]'))) {
+      const st = st0.find((x) => x.id === el.dataset.sig); if (!st) continue;
+      const detail = el.dataset.si != null, list = detail ? [(st.strats || [])[Number(el.dataset.si)]].filter(Boolean) : (st.strats || []);
+      const res = []; for (const q of list) { let x; try { x = await A.stratSignal(st, q); } catch (e) { x = { err: '시세를 읽지 못했습니다' }; } res.push([q, x]); }
+      if (!el.isConnected) continue;
+      if (detail) { const t = res[0] && sigText(res[0][1]); el.className = 'sigdet ' + (t ? t.cls : ''); el.innerHTML = t ? t.html : ''; }
+      else {
+        const hit = res.filter(([, x]) => x.r && x.r.signals.length), nr = res.filter(([, x]) => x.r && !x.r.signals.length && x.r.near.length);
+        el.className = 'sline sigline ' + (hit.length ? 'sell' : nr.length ? 'near' : 'muted');
+        el.innerHTML = hit.length ? hit.map(([q, x]) => `<b>매도 신호</b> ${esc(q.name)} — ${[...new Set(x.r.signals.map((s) => esc(s.why)))].join(', ')}`).join('<br>') : nr.length ? nr.map(([q, x]) => `<b>신호 임박</b> ${esc(q.name)} — ${x.r.near.map((n) => esc(n.why)).join(', ')}`).join('<br>') : (res.some(([, x]) => x.r) ? '매도 신호 없음' : '');
+      }
+    }
+  };
+  A.afterRender.home = A.fillSignals;
+  A.afterRender.stocks = ((o) => function () { if (o) o(); A.fillSignals(); })(A.afterRender.stocks);
+  A.handlers.stratAttach = () => { // 저장된 전략을 이 종목에 직접 연결(선택 사항)
+    const st = A.curStock && A.curStock(); if (!st) return;
+    const all = strategies(), folders = [...new Set(all.map((s) => s.folder || ''))];
+    const opt = (s) => `<option value="${esc(s.id)}">${esc(s.name.replace(/ : .*$/, ''))}</option>`;
+    A.openModal(`<h3>${esc(st.name)} · 전략 연결</h3>
+      <p class="hint">필수가 아닙니다. 연결하면 이 종목의 매도 신호를 그 전략의 매도 조건으로 확인합니다. 전략은 연결한 시점의 설정이 사본으로 저장됩니다.</p>
+      ${all.length ? `<label>저장된 전략<select name="sid" class="inp">${folders.map((f) => `<optgroup label="${esc(f || '폴더 없음')}">${all.filter((s) => (s.folder || '') === f).map(opt).join('')}</optgroup>`).join('')}</select></label>
+      ${st.watch ? '' : '<label class="chk"><input type="checkbox" name="tagLots" checked> 전략이 기록되지 않은 보유 매수 순번에도 이 전략을 표시</label>'}` : '<p class="muted">저장된 전략이 없습니다. 시뮬레이션에서 전략을 만들고 저장하세요.</p>'}
+      <div class="btns">${all.length ? '<button class="btn primary" type="submit">연결</button>' : ''}<button class="btn" type="button" data-act="closeModal">취소</button></div>`, (fd) => {
+      const s = all.find((x) => x.id === fd.get('sid')); if (!s) return;
+      const cfg = clone(s.cfg); cfg.from = ''; cfg.to = ''; const txt = cfgTexts(cfg), nm = s.name.replace(/ : .*$/, '').replace(/^예시 · /, '');
+      SM.addStrat(st, { id: s.id, name: nm, entries: txt.entries, exits: txt.exits, cfg });
+      if (fd.get('tagLots')) for (const l of st.lots) if (!l.strat && SM.lotRem(st, l) > 0) l.strat = { id: s.id, name: nm, cycle: '' };
+      A.save(); A.closeModal(); A.render(); toast(`${st.name}: 전략 “${nm}”을 연결했습니다`);
+    });
+  };
   function simStockInfo() { // 지금 시뮬레이션 데이터가 가리키는 종목(코드·이름)과 앱에 이미 있는 종목
     const id = String(bt.datasetId || ''), ds = allDS()[id] || {}; let code = '', name = '';
     if (isRepoId(id)) { code = id.slice(5); const w = (repo.all || repo.list || []).find((x) => x.code === code); name = (w && w.name) || String(ds.name || '').replace(/\s*·\s*자동 수집\s*$/, ''); }

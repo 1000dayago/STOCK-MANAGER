@@ -470,6 +470,21 @@ function fixtures() {
         await page.click('[data-act=stratOpenSim][data-i="0"]'); await page.waitForSelector('[data-act=btRun]', { timeout: 10000 });
         ok('적용 전략의 “시뮬레이션으로 열기”: 저장해 둔 전략 설정이 시뮬레이션에 채워짐', await page.evaluate(() => { const c = SM.app.ui.bt.cfg; return SM.exprLeaves(SM.exprOf(c.entries)).some((x) => x.type === 'vol') && SM.exprLeaves(SM.exprOf(c.exits)).some((x) => x.type === 'avgPct'); }));
         await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); st.strats.length = 0; st.lots.forEach((l) => { l.strat = undefined; }); A.save(); A.ui.view = 'backtest'; A.ui.bt.result = null; A.ui.bt.cfg.rules = []; A.render(); }); }
+      { // 종목에 전략 직접 연결(선택) + 보유 종목 매도 신호
+        await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); st.watch = false; st.strats.length = 0; st.lots.forEach((l) => { l.strat = undefined; }); if (!st.lots.some((l) => SM.lotRem(st, l) > 0)) SM.addLot(st, { date: '2025-09-01', qty: 5, price: 100 }, A.getState().settings); A.save(); A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.stockId = st.id; A.ui.sec = A.ui.sec || {}; A.ui.sec.strat = true; A.render(); });
+        ok('전략 연결은 선택 사항: 연결 버튼이 있고 전략이 없어도 화면이 정상', (await page.$('[data-act=stratAttach]')) !== null);
+        await page.click('[data-act=stratAttach]'); await page.waitForSelector('#mform select[name=sid]');
+        await page.evaluate(() => { const sel = document.querySelector('#mform select[name=sid]'); const o = Array.from(sel.options).find((x) => x.value === 'seed-k-bb') || sel.options[0]; sel.value = o.value; });
+        await page.click('#mform button[type=submit]'); await page.waitForTimeout(300);
+        const at = await page.evaluate(() => { const st = SM.app.getState().stocks.find((x) => x.code === '003490'); return { n: st.strats.length, cfg: !!st.strats[0].cfg, tagged: st.lots.filter((l) => l.strat).length, hasRem: st.lots.some((l) => SM.lotRem(st, l) > 0) }; });
+        ok('저장된 전략을 직접 연결하면 종목에 전략 사본이 기록되고 기록 없는 매수에도 표시됨', at.n === 1 && at.cfg && at.tagged >= 1 && at.hasRem, at);
+        await page.waitForFunction(() => { const e = document.querySelector('[data-sig][data-si="0"]'); return e && !/확인 중/.test(e.textContent); }, null, { timeout: 8000 });
+        const det = await page.textContent('[data-sig][data-si="0"]');
+        ok('종목 화면의 적용 전략에 매도 신호 확인 결과(기준일·종가·평단)가 표시됨', /기준 20\d\d-\d\d-\d\d 종가/.test(det) && /평단/.test(det), det);
+        await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); }); await page.waitForTimeout(800);
+        ok('홈 종목 카드에 전략 신호 한 줄 자리가 있음', (await page.$('.scard .sigline')) !== null);
+        await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); st.strats.length = 0; st.lots.forEach((l) => { l.strat = undefined; }); A.save(); A.ui.view = 'backtest'; A.render(); });
+      }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');
         await page.evaluate(() => { const o = SM.app.ui.bt.cfg, r = SM.app.ui.bt.repo && SM.app.ui.bt.repo.cache['003490']; const d = JSON.parse(JSON.stringify(r.data)); const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); ds.extra1 = { name: '추가 종목(테스트)', market: 'KR', added: Date.now(), data: d }; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); SM.app.render(); void o; });

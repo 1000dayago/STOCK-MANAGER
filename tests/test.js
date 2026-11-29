@@ -375,6 +375,19 @@ t('거래정지일(시가·고가·저가 0, 종가는 전일 값)은 데이터�
   assert(r.warnings.some((w) => /거래정지/.test(w))); assert(r.data.o.every((x) => x > 0) && r.data.l.every((x) => x > 0));
   const cfg = Object.assign(SM.blankCfg(), { fill: 'close', qty: 1, growth: 1, maxLots: 1, entries: { mode: 'AND', conds: [{ type: 'vol', n: 1 }] }, exits: { mode: 'OR', conds: [] } }), res = SM.runBacktest(r.data, cfg, S); assert(Number.isFinite(res.summary.total), '손익이 유한한 수');
 });
+t('보유 종목 매도 신호: 평단 ±%·순번별 목표/손절/보유기간·트레일링, 신호 임박', () => {
+  const d = Array.from({ length: 10 }, (_, i) => `2025-01-${String(i + 1).padStart(2, '0')}`), c = [100, 100, 100, 100, 100, 100, 100, 100, 109, 111], data = { d, o: c, h: c, l: c, c, v: c.map(() => 1), hasVol: true, hasHL: true };
+  const cfg = (ex) => Object.assign(SM.blankCfg(), { entries: { mode: 'AND', conds: [{ type: 'vol', n: 1 }] }, exits: { mode: 'OR', conds: ex } });
+  const lots = [{ date: '2025-01-02', qty: 2, price: 100 }];
+  let r = SM.exitSignalsAt(data, cfg([{ type: 'avgPct', dir: 'up', pct: 10 }]), lots);
+  assert.equal(r.asOf, '2025-01-10'); assert.equal(r.avg, 100); assert.equal(r.signals.length, 1); assert.equal(r.signals[0].why, '평단 목표'); assert.equal(Math.round(r.levels.target), 110);
+  r = SM.exitSignalsAt(data, cfg([{ type: 'avgPct', dir: 'up', pct: 12 }]), lots); assert.equal(r.signals.length, 0); assert.ok(r.near.length === 1 && r.near[0].gap > 0);
+  r = SM.exitSignalsAt(data, cfg([{ type: 'tp', pct: 5 }, { type: 'sl', pct: 5 }]), lots); assert.deepEqual(r.signals.map((x) => x.why), ['목표수익']);
+  r = SM.exitSignalsAt(data, cfg([{ type: 'holdDays', n: 5 }]), lots); assert.equal(r.signals[0].why, '보유기간'); assert.ok(r.levels.holdLeft <= 0);
+  r = SM.exitSignalsAt(data, cfg([{ type: 'holdDays', n: 20 }]), lots); assert.equal(r.signals.length, 0); assert.equal(r.levels.holdLeft, 12);
+  r = SM.exitSignalsAt(data, cfg([{ type: 'trail', pct: 3 }]), lots); assert.equal(r.signals.length, 0); assert.equal(Math.round(r.levels.trail * 10) / 10, 107.7);
+  assert.equal(SM.exitSignalsAt(data, cfg([{ type: 'tp', pct: 5 }]), []), null);
+});
 t('종목에 전략 기록: 새 종목은 strats 빈 배열, 매수에 strat 저장, addStrat는 같은 전략이면 갱신·사이클 누적', () => {
   const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); assert.deepEqual(st.strats, []);
   const lot = SM.addLot(st, { date: '2025-03-03', qty: 3, price: 100, strat: { id: 's1', name: '전략A', cycle: '2-1' } }, S); assert.deepEqual(lot.strat, { id: 's1', name: '전략A', cycle: '2-1' });
