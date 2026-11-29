@@ -495,7 +495,7 @@
       </details>
     </section>
     <div class="btns runrow"><button class="btn primary runbtn" data-act="btRun" ${cur ? '' : 'disabled'}>시뮬레이션 실행</button>${st.filter(inFolder).length ? `<button class="btn" data-act="btCmp" ${cur ? '' : 'disabled'}>${bt.folder === '*' ? '저장된 전략 모두 비교' : `“${esc(bt.folder || '폴더 없음')}” 폴더 전략 비교`} (${st.filter(inFolder).length}개)</button>` : ''}${Object.keys(ds).length > 1 ? `<button class="btn" data-act="btAll" ${bt.allBusy ? 'disabled' : ''}>${bt.allBusy ? '돌리는 중…' : `모든 데이터에 같은 전략 비교 (${Object.keys(ds).length}개)`}</button>` : ''}</div>
-    ${bt.all ? allHtml() : ''}${bt.cmp ? cmpHtml() : ''}${bt.val ? valHtml() : ''}${bt.result ? resultHtml() : ''}${pickerHtml()}</div>`;
+    ${Object.keys(ds).length > 1 ? pfHtml() : ''}${bt.all ? allHtml() : ''}${bt.cmp ? cmpHtml() : ''}${bt.val ? valHtml() : ''}${bt.result ? resultHtml() : ''}${pickerHtml()}</div>`;
   };
 
   /* ---------- 불러오기 패널(열 지정 · 미리보기 · 저장 위치) ---------- */
@@ -565,6 +565,42 @@
     return `<section class="card"><h2>기간 분할 검증</h2><div class="tablewrap"><table><thead><tr><th>구간</th><th>기간</th><th>매수/청산</th><th>총 손익</th><th>수익률</th><th>단순 보유</th><th>최대 낙폭</th></tr></thead><tbody>${summaryRow('설정용(앞)', a, cur)}${summaryRow('검증용(뒤)', b, cur)}</tbody></table></div><p class="verdict">${msg}</p></section>`;
   }
   // 모든 데이터(종목)에 지금 전략을 돌려 한 표로: 총손익·최대 투입금·수익률·단순 보유·앞/뒤 기간 분할
+  /* ---------- 포트폴리오 백테스트: 같은 전략을 여러 종목에 돌리되 하나의 자금·동시 보유 한도로 ---------- */
+  const pf = (bt.pf = { capital: 10000000, maxStocks: 3, perStock: 0, busy: false, res: null, n: 0 });
+  function pfHtml() {
+    const r = pf.res, won = (v) => fmtNum(v, 0) + '원', sgn = (v) => (v >= 0 ? '+' : '') + fmtNum(v, 0) + '원', pc = (v) => (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
+    let h = `<h3 class="sim-h">포트폴리오 백테스트 <small>지금 전략을 여러 종목에 하나의 자금으로</small></h3><section class="card"><p class="hint">종목마다 따로 돌린 결과를 <b>하나의 자금</b>으로 다시 맞춰 봅니다. 매수일에 현금이 모자라거나 동시 보유 종목 수·종목당 한도를 넘으면 그 순번(매수~매도)을 건너뜁니다. 종목별 합계보다 현실에 가까운 숫자입니다.</p>
+      <div class="row gap wrap todoset"><label>총 자금 <input class="inp" type="number" min="0" step="1000000" inputmode="numeric" data-change="pfCap" value="${pf.capital}"> 원</label><label>동시 보유 종목 <input class="inp" type="number" min="0" step="1" inputmode="numeric" data-change="pfMax" value="${pf.maxStocks}"> 개(0=제한 없음)</label><label>종목당 한도 <input class="inp" type="number" min="0" step="100000" inputmode="numeric" data-change="pfPer" value="${pf.perStock || ''}" placeholder="제한 없음"> 원</label>
+      <button class="btn primary" data-act="btPf" ${pf.busy ? 'disabled' : ''}>${pf.busy ? '계산 중…' : '포트폴리오로 돌리기'}</button></div>`;
+    if (r) {
+      if (r.error) return h + `<p class="hint warn">${esc(r.error)}</p></section>`;
+      h += `<div class="cards small"><div class="stat"><span>최종 손익 (${esc(r.first)} ~ ${esc(r.last)})</span><b class="${r.total >= 0 ? 'pos' : 'neg'}">${sgn(r.total)}</b><small>총 자금 대비 ${pc(r.ret)}</small></div>
+        <div class="stat"><span>최대 손실폭(MDD)</span><b class="neg">${sgn(r.mdd)}</b><small>총 자금 대비 ${pc(r.mddPct)}</small></div>
+        <div class="stat"><span>평균 / 최대 투입</span><b>${won(r.avgUse)}</b><small>최대 ${won(r.peakUse)} · 동시 보유 최대 ${r.maxHeld}종목</small></div>
+        <div class="stat"><span>체결 / 건너뜀(순번)</span><b>${r.accepted} / ${r.rejected.count}</b><small>현금 부족 ${r.rejected.cash} · 종목 수 한도 ${r.rejected.slots} · 종목당 한도 ${r.rejected.per}</small></div>
+        <div class="stat"><span>한도 없이 합산한 손익</span><b>${sgn(r.alone)}</b><small>종목별로 따로 돌린 합계</small></div></div>
+        <canvas id="pfChart" class="chart"></canvas>
+        <div class="tablewrap"><table class="mini"><thead><tr><th>종목</th><th>순번</th><th>실현</th><th>평가(보유 중)</th><th>합계</th><th>한도 없이 단독</th></tr></thead><tbody>${r.stocks.map((s) => `<tr><td>${esc(s.name)}</td><td>${s.n}</td><td>${sgn(s.pnl)}</td><td>${sgn(s.unrl)}</td><td class="${s.total >= 0 ? 'pos' : 'neg'}">${sgn(s.total)}</td><td>${s.alone == null ? '-' : sgn(s.alone)}</td></tr>`).join('')}</tbody></table></div>
+        <p class="hint">각 종목의 순번은 그 종목을 단독으로 돌렸을 때의 매수·매도 시점 그대로이고, 건너뛴 순번은 통째로 빠집니다(건너뛴 뒤 그 종목의 다음 순번 흐름은 다시 계산하지 않음). 평가는 마지막 종가 기준이고 같은 날 여러 종목이 겹치면 목록 순서가 우선입니다. 한 종목의 최대 투입금은 전략 자체 설정을 그대로 따릅니다. 종목 수가 14개 안팎이고 대형주 위주라 결과는 낙관적일 수 있습니다.</p>`;
+    }
+    return h + '</section>';
+  }
+  Object.assign(A.changeHandlers, { pfCap: (el) => { pf.capital = Math.max(0, Number(el.value) || 0); }, pfMax: (el) => { pf.maxStocks = Math.max(0, Math.floor(Number(el.value) || 0)); }, pfPer: (el) => { pf.perStock = Math.max(0, Number(el.value) || 0); } });
+  A.handlers.btPf = async () => {
+    if (pf.busy) return; const settings = A.getState().settings, base = clone(bt.cfg); pf.busy = true; A.render();
+    try {
+      for (const [, e] of Object.entries(allDS())) if (e.repo && !e.data) { try { await A.btRepoLoad(e.code); } catch (x) { /* 못 읽은 데이터는 제외 */ } }
+      const items = [];
+      for (const [id, e] of Object.entries(allDS())) {
+        if (!e.data || (e.market || 'KR') !== (base.market || 'KR')) continue;
+        const cfg = clone(base); cfg.from = bt.cfg.from || ''; cfg.to = bt.cfg.to || '';
+        const res = SM.runBacktest(e.data, cfg, settings); if (res.error) continue;
+        items.push({ code: e.code || id, name: String(e.name || id).replace(/\s*·\s*자동 수집\s*$/, ''), data: e.data, res, market: e.market || 'KR' });
+      }
+      pf.res = items.length ? SM.portfolioReplay(items, pf, settings) : { error: '이 전략으로 돌릴 수 있는 데이터가 없습니다(조건·시장 확인).' };
+    } catch (e) { pf.res = { error: e.message }; }
+    pf.busy = false; A.render();
+  };
   function allHtml() {
     const a = bt.all, sm = SM.summarizeMulti(a.rows), cur = a.cur, pc = (v) => (v == null ? '-' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`), cl = (v) => (v == null ? '' : v >= 0 ? 'pos' : 'neg');
     const rows = a.rows.map((r) => r.error ? `<tr><td data-label="종목"><span class="v">${esc(r.name)}</span></td><td colspan="8" class="muted">${esc(r.error)}</td></tr>`
@@ -1399,7 +1435,7 @@
     const tabs = `<div class="grpseg-wrap"><div class="seg2 grpseg">${tb('bt', '전략 백테스트')}${tb('sig', '날짜별 신호')}${tb('paper', '가상 매매 현황')}</div></div>`;
     return tabs + (bt.simTab === 'paper' ? A.paperOverview() : bt.simTab === 'sig' ? sgView() : A.renderers.btMain());
   };
-  A.afterRender.backtest = ((orig) => function () { if ((bt.simTab || 'bt') === 'bt' && orig) orig(); })(A.afterRender.backtest);
+  A.afterRender.backtest = ((orig) => function () { if ((bt.simTab || 'bt') === 'bt' && orig) orig(); const c = document.getElementById('pfChart'); if (c && pf.res && pf.res.equity) SM.drawLine(c, pf.res.equity.map((e) => e.d), pf.res.equity.map((e) => e.v), 160, {}); })(A.afterRender.backtest);
 
   /* ---------- 날짜별 신호: 고른 날짜에 자동 수집 종목 × 저장된 전략의 매수·매도 신호 ---------- */
   const sg = (bt.sg = { date: '', strat: '*', busy: false, res: null });

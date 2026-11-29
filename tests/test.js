@@ -418,6 +418,21 @@ t('전략별 실제 성과 장부: 순번의 전략 기준 집계, 승률·손�
   assert.equal(N.lines, 1); assert.equal(B1.lines, 0); assert.equal(B1.openLots, 1); assert.equal(Math.round(B1.unrl), 300); assert.ok(Math.abs(B1.unrlRet - 0.3) < 1e-9);
   assert.deepEqual(L.reasons.map((x) => x.name).sort(), ['(미기록)', '목표 도달', '손절'].sort()); assert.ok(SM.SALE_REASONS.includes('손절'));
 });
+t('포트폴리오 백테스트: 자금·동시 보유 종목 수·종목당 한도로 순번을 건너뜀, 손익·MDD 계산', () => {
+  const d = Array.from({ length: 10 }, (_, i) => `2025-01-${String(i + 1).padStart(2, '0')}`);
+  const mkData = (c) => ({ d, o: c, h: c, l: c, c, v: c.map(() => 1) });
+  const A1 = mkData([100, 100, 100, 100, 120, 120, 120, 120, 120, 120]), B1 = mkData([50, 50, 50, 50, 50, 50, 55, 55, 55, 55]), C1 = mkData([10, 10, 10, 10, 10, 10, 10, 10, 10, 10]);
+  const tr = (buyDate, price, qty, sellDate, sp) => { const gross = qty * price; return { buyDate, buyPrice: price, qty, sellDate, sellPrice: sp, pnl: qty * (sp - price) - 0 }; };
+  const res = (trades, openLots) => ({ trades, openLots: openLots || [], cfg: { from: '' }, startIdx: 0, endIdx: 9, summary: { total: trades.reduce((a, x) => a + x.pnl, 0) } });
+  const S0 = Object.assign(SM.DEFAULT_SETTINGS(), { kr: { buyFee: 0, sellFee: 0, sellTax: 0 } });
+  const items = [{ code: 'A', name: 'A', data: A1, res: res([tr('2025-01-02', 100, 10, '2025-01-05', 120)]), market: 'KR' }, { code: 'B', name: 'B', data: B1, res: res([], [{ date: '2025-01-03', price: 50, qty: 10, fee: 0 }]), market: 'KR' }, { code: 'C', name: 'C', data: C1, res: res([tr('2025-01-04', 10, 50, '2025-01-08', 10)]), market: 'KR' }];
+  let r = SM.portfolioReplay(items, { capital: 10000 }, S0);
+  assert.equal(r.accepted, 3); assert.equal(Math.round(r.realized), 200); assert.equal(Math.round(r.unrealized), 50); assert.equal(Math.round(r.total), 250); assert.equal(r.maxHeld, 3);
+  r = SM.portfolioReplay(items, { capital: 10000, maxStocks: 1 }, S0); assert.equal(r.accepted, 1); assert.equal(r.rejected.slots, 2); assert.equal(Math.round(r.total), 200);
+  r = SM.portfolioReplay(items, { capital: 1600 }, S0); assert.equal(r.accepted, 2); assert.equal(r.rejected.cash, 1); // A 1000, B 500, C 500은 현금 100이라 건너뜀
+  r = SM.portfolioReplay(items, { capital: 10000, perStock: 800 }, S0); assert.equal(r.rejected.per, 1);
+  assert.ok(r.mdd <= 0); assert.ok(SM.portfolioReplay(items, { capital: 0 }, S0).error);
+});
 t('종목에 전략 기록: 새 종목은 strats 빈 배열, 매수에 strat 저장, addStrat는 같은 전략이면 갱신·사이클 누적', () => {
   const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); assert.deepEqual(st.strats, []);
   const lot = SM.addLot(st, { date: '2025-03-03', qty: 3, price: 100, strat: { id: 's1', name: '전략A', cycle: '2-1' } }, S); assert.deepEqual(lot.strat, { id: 's1', name: '전략A', cycle: '2-1' });

@@ -518,6 +518,11 @@ function fixtures() {
         ok('종목 일괄 비교: 제목과 요약 카드가 나옴', rows.some((x) => /종목 일괄 비교/.test(x)) && /\d+ \/ \d+/.test(t) && /뒤 구간에서도 이익/.test(await page.textContent('.cards4')), t);
         const body = await page.$$eval('table.cmp:has(th:has-text("뒤 구간")) tbody tr', (e) => e.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
         ok('표에 데이터별 한 줄(종목·매수·총손익·수익률·단순 보유·앞/뒤 구간)', body.length >= 2 && body.some((x) => /추가 종목\(테스트\)/.test(x)) && body.every((x) => /회|오류|읽지/.test(x)), body.slice(0, 2));
+        ok('둘 이상의 데이터가 있으면 포트폴리오 백테스트 입력(총 자금·동시 보유·종목당 한도)과 실행 버튼이 있음', (await page.$('[data-change=pfCap]')) !== null && (await page.$('[data-change=pfMax]')) !== null && (await page.$('[data-change=pfPer]')) !== null && (await page.$('[data-act=btPf]')) !== null);
+        await page.fill('[data-change=pfCap]', '3000000'); await page.dispatchEvent('[data-change=pfCap]', 'change'); await page.fill('[data-change=pfMax]', '1'); await page.dispatchEvent('[data-change=pfMax]', 'change');
+        await page.click('[data-act=btPf]'); await page.waitForSelector('#pfChart, .hint.warn', { timeout: 20000 });
+        const pft = await page.textContent('h3.sim-h:has-text("포트폴리오 백테스트") + section');
+        ok('포트폴리오 결과: 최종 손익·MDD·체결/건너뜀·한도 없이 합산한 손익과 종목별 표', /최대 손실폭/.test(pft) && /체결 \/ 건너뜀/.test(pft) && /한도 없이 합산/.test(pft) && (await page.$$('#pfChart')).length === 1, pft.slice(0, 200));
         await page.evaluate(() => { const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); delete ds.extra1; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); }); }
     ok('3) 오류 없음', errs.length === 0, errs); await ctx.close(); }
 
