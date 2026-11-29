@@ -1,0 +1,68 @@
+name: 매수 신호 알림
+
+# 자료 수집이 끝나면 기본 제공 전략으로 가장 최근 거래일의 매수 신호를 계산하고,
+# 겹친 전략이 많은 종목이 있으면 저장소에 이슈를 만들어 GitHub 알림(앱·이메일)으로 보냅니다.
+# 내 보유 내역은 저장소에 없으므로 매도 신호는 앱 홈 ‘오늘 할 일’에서만 확인합니다.
+# 직접 실행: Actions 탭 > "매수 신호 알림" > Run workflow
+on:
+  workflow_run:
+    workflows: ['자료 수집']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      min_hits:
+        description: '알림 최소 겹침 전략 수 (기본 2)'
+        required: false
+        default: '2'
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: signals
+  cancel-in-progress: false
+
+jobs:
+  signals:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 신호 계산
+        id: calc
+        env:
+          MIN_HITS: ${{ github.event.inputs.min_hits }}
+        run: node tools/signals.js
+      - name: 신호 파일 저장
+        run: |
+          git config user.name "신호 알림 봇"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/signals.json
+          if git diff --cached --quiet; then
+            echo "변경 사항 없음"
+          else
+            git commit -m "매수 신호 ${{ steps.calc.outputs.date }}"
+            git pull --rebase origin "${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+      - name: 알림 이슈 만들기
+        if: ${{ steps.calc.outputs.count != '0' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 저장소 주인에게 지정(assignee)해야 GitHub 앱·이메일 알림이 갑니다. 이전 신호 이슈는 닫습니다.
+          for n in $(gh issue list --state open --search '[매수 신호] in:title' --json number --jq '.[].number'); do gh issue close "$n" --comment "새 신호로 대체" || true; done
+          gh issue create --title "[매수 신호] ${{ steps.calc.outputs.date }} (${{ steps.calc.outputs.count }}종목)" --body-file signals-body.md --assignee "${{ github.repository_owner }}"
+      - name: 'ntfy 푸시 (선택 - 저장소 시크릿 NTFY_TOPIC를 만든 경우만)'
+        if: ${{ steps.calc.outputs.count != '0' }}
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          if [ -n "$NTFY_TOPIC" ]; then
+            curl -s -H "Title: 매수 신호 ${{ steps.calc.outputs.date }}" -d "겹친 전략이 많은 종목 ${{ steps.calc.outputs.count }}개. 앱 홈 오늘 할 일에서 확인하세요." "https://ntfy.sh/$NTFY_TOPIC" > /dev/null
+          fi
