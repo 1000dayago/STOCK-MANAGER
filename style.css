@@ -1142,3 +1142,20 @@ table.cyc table.cycmini th.c-why, table.cyc table.cycmini td.c-why { min-width: 
 .runbar .runbtn { width: 100%; padding: 13px; font-size: 16px; border-radius: 14px; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
 @media (min-width: 700px) { .runbar { bottom: 10px; } }
 .sgrid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* 목록 그룹 이름(구분 칸)과 순서 편집 */
+.grphead { grid-column: 1 / -1; font-weight: 700; font-size: 13px; color: var(--accent); padding: 6px 4px 2px; border-bottom: 2px solid color-mix(in srgb, var(--accent) 35%, transparent); margin-top: 6px; }
+.wlist .grphead { margin: 8px 0 2px; }
+.tabgrp { flex: none; align-self: center; font-size: 11.5px; font-weight: 700; color: var(--accent); padding: 0 4px 0 8px; border-left: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); white-space: nowrap; }
+.ordlist { position: relative; margin: 8px 0; max-height: 52vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; }
+.ordrow { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line); background: var(--card); }
+.ordrow:last-child { border-bottom: 0; }
+.ordrow.grp { background: color-mix(in srgb, var(--accent) 9%, var(--card)); }
+.ordrow.dragging { opacity: .45; }
+.ordh { cursor: grab; touch-action: none; user-select: none; padding: 6px 8px; font-size: 18px; line-height: 1; color: var(--muted); border-radius: 8px; }
+.ordh:active { cursor: grabbing; background: var(--bg); }
+.ordn { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ordname { flex: 1 1 auto; min-width: 0; font-weight: 700; padding: 6px 8px; }
+.ordbtns { display: flex; gap: 4px; flex: none; }
+.ordbtns .btn { padding: 4px 8px; min-width: 32px; }
+.orddrop { position: absolute; left: 0; right: 0; height: 3px; background: var(--accent); pointer-events: none; }

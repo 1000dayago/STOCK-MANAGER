@@ -560,6 +560,33 @@ function fixtures() {
         ok('실행하면 결과 카드로 스크롤됨(결과가 화면 위쪽에 보임)', top > -40 && top < 250, top);
         await page.evaluate(() => { SM.app.ui.bt.result = null; SM.app.render(); });
       }
+      { // 목록 순서·그룹(보유): 편집 창에서 그룹 추가·이동, 홈·종목 탭에 반영, 드래그
+        await page.evaluate(() => { const A = SM.app, S = A.getState(); for (const [n, c] of [['현대차', '005380'], ['기아', '000270'], ['삼성SDI2', '006401']]) { if (!S.stocks.some((x) => x.code === c)) { const k = SM.newStock({ name: n, code: c, market: 'KR' }); SM.addLot(k, { date: '2026-01-05', qty: 1, price: 100 }, S.settings); S.stocks.push(k); } } S.layout = { held: [], watch: [] }; A.save(); A.ui.view = 'home'; A.render(); });
+        await page.waitForSelector('[data-act=ordEdit][data-kind=held]');
+        const heldNames = () => page.evaluate(() => SM.orderedList(SM.app.getState(), 'held').map((e) => (e.sep ? '[' + e.name + ']' : e.st.name)).join(','));
+        const before = await heldNames();
+        await page.click('[data-act=ordEdit][data-kind=held]'); await page.waitForSelector('#ordList .ordrow');
+        const nRows = (await page.$$('#ordList .ordrow')).length;
+        await page.click('[data-act=ordAddGroup][data-at="0"]'); await page.waitForSelector('#ordList .ordrow.grp'); await page.fill('#ordList .ordname', '자동차'); await page.dispatchEvent('#ordList .ordname', 'change');
+        await page.waitForTimeout(100);
+        ok('편집 창: 그룹 추가와 이름이 저장되고 맨 위에 들어감', /^\[자동차\],/.test(await heldNames()) && (await page.$$('#ordList .ordrow')).length === nRows + 1, await heldNames());
+        const names1 = (await heldNames()).split(',');
+        await page.click('#ordList .ordrow:nth-child(2) [data-act=ordDown]'); await page.waitForTimeout(100);
+        const names2 = (await heldNames()).split(',');
+        ok('▼ 버튼으로 한 칸 아래로 이동', names2[1] === names1[2] && names2[2] === names1[1], [names1, names2]);
+        // 드래그: 마지막 줄의 손잡이를 맨 위 줄 위로
+        const last = await page.$('#ordList .ordrow:last-of-type .ordh'), first = await page.$('#ordList .ordrow:first-of-type');
+        const lb = await last.boundingBox(), fb = await first.boundingBox(); const lastName = (await heldNames()).split(',').pop();
+        await page.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2); await page.mouse.down(); await page.mouse.move(fb.x + 30, fb.y + 2, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(150);
+        ok('손잡이를 끌어 맨 위로 이동', (await heldNames()).split(',')[0] === lastName, await heldNames());
+        await page.click('[data-act=ordDone]'); await page.waitForTimeout(150);
+        await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); });
+        ok('홈 내 종목에 그룹 이름 줄이 보이고 종목이 정한 순서로 나옴', (await page.$$('.scards .grphead')).length === 1 && /자동차/.test(await page.textContent('.scards .grphead')) && (await page.$$eval('.scards .scard b', (e) => e[0].textContent.trim())) .startsWith((await heldNames()).split(',').filter((x) => !x.startsWith('['))[0]), await heldNames());
+        await page.evaluate(() => { SM.app.ui.view = 'stocks'; SM.app.ui.stockTab = 'held'; SM.app.render(); });
+        ok('종목 화면 보유 탭에도 그룹 이름과 순서가 반영됨', (await page.$$('.tabs .tabgrp')).length === 1 && /자동차/.test(await page.textContent('.tabs .tabgrp')));
+        ok('관심 종목 목록에 “내가 정한 순서” 정렬과 순서·그룹 버튼이 있음', await page.evaluate(() => { SM.app.ui.stockTab = 'watch'; SM.app.render(); return !!document.querySelector('[data-change=watchSort] option[value=manual]') && !!document.querySelector('[data-act=ordEdit][data-kind=watch]'); }));
+        await page.evaluate(() => { const A = SM.app, S = A.getState(); S.stocks = S.stocks.filter((x) => !['005380', '000270', '006401'].includes(x.code)); S.layout = { held: [], watch: [] }; A.ui.stockTab = 'held'; A.ui.view = 'backtest'; A.save(); A.render(); });
+      }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');
         await page.evaluate(() => { const o = SM.app.ui.bt.cfg, r = SM.app.ui.bt.repo && SM.app.ui.bt.repo.cache['003490']; const d = JSON.parse(JSON.stringify(r.data)); const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); ds.extra1 = { name: '추가 종목(테스트)', market: 'KR', added: Date.now(), data: d }; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); SM.app.render(); void o; });

@@ -32,12 +32,14 @@
   /* ---------- 관심 종목 목록 (종목 화면 '관심' 탭) ---------- */
   A.watchList = (G) => {
     const sorters = { gap: (a, b) => gapKey(a) - gapKey(b), new: (a, b) => (b.watchAt || 0) - (a.watchAt || 0), name: (a, b) => a.name.localeCompare(b.name, 'ko') };
-    const rows = G.slice().sort(sorters[ui.watchSort] || sorters.gap);
+    const manual = ui.watchSort === 'manual', rows = manual ? SM.orderedList(S(), 'watch') : G.slice().sort(sorters[ui.watchSort] || sorters.gap).map((st) => ({ sep: false, st }));
     return `<section class="card wl"><div class="sec-h"><h2>관심 종목 <span class="count">${G.length}</span></h2><div class="sec-tools">
-      <select class="inp sm" data-change="watchSort" aria-label="정렬">${opts([['gap', '목표가에 가까운 순'], ['new', '최근 추가순'], ['name', '이름순']], ui.watchSort)}</select>
+      <select class="inp sm" data-change="watchSort" aria-label="정렬">${opts([['manual', '내가 정한 순서'], ['gap', '목표가에 가까운 순'], ['new', '최근 추가순'], ['name', '이름순']], ui.watchSort)}</select>
+      <button class="btn sm" data-act="ordEdit" data-kind="watch" title="순서를 바꾸고 그룹 이름(자동차·2차전지 등)을 넣습니다">⇅ 순서·그룹</button>
       <button class="btn primary sm" data-act="addStock">${ic('plus')}관심 종목</button></div></div>
-      ${rows.length ? `<div class="wlist" role="list">${rows.map((st) => {
-        const cur = SM.curOf(st), age = SM.priceAge(st), g = SM.watchGap(st);
+      ${rows.length ? `<div class="wlist" role="list">${rows.map((ent) => {
+        if (ent.sep) return `<div class="grphead" role="presentation">${esc(ent.name || '이름 없는 그룹')}</div>`;
+        const st = ent.st, cur = SM.curOf(st), age = SM.priceAge(st), g = SM.watchGap(st);
         return `<div class="wrow ${st.id === ui.stockId ? 'on' : ''}" role="listitem" data-act="goWatch" data-id="${st.id}" tabindex="0">
           <span class="wn"><b>${esc(st.name)}</b> <small class="muted">${esc(st.code)}${st.market === 'US' ? ' · US' : ''}</small></span>
           <span class="wg">${gapChip(st)}</span>
@@ -62,8 +64,8 @@
   A.homeWatchCard = () => {
     const W = S().stocks.filter((x) => x.watch);
     if (!W.length) return '';
-    const rows = W.slice().sort((a, b) => gapKey(a) - gapKey(b)).slice(0, 5);
-    return `<section class="card"><div class="row between wrap"><h2>관심 종목 <small class="muted">목표가에 가까운 순</small></h2><button class="btn sm" data-act="goWatchTab">${ic('chevR')}전체 보기</button></div>
+    const manual = ui.watchSort === 'manual', rows = (manual ? SM.orderedList(S(), 'watch').filter((e) => !e.sep).map((e) => e.st) : W.slice().sort((a, b) => gapKey(a) - gapKey(b))).slice(0, 5);
+    return `<section class="card"><div class="row between wrap"><h2>관심 종목 <small class="muted">${manual ? '내가 정한 순서' : '목표가에 가까운 순'}</small></h2><button class="btn sm" data-act="goWatchTab">${ic('chevR')}전체 보기</button></div>
       <div class="wlist" role="list">${rows.map((st) => { const cur = SM.curOf(st); return `<div class="wrow" role="listitem" data-act="goWatch" data-id="${st.id}" tabindex="0"><span class="wn"><b>${esc(st.name)}</b> <small class="muted">${esc(st.code)}</small></span><span class="wg">${gapChip(st)}</span><span class="wp">${st.price ? `<b>${fmtNum(st.price, cur === 'USD' ? 2 : 0)}</b>` : '<span class="muted">-</span>'}</span><span class="wt">${st.target ? `<span class="muted">목표</span> ${fmtNum(st.target, cur === 'USD' ? 2 : 0)}` : ''}</span><span class="wv">${paperChip(st)}</span></div>`; }).join('')}</div></section>`;
   };
 
@@ -202,4 +204,58 @@
   });
   // Enter 키로 목록 행 열기
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('wrow')) e.target.click(); });
+  /* ---------- 목록 순서·그룹 편집(보유·관심 공통) ---------- */
+  const ord = { kind: 'held' };
+  function ordRows() {
+    const es = SM.orderedList(S(), ord.kind);
+    if (!es.length) return '<p class="muted">목록이 비어 있습니다.</p>';
+    return es.map((e, i) => `<div class="ordrow ${e.sep ? 'grp' : ''}" data-i="${i}"><span class="ordh" data-i="${i}" title="끌어서 이동" aria-label="끌어서 이동">⠿</span>${e.sep
+      ? `<input class="inp ordname" data-change="ordGroupName" data-g="${esc(e.g)}" value="${esc(e.name)}" placeholder="그룹 이름 (예: 자동차)" maxlength="30" aria-label="그룹 이름">`
+      : `<span class="ordn"><b>${esc(e.st.name)}</b> <small class="muted">${esc(e.st.code)}</small></span>`}<span class="ordbtns"><button type="button" class="btn sm" data-act="ordUp" data-i="${i}" ${i === 0 ? 'disabled' : ''} aria-label="위로">▲</button><button type="button" class="btn sm" data-act="ordDown" data-i="${i}" ${i === es.length - 1 ? 'disabled' : ''} aria-label="아래로">▼</button>${e.sep
+      ? `<button type="button" class="btn sm danger" data-act="ordDelGroup" data-g="${esc(e.g)}" aria-label="그룹 삭제">삭제</button>`
+      : `<button type="button" class="btn sm" data-act="ordAddGroup" data-at="${i}" title="이 종목 위에 그룹 이름 칸을 넣습니다">＋그룹</button>`}</span></div>`).join('');
+  }
+  function ordRender() { const el = document.getElementById('ordList'); if (el) { el.innerHTML = ordRows(); } }
+  function ordOpen(kind) {
+    ord.kind = kind === 'watch' ? 'watch' : 'held'; if (ord.kind === 'watch') ui.watchSort = 'manual';
+    A.openModal(`<h3>${ord.kind === 'watch' ? '관심 종목' : '보유 종목'} 순서·그룹</h3>
+      <p class="hint">▲▼ 버튼이나 ⠿ 손잡이를 끌어 순서를 바꾸고, <b>＋그룹</b>으로 구분 이름(예: 자동차, 2차전지, 반도체)을 넣으세요. 그룹 이름 칸 <b>아래</b>에 있는 종목들이 그 그룹입니다.</p>
+      <div class="row gap wrap"><button type="button" class="btn sm" data-act="ordAddGroup" data-at="0">＋ 맨 위에 그룹</button><button type="button" class="btn sm" data-act="ordAddGroup" data-at="end">＋ 맨 아래에 그룹</button></div>
+      <div id="ordList" class="ordlist">${ordRows()}</div>
+      <div class="btns"><button class="btn primary" type="button" data-act="ordDone">완료</button></div>`, () => { A.closeModal(); A.render(); }, true);
+    ordBindDrag();
+  }
+  function ordApply(fn) { fn(); A.save(); ordRender(); }
+  // 손잡이를 끌어 이동: 놓은 위치의 가장 가까운 줄 앞/뒤로
+  function ordBindDrag() {
+    const list = document.getElementById('ordList'); if (!list || list.dataset.bound) return; list.dataset.bound = '1';
+    let from = -1, row = null, ind = null;
+    const rowsEls = () => Array.from(list.querySelectorAll('.ordrow'));
+    const target = (y) => { const rs = rowsEls(); let t = rs.length; for (let k = 0; k < rs.length; k++) { const r = rs[k].getBoundingClientRect(); if (y < r.top + r.height / 2) { t = k; break; } } return t; };
+    list.addEventListener('pointerdown', (e) => {
+      const h = e.target.closest('.ordh'); if (!h) return; e.preventDefault(); from = Number(h.dataset.i); row = h.closest('.ordrow'); row.classList.add('dragging');
+      ind = document.createElement('div'); ind.className = 'orddrop'; list.appendChild(ind); try { h.setPointerCapture(e.pointerId); } catch (x) { /* 일부 환경은 미지원 */ }
+    });
+    list.addEventListener('pointermove', (e) => {
+      if (from < 0) return; const rs = rowsEls(), t = target(e.clientY), lr = list.getBoundingClientRect();
+      const y = t >= rs.length ? rs[rs.length - 1].getBoundingClientRect().bottom : rs[t].getBoundingClientRect().top;
+      ind.style.top = (y - lr.top + list.scrollTop) + 'px';
+    });
+    const end = (e) => {
+      if (from < 0) return; const t = target(e.clientY), f = from; from = -1; if (row) row.classList.remove('dragging'); if (ind) ind.remove(); row = null; ind = null;
+      const to = t > f ? t - 1 : t; // 뽑아낸 뒤의 위치
+      if (to !== f) ordApply(() => SM.layoutMove(S(), ord.kind, f, to));
+    };
+    list.addEventListener('pointerup', end); list.addEventListener('pointercancel', (e) => { if (from >= 0) { from = -1; if (row) row.classList.remove('dragging'); if (ind) ind.remove(); } });
+  }
+  Object.assign(A.handlers, {
+    ordEdit: (el) => ordOpen(el.dataset.kind),
+    ordUp: (el) => { const i = Number(el.dataset.i); ordApply(() => SM.layoutMove(S(), ord.kind, i, i - 1)); },
+    ordDown: (el) => { const i = Number(el.dataset.i); ordApply(() => SM.layoutMove(S(), ord.kind, i, i + 1)); },
+    ordAddGroup: (el) => { const at = el.dataset.at === 'end' ? null : Number(el.dataset.at); ordApply(() => SM.layoutAddGroup(S(), ord.kind, '', at)); const ins = Array.from(document.querySelectorAll('#ordList .ordname')); const idx = at == null ? ins.length - 1 : ins.findIndex((x) => Number(x.closest('.ordrow').dataset.i) === at); const f = ins[idx >= 0 ? idx : 0]; if (f) f.focus(); },
+    ordDelGroup: (el) => { const g = el.dataset.g; ordApply(() => SM.layoutRemoveGroup(S(), ord.kind, g)); },
+    ordDone: () => { A.closeModal(); A.render(); },
+  });
+  A.changeHandlers.ordGroupName = (el) => { SM.layoutRename(S(), ord.kind, el.dataset.g, el.value); A.save(); };
+
 })(typeof globalThis !== 'undefined' ? globalThis : this);

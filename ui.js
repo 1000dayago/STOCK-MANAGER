@@ -220,8 +220,10 @@
     }
     h += `</section>`;
     // 종목 카드
-    h += `<div class="row between wrap"><h2 class="sec">내 종목</h2><button class="btn sm" data-act="addStock">${ic('plus')}종목 추가</button></div><div class="scards">`;
-    for (const st of state.stocks.filter((x) => !x.watch)) {
+    h += `<div class="row between wrap"><h2 class="sec">내 종목</h2><span class="row gap"><button class="btn sm" data-act="ordEdit" data-kind="held" title="순서를 바꾸고 그룹 이름(자동차·2차전지 등)을 넣습니다">⇅ 순서·그룹</button><button class="btn sm" data-act="addStock">${ic('plus')}종목 추가</button></span></div><div class="scards">`;
+    for (const ent of SM.orderedList(state, 'held')) {
+      if (ent.sep) { h += `<div class="grphead">${esc(ent.name || '이름 없는 그룹')}</div>`; continue; }
+      const st = ent.st;
       const sm = SM.stockSummary(st, state.settings), cur = SM.curOf(st);
       const age = SM.priceAge(st), pn = SM.priceNote(st);
       const lots = st.lots.filter((l) => SM.lotRem(st, l) > 0).sort((a, b) => a.no - b.no);
@@ -283,7 +285,7 @@
     const nHeld = state.stocks.filter((x) => !x.watch).length, nWatch = state.stocks.length - nHeld;
     let h = `<div class="grpseg-wrap"><div class="seg2 grpseg"><button class="${group === 'held' ? 'on' : ''}" data-act="stockTab" data-v="held">보유 <span class="count">${nHeld}</span></button><button class="${group === 'watch' ? 'on' : ''}" data-act="stockTab" data-v="watch">관심 <span class="count">${nWatch}</span></button></div></div>`;
     if (group === 'watch') h += A.watchList(G);
-    else h += `<div class="tabs">${G.map((x) => `<button class="tab ${x.id === ui.stockId ? 'on' : ''}" data-act="tab" data-id="${x.id}">${esc(x.name)}${x.market === 'US' ? ' <small>US</small>' : ''}</button>`).join('')}<button class="tab add" data-act="addStock">${ic('plus')}종목</button></div>`;
+    else h += `<div class="tabs">${SM.orderedList(state, 'held').map((ent) => (ent.sep ? `<span class="tabgrp">${esc(ent.name || '그룹')}</span>` : `<button class="tab ${ent.st.id === ui.stockId ? 'on' : ''}" data-act="tab" data-id="${ent.st.id}">${esc(ent.st.name)}${ent.st.market === 'US' ? ' <small>US</small>' : ''}</button>`)).join('')}<button class="tab add" data-act="addStock">${ic('plus')}종목</button><button class="tab add" data-act="ordEdit" data-kind="held" title="순서·그룹 편집">⇅</button></div>`;
     if (!st) return h + (group === 'watch' ? '' : `<section class="card empty"><h2>보유 종목이 없습니다</h2><p><button class="btn primary" data-act="addStock">첫 종목 추가</button></p></section>`);
     const cur = SM.curOf(st), us = st.market === 'US';
     const sm = SM.stockSummary(st, state.settings);

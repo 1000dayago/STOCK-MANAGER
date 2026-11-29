@@ -58,7 +58,7 @@
 
   /* ---------- 상태 ---------- */
   function newState() {
-    return { v: 2, updatedAt: 0, settings: DEFAULT_SETTINGS(), stocks: [], strategies: [], seeded: [], stratFolders: [], noteIdx: {}, lastBackupAt: 0 };
+    return { v: 2, updatedAt: 0, settings: DEFAULT_SETTINGS(), stocks: [], layout: { held: [], watch: [] }, strategies: [], seeded: [], stratFolders: [], noteIdx: {}, lastBackupAt: 0 };
   }
   function normalizeState(obj) {
     const s = newState();
@@ -80,6 +80,8 @@
       linkTabHosts: Array.isArray(o.linkTabHosts) ? o.linkTabHosts.filter((h) => typeof h === 'string') : [],
       links: Array.isArray(o.links) ? o.links : d.links,
     };
+    const lay = (a) => (Array.isArray(a) ? a : []).filter((e) => typeof e === 'string' || (e && typeof e === 'object' && typeof e.g === 'string')).map((e) => (typeof e === 'string' ? e : { g: e.g, name: String(e.name == null ? '' : e.name).slice(0, 30) }));
+    s.layout = { held: lay(obj.layout && obj.layout.held), watch: lay(obj.layout && obj.layout.watch) }; // 목록 순서와 그룹 이름(구분 칸): 종목 id 또는 {g: 그룹 id, name}
     s.strategies = Array.isArray(obj.strategies) ? obj.strategies : [];
     s.stratFolders = Array.isArray(obj.stratFolders) ? [...new Set(obj.stratFolders.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().slice(0, 20)))] : [];
     s.seeded = Array.isArray(obj.seeded) ? obj.seeded.filter((x) => typeof x === 'string') : [];
@@ -343,6 +345,25 @@
     }
     return { qty, avg: qty > 0 ? amt / qty : null, avgInclFee: qty > 0 ? amtFee / qty : null };
   }
+
+  /* ---------- 목록 순서·그룹 ----------
+     kind: 'held'(보유) | 'watch'(관심). state.layout[kind] = [종목 id | {g, name}] — 그룹 칸 아래에 오는 종목이 그 그룹.
+     layout에 없는 종목은 맨 뒤에, 없어진 종목·다른 목록으로 간 종목은 건너뜀. 반환: [{sep: false, st} | {sep: true, g, name}] */
+  function orderedList(state, kind) {
+    const pool = state.stocks.filter((x) => !!x.watch === (kind === 'watch')), byId = new Map(pool.map((x) => [x.id, x])), seen = new Set(), out = [];
+    for (const e of (state.layout && state.layout[kind]) || []) {
+      if (typeof e === 'string') { const st = byId.get(e); if (st && !seen.has(e)) { seen.add(e); out.push({ sep: false, st }); } }
+      else if (e && e.g) out.push({ sep: true, g: e.g, name: e.name || '' });
+    }
+    for (const st of pool) if (!seen.has(st.id)) out.push({ sep: false, st });
+    return out;
+  }
+  const layoutRaw = (state, kind) => orderedList(state, kind).map((e) => (e.sep ? { g: e.g, name: e.name } : e.st.id));
+  function layoutStore(state, kind, raw) { if (!state.layout) state.layout = { held: [], watch: [] }; state.layout[kind] = raw; }
+  function layoutMove(state, kind, from, to) { const raw = layoutRaw(state, kind); if (from < 0 || from >= raw.length) return false; to = Math.max(0, Math.min(raw.length - 1, to)); if (to === from) return false; const [x] = raw.splice(from, 1); raw.splice(to, 0, x); layoutStore(state, kind, raw); return true; }
+  function layoutAddGroup(state, kind, name, at) { const raw = layoutRaw(state, kind), g = { g: uid(), name: String(name == null ? '' : name).trim().slice(0, 30) }; raw.splice(Math.max(0, Math.min(raw.length, at == null ? raw.length : at)), 0, g); layoutStore(state, kind, raw); return g; }
+  function layoutRename(state, kind, g, name) { const raw = layoutRaw(state, kind), e = raw.find((x) => typeof x === 'object' && x.g === g); if (!e) return false; e.name = String(name == null ? '' : name).trim().slice(0, 30); layoutStore(state, kind, raw); return true; }
+  function layoutRemoveGroup(state, kind, g) { const raw = layoutRaw(state, kind), n = raw.filter((x) => !(typeof x === 'object' && x.g === g)); if (n.length === raw.length) return false; layoutStore(state, kind, n); return true; }
 
   const SALE_REASONS = ['전략 매도 신호', '목표 도달', '손절', '보유기간 만료', '직접 판단', '자금 필요', '기타'];
   function recordSale(stock, calc, reason) {
@@ -764,7 +785,7 @@
     DEFAULT_SETTINGS, uid, todayStr, num, isBlank, daysBetween, fmtNum, fmtMoney, fmtPct, curOf, ratesOf,
     newState, normalizeState, newStock, lotSold, lotRem, lotFeePerShare, addLot, addStrat, updateLot, deleteLot,
     mergeLots, unmergeLot, splitLot, stockSummary, lotView, computeSale, allocate, remainingAfter,
-    recordSale, SALE_REASONS, stratLedger, pnlReport, avgCalc, qtyForTarget, breakEvenPrice, autoBuyFee,
+    recordSale, SALE_REASONS, stratLedger, pnlReport, orderedList, layoutMove, layoutAddGroup, layoutRename, layoutRemoveGroup, avgCalc, qtyForTarget, breakEvenPrice, autoBuyFee,
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
