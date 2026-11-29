@@ -714,6 +714,14 @@
     return { from: L[0].date, lastDate: res.lastDate, tol, matched, actualOnly, simOnly, simBuys: sims.length, actualN: L.length, matchRate: matched.length / L.length, avgPxDiff: avg(matched.map((m) => m.pxDiff).filter((v) => v != null)), avgDd: avg(matched.map((m) => m.dd)),
       retActual: avg(mRetA), retSim: avg(mRetS), retActualOnly: avg(actualOnly.map((l) => l.ret).filter((v) => v != null)), retSimOnly: avg(simOnly.map((s) => s.ret).filter((v) => v != null)), simTotal: res.summary.total, simBuyCount: res.summary.buyCount, simWinRate: res.summary.winRate, cur: (cfg.market || 'KR') === 'US' ? 'USD' : 'KRW' };
   }
+  // 날짜별 신호의 ‘실제 매수 가능’ 판정: 그 날짜까지 전략을 돌려 보유 순번·한도(최대 횟수·간격·투입금·쉬는 날)를 반영.
+  // 반환: null(신호 없음·오류) 또는 {held, filled(돌파가 당일 체결), sellAll, rest, rules:[{k, qty, trig, why:[막힌 이유]}]}
+  function entryStatusAt(data, cfg, idx, settings) {
+    if (!data || !data.c || !(idx >= 0 && idx < data.c.length)) return null;
+    const d2 = idx < data.c.length - 1 ? truncData(data, idx + 1) : data, c = JSON.parse(JSON.stringify(cfg)); c.from = ''; c.to = '';
+    const r = runBacktest(d2, c, settings); if (r.error || !r.lastSignal) return null;
+    const ls = r.lastSignal; return { held: ls.held, filled: r.buys.some((b) => b.i === idx), sellAll: ls.sellAll, rest: ls.rest, invested: ls.invested, maxInvest: ls.maxInvest, rules: ls.rules };
+  }
   // 종목별로 신호를 묶고(겹치는 전략 수가 많은 순) 총 투자 한도·종목당 한도 안에서 수량을 정해 주문표를 만듦
   // opt: {budget, per, invested, held:Set(코드)}  budget 0이면 한도 없음. 반환 {buys:[{code,name,close,hits,qty,amt,held,cut}], skipped:[{name,reason}], remaining}
   function buildOrderSheet(buys, opt) {
@@ -806,6 +814,7 @@
     const maxInvest = num(cfg.maxInvest, 0);
 
     const open = [], trades = [], buys = [], sells = [], equity = [];
+    let lastSignal = null; // 마지막 봉에서 매수 조건이 참인 규칙과 막힌 이유(보유 상태·한도 반영) — 날짜별 신호 ‘실제 매수 가능’ 판정용
     let pending = [], lotNo = 0, realized = 0, feesTotal = 0, peakInvested = 0, firstBuyIdx = -1, skipped = 0;
     let startIdx = -1, endIdx = -1, lastBuyIdx = -1e9, lastCloseIdx = -1e9;
     const cooldown = Math.max(0, Math.floor(num(cfg.cooldown, 0))); // 청산 뒤 쉬는 거래일(공통). 매수 간격·최대 횟수·배수는 규칙마다(rules)
@@ -911,6 +920,15 @@
       const hit = rules.filter((r) => !!evalExpr(r.expr, leafFor(r), entrySet) && okRule(r)), sig = hit.length > 0, ruleQty = sig ? Math.max(...hit.map((r) => r.qty)) : 0, winners = hit.filter((r) => r.qty === ruleQty);
       const rest = cooldown > 0 && !holdNow && i - lastCloseIdx < cooldown;
       const canBuy = sig && !sellAll && !rest;
+      if (i === n - 1 || data.d[i + 1] > to) { // 마지막 봉: 다음 거래일에 실제로 살 수 있는지
+        lastSignal = { i, date: data.d[i], held: open.length, sellAll, rest: !!rest, invested: invested(), maxInvest, rules: rules.filter((r) => !!evalExpr(r.expr, leafFor(r), entrySet)).map((r) => {
+          const why = [], q = buyQty(c, r.qty, r.k);
+          if (r.minGap > 0 && holdNow && i - r.last < r.minGap) why.push('매수 간격');
+          if (r.maxLots > 0 && alive(r.k) >= r.maxLots) why.push('최대 매수 횟수');
+          if (!(q > 0)) why.push('수량 0'); else if (maxInvest > 0 && invested() + q * c * (1 + rates.buyFee / 100) > maxInvest) why.push('최대 투입금');
+          return { k: r.k, qty: q, trig: !!(r.trigLeaf && entryArr.get(r.trigLeaf)[i]), why };
+        }) };
+      }
       const orders = sellOrders.slice(); let trigBuy = null;
       if (canBuy) {
         const w0 = winners[0], bo = { t: 'buy', qty: ruleQty, rule: w0.k, wc: [...new Set([].concat(...winners.map((r) => r.leaves)))].filter(leafFor(w0)).map((cd) => Object.assign({}, cd)) };
@@ -950,7 +968,7 @@
     const dist = {}; for (const x of cycles) dist[x.lots] = (dist[x.lots] || 0) + 1; // 몇 번 매수하고 청산됐는지의 분포
     const cycleStats = { count: cycles.length, avgDays: cd.length ? cd.reduce((a, b) => a + b, 0) / cd.length : null, maxDays: cd.length ? Math.max(...cd) : null, minDays: cd.length ? Math.min(...cd) : null, maxLots: Math.max(0, ...cycles.map((x) => x.maxLots), openCycle ? openCycle.maxLots : 0), maxInvest: Math.max(0, ...cycles.map((x) => x.peakInv), openCycle ? openCycle.peakInv : 0), worst: Math.min(0, ...cycles.map((x) => x.worst), openCycle ? openCycle.worst : 0), wins: cycles.filter((x) => x.realized > 0).length, avgLots: avg(cycles.map((x) => x.lots)), avgInvest: avg(cycles.map((x) => x.peakInv)), avgQty: avg(cycles.map((x) => x.qty)), maxQty: mx(cycles.map((x) => x.qty)), maxLotsDone: mx(cycles.map((x) => x.lots)), maxInvestDone: mx(cycles.map((x) => x.peakInv)), dist };
     return {
-      cycles, openCycle, cycleStats, cfg, trades, buys, sells, equity, startIdx, endIdx, openLots: open.map((l) => ({ date: l.date, price: l.price, qty: l.qty, fee: l.fee })), lastClose: lastC, lastDate: data.d[endIdx],
+      cycles, openCycle, cycleStats, cfg, trades, buys, sells, equity, startIdx, endIdx, lastSignal, openLots: open.map((l) => ({ date: l.date, price: l.price, qty: l.qty, fee: l.fee })), lastClose: lastC, lastDate: data.d[endIdx],
       summary: {
         buyCount: buys.length, closed: trades.length, open: open.length, openQty, wins,
         winRate: trades.length ? wins / trades.length : null,
@@ -1186,7 +1204,7 @@
   }
   Object.assign(SM, { summarizeMulti });
   SM.market = SM.market || {};
-  Object.assign(SM, { compareToSim, portfolioReplay, buildOrderSheet, exitSignalsAt, entrySignalsAt, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
+  Object.assign(SM, { entryStatusAt, compareToSim, portfolioReplay, buildOrderSheet, exitSignalsAt, entrySignalsAt, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
   Object.assign(SM, { dataInfo, detectFlowUnit, parseOHLCV, parseTable, guessFlowCols, mergeFlow, parseDate, splitTable, guessCols, kindOf, analyzeTable, buildDataset, mergeDatasets, sameStockScore, sma, ema, rsi, macd, bollinger, COND_DEFS, runBacktest, runSplitValidation, overlayLines, blankCfg, closeOn, buyHoldFrom, needsFlow });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

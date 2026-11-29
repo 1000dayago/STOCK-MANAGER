@@ -492,7 +492,11 @@ function fixtures() {
         ok('시뮬레이션에 “날짜별 신호” 탭과 날짜·전략 선택, 검색 버튼이 있음', (await page.$('[data-act=simTab][data-v=sig].on')) !== null && (await page.$('[data-change=sgDate]')) !== null && (await page.$('[data-change=sgStrat]')) !== null && (await page.$('[data-act=sgRun]')) !== null);
         await page.click('[data-act=sgRun]'); await page.waitForFunction(() => /보유 종목 매도 신호/.test(document.body.textContent), null, { timeout: 15000 });
         const sgt = await page.textContent('#app, main, body');
-        ok('검색하면 기준 날짜가 들어간 매수 신호·보유 종목 매도 신호 결과가 나옴', /20\d\d-\d\d-\d\d 매수 신호/.test(sgt) && /매도 신호/.test(sgt));
+        ok('기본은 “실제 매수 가능 여부”: 기준 날짜가 들어간 실제로 살 수 있는 신호·보유 종목 매도 신호 결과가 나옴', /20\d\d-\d\d-\d\d 실제로 살 수 있는 신호/.test(sgt) && /매도 신호/.test(sgt) && /한도 등으로 막힌 신호 \d+건/.test(sgt), sgt.slice(0, 120));
+        ok('“조건 맞는 종목 찾기” 모드 전환 버튼이 있음', (await page.$('[data-act=sgMode][data-v=cond]')) !== null && (await page.$('[data-act=sgMode][data-v=state].on')) !== null);
+        await page.click('[data-act=sgMode][data-v=cond]'); await page.click('[data-act=sgRun]'); await page.waitForFunction(() => /조건이 맞는 종목/.test(document.body.textContent), null, { timeout: 15000 });
+        ok('조건 맞는 종목 찾기 모드: 조건이 참인 종목·전략 결과가 나옴(보유 상태 반영 안 함)', /20\d\d-\d\d-\d\d 조건이 맞는 종목/.test(await page.textContent('body')) && (await page.$('[data-act=sgMode][data-v=cond].on')) !== null);
+        await page.evaluate(() => { SM.app.ui.bt.sg.mode = 'state'; SM.app.ui.bt.sg.res = null; });
         await page.evaluate(() => { SM.app.ui.bt.simTab = 'bt'; SM.app.render(); });
       }
       { // 홈 “오늘 할 일”

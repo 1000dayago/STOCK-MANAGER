@@ -492,6 +492,17 @@ t('실제 vs 시뮬레이션 비교: 거래일 허용 범위 안에서 짝짓기
   assert.ok(SM.compareToSim(data, cfg, [], S).error);
   const r3 = SM.compareToSim(data, cfg, lots, S, { tol: 3 }); assert.equal(r3.matched.length, 2); // 허용 범위를 넓히면 둘 다 짝지어짐
 });
+t('실제 매수 가능 판정: 신호가 나도 보유 순번·한도(최대 횟수·투입금·간격)에 막히면 이유와 함께 불가', () => {
+  const d = Array.from({ length: 10 }, (_, i) => `2025-01-${String(i + 1).padStart(2, '0')}`), c = d.map(() => 100), v = [1, 5, 1, 1, 5, 1, 1, 1, 1, 5], data = { d, o: c, h: c, l: c, c, v, hasVol: true, hasHL: true };
+  const cfg = (extra) => Object.assign(SM.blankCfg(), { qty: 10, entries: { mode: 'AND', conds: [{ type: 'vol', n: 5 }] }, exits: { mode: 'OR', conds: [{ type: 'avgPct', dir: 'up', pct: 500 }] } }, extra);
+  // 신호일 1,4,9(인덱스). 9일째(마지막) 시점
+  let r = SM.entryStatusAt(data, cfg({ maxLots: 0 }), 9, S); assert.ok(r); assert.equal(r.held, 2); assert.equal(r.rules.length, 1); assert.deepEqual(r.rules[0].why, []); // 제한 없으면 가능(이미 2순번 보유 = 추가 매수)
+  r = SM.entryStatusAt(data, cfg({ maxLots: 2 }), 9, S); assert.deepEqual(r.rules[0].why, ['최대 매수 횟수']);
+  r = SM.entryStatusAt(data, cfg({ maxInvest: 2500 }), 9, S); assert.deepEqual(r.rules[0].why, ['최대 투입금']); // 이미 2000 투입, 1000 더하면 3000 > 2500
+  r = SM.entryStatusAt(data, cfg({ minGap: 8 }), 9, S); assert.deepEqual(r.rules[0].why, ['매수 간격']); // 첫 매수(2일) 뒤 7일밖에 안 지나 간격 8일에 막힘
+  assert.equal(SM.entryStatusAt(data, cfg({}), 8, S).rules.length, 0); // 8일째는 신호 없음
+  r = SM.entryStatusAt(data, cfg({ maxLots: 0 }), 4, S); assert.equal(r.held, 1); // 과거 날짜 기준
+});
 t('종목에 전략 기록: 새 종목은 strats 빈 배열, 매수에 strat 저장, addStrat는 같은 전략이면 갱신·사이클 누적', () => {
   const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); assert.deepEqual(st.strats, []);
   const lot = SM.addLot(st, { date: '2025-03-03', qty: 3, price: 100, strat: { id: 's1', name: '전략A', cycle: '2-1' } }, S); assert.deepEqual(lot.strat, { id: 's1', name: '전략A', cycle: '2-1' });
