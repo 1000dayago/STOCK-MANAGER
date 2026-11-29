@@ -592,10 +592,12 @@
         <div class="btns"><button class="btn primary" data-act="btImpSave">저장</button></div>` : ''}</div>`;
   }
 
-  function summaryRow(name, r, cur) {
-    if (r.error) return `<tr><td>${name}</td><td colspan="7" class="muted">${esc(r.error)}</td></tr>`;
-    const s = r.summary;
-    return `<tr><td data-label="구간"><span class="v">${name}</span></td><td data-label="기간"><span class="v">${r.cfg.from} ~ ${r.cfg.to}</span></td><td data-label="매수/청산"><span class="v">${s.buyCount}/${s.closed}</span></td><td data-label="총 손익"><span class="v">${money(s.total, cur)}</span></td><td data-label="수익률"><span class="v">${pct(s.retOnPeak)}</span></td><td data-label="단순 보유"><span class="v">${s.bh ? pct(s.bh.ret) : '-'}</span></td><td data-label="최대 낙폭"><span class="v">${fmtMoney(s.mdd, cur)}</span></td></tr>`;
+  function valCard(name, r, cur, kind) { // 기간 분할 검증의 구간 카드
+    if (r.error) return `<div class="valcard ${kind}"><div class="vh"><span class="vtag">${name}</span></div><p class="muted">${esc(r.error)}</p></div>`;
+    const s = r.summary, rc = (v) => (v == null ? 'off' : v >= 0 ? 'up' : 'down');
+    return `<div class="valcard ${kind}"><div class="vh"><span class="vtag">${name}</span><small class="muted">${esc(r.cfg.from)} ~ ${esc(r.cfg.to)}</small></div>
+      <div class="vbig ${s.total >= 0 ? 'upc' : 'downc'}">${money(s.total, cur)}</div>
+      <div class="s2"><span class="chip ${rc(s.retOnPeak)}">수익률 ${pct(s.retOnPeak)}</span><span class="chip ${s.bh ? rc(s.bh.ret) : 'off'}">단순 보유 ${s.bh ? pct(s.bh.ret) : '-'}</span><span class="chip off">매수 ${s.buyCount} / 청산 ${s.closed}</span><span class="chip off">최대 낙폭 ${fmtMoney(s.mdd, cur)}</span></div></div>`;
   }
   function valHtml() {
     const v = bt.val, cur = bt.cfg.market === 'US' ? 'USD' : 'KRW';
@@ -606,7 +608,8 @@
       msg = `설정 구간 수익률 ${fmtPct(a.summary.retOnPeak)}${ba != null ? ` (단순 보유 ${fmtPct(ba)})` : ''} → 검증 구간 ${fmtPct(b.summary.retOnPeak)}${bb != null ? ` (단순 보유 ${fmtPct(bb)})` : ''}. `;
       msg += (a.summary.retOnPeak > 0 && b.summary.retOnPeak <= 0) ? '설정 구간에서는 이익이었지만 검증 구간에서는 이익이 나지 않았습니다. 과거에 맞춘 설정일 수 있습니다.' : (b.summary.retOnPeak > 0 && (bb == null || b.summary.retOnPeak > bb)) ? '검증 구간에서도 이익이고 단순 보유보다 높았습니다. 그래도 구간이 한 번뿐이라 다른 종목·기간에서도 확인하세요.' : '두 구간의 결과를 단순 보유와 함께 비교해서 판단하세요.';
     }
-    return `<section class="card"><h2>기간 분할 검증</h2><div class="tablewrap"><table><thead><tr><th>구간</th><th>기간</th><th>매수/청산</th><th>총 손익</th><th>수익률</th><th>단순 보유</th><th>최대 낙폭</th></tr></thead><tbody>${summaryRow('설정용(앞)', a, cur)}${summaryRow('검증용(뒤)', b, cur)}</tbody></table></div><p class="verdict">${msg}</p></section>`;
+    const good = !a.error && !b.error && b.summary.retOnPeak != null && b.summary.retOnPeak > 0, bad = !a.error && !b.error && a.summary.retOnPeak > 0 && b.summary.retOnPeak <= 0;
+    return `<section class="card" data-tone="emerald"><h2>기간 분할 검증</h2><div class="valgrid">${valCard('설정용 (앞)', a, cur, 'train')}<div class="valarrow" aria-hidden="true">→</div>${valCard('검증용 (뒤)', b, cur, 'test')}</div><p class="verdict ${good ? 'good' : bad ? 'bad' : ''}">${msg}</p></section>`;
   }
   // 모든 데이터(종목)에 지금 전략을 돌려 한 표로: 총손익·최대 투입금·수익률·단순 보유·앞/뒤 기간 분할
   /* ---------- 포트폴리오 백테스트: 같은 전략을 여러 종목에 돌리되 하나의 자금·동시 보유 한도로 ---------- */

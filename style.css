@@ -1337,3 +1337,20 @@ details.card.sec > summary + * { margin-top: 12px; }
 .sim-h { flex-wrap: wrap; row-gap: 2px; }
 .sim-h small { flex: 1 1 100%; margin-left: 28px; margin-top: -2px; }
 @media (min-width: 700px) { .sim-h small { flex: 0 1 auto; margin: 0; } }
+
+/* 기간 분할 검증 카드 */
+.valgrid { display: grid; grid-template-columns: 1fr; gap: 8px; align-items: stretch; margin: 8px 0; }
+.valarrow { display: none; align-self: center; text-align: center; color: var(--muted); font-size: 20px; }
+.valcard { padding: 12px 14px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); background: var(--card); }
+.valcard.train { border-top: 4px solid var(--tone-indigo); } .valcard.test { border-top: 4px solid var(--tone-emerald); }
+.valcard .vh { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.valcard .vtag { font-weight: 800; letter-spacing: -.01em; }
+.valcard.train .vtag { color: var(--tone-indigo); } .valcard.test .vtag { color: var(--tone-emerald); }
+.valcard .vbig { font-size: 24px; font-weight: 800; letter-spacing: -.02em; margin: 6px 0; }
+.valcard .vbig.upc { color: var(--up); } .valcard .vbig.downc { color: var(--down); }
+.valcard .s2 { display: flex; flex-wrap: wrap; gap: 5px; }
+.valcard .chip { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; }
+p.verdict { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--tone-slate) 10%, var(--card)); font-size: 13.5px; line-height: 1.5; font-weight: 600; }
+p.verdict.good { background: color-mix(in srgb, var(--tone-emerald) 13%, var(--card)); }
+p.verdict.bad { background: color-mix(in srgb, var(--tone-rose) 12%, var(--card)); }
+@media (min-width: 700px) { .valgrid { grid-template-columns: 1fr 36px 1fr; } .valarrow { display: block; } }
