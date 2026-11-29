@@ -1299,3 +1299,41 @@ details.card.sec > summary + * { margin-top: 12px; }
 .card[data-tone=slate] .grid2 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .card[data-tone=slate] .grid2 label { font-size: 12px; }
 @media (max-width: 420px) { .card[data-tone=slate] .grid2 input { padding-left: 8px; padding-right: 8px; } }
+
+/* ---- 시뮬레이션 결과: 사이클 표·청산된 순번 표를 휴대폰에서 카드형으로(마크업·동작은 그대로) ---- */
+@media (max-width: 640px) {
+  .cycwrap .tablewrap { overflow: visible; }
+  table.cyc.cmp { display: block; min-width: 0; }
+  table.cyc.cmp > thead { display: none; }
+  table.cyc.cmp > tbody { display: flex; flex-direction: column; gap: 8px; }
+  table.cyc.cmp > tbody > tr.cycrow { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px 10px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 12px; background: var(--card); position: relative; }
+  table.cyc.cmp > tbody > tr.cycrow:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--card); }
+  table.cyc.cmp > tbody > tr.cycrow > td { display: block; border: 0; padding: 0; text-align: left; white-space: normal; min-width: 0; }
+  table.cyc.cmp > tbody > tr.cycrow > td::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
+  table.cyc.cmp > tbody > tr.cycrow > td .v { display: block; text-align: left; font-variant-numeric: tabular-nums; }
+  table.cyc.cmp > tbody > tr.cycrow > td:nth-child(1) { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; }
+  table.cyc.cmp > tbody > tr.cycrow > td:nth-child(1)::before { display: none; }
+  table.cyc.cmp > tbody > tr.cycrow > td:nth-child(1) .v { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-weight: 800; font-size: 15px; width: 100%; }
+  table.cyc.cmp > tbody > tr.cycrow > td:nth-child(1) small { display: inline; text-align: left; font-weight: 500; }
+  table.cyc.cmp > tbody > tr.cycrow > td:nth-child(5) { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; padding-top: 6px; border-top: 1px dashed color-mix(in srgb, var(--line) 80%, transparent); }
+  table.cyc.cmp > tbody > tr.cycrow > td:nth-child(5) .v { display: inline; font-weight: 700; }
+  table.cyc.cmp > tbody > tr.cycrow > td small { display: inline; }
+  table.cyc.cmp > tbody > tr.cycdet { display: block; margin-top: -4px; }
+  table.cyc.cmp > tbody > tr.cycdet[hidden] { display: none; }
+  table.cyc.cmp > tbody > tr.cycdet > td { display: block; border: 0; padding: 8px 6px 10px; border-radius: 12px; }
+
+  /* 청산된 순번 같은 접이식 안의 표(data-label이 있는 표): 줄마다 카드 */
+  details.box .tablewrap > table:has(td[data-label]):not(.cyc):not(.cmp) { display: block; min-width: 0; }
+  details.box .tablewrap > table:has(td[data-label]) > thead { display: none; }
+  details.box .tablewrap > table:has(td[data-label]) > tbody { display: flex; flex-direction: column; gap: 8px; }
+  details.box .tablewrap > table:has(td[data-label]) > tbody > tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 12px; background: var(--card); }
+  details.box .tablewrap > table:has(td[data-label]) > tbody > tr > td { display: block; border: 0; padding: 0; text-align: left; white-space: normal; min-width: 0; }
+  details.box .tablewrap > table:has(td[data-label]) > tbody > tr > td::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
+  details.box .tablewrap > table:has(td[data-label]) > tbody > tr > td .v { display: block; text-align: left; }
+  details.box .tablewrap > table:has(td[data-label]) > tbody > tr > td:first-child { grid-column: 1 / -1; font-weight: 800; }
+  details.box .tablewrap > table:has(td[data-label]) > tbody > tr > td:first-child::before { display: none; }
+  details.box .tablewrap > table:has(td[data-label]) > tbody > tr > td:last-child { grid-column: 1 / -1; }
+}
+.sim-h { flex-wrap: wrap; row-gap: 2px; }
+.sim-h small { flex: 1 1 100%; margin-left: 28px; margin-top: -2px; }
+@media (min-width: 700px) { .sim-h small { flex: 0 1 auto; margin: 0; } }
