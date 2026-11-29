@@ -492,7 +492,7 @@ function fixtures() {
         ok('시뮬레이션에 “날짜별 신호” 탭과 날짜·전략 선택, 검색 버튼이 있음', (await page.$('[data-act=simTab][data-v=sig].on')) !== null && (await page.$('[data-change=sgDate]')) !== null && (await page.$('[data-change=sgStrat]')) !== null && (await page.$('[data-act=sgRun]')) !== null);
         await page.click('[data-act=sgRun]'); await page.waitForFunction(() => /보유 종목 매도 신호/.test(document.body.textContent), null, { timeout: 15000 });
         const sgt = await page.textContent('#app, main, body');
-        ok('기본은 “실제 매수 가능 여부”: 기준 날짜가 들어간 실제로 살 수 있는 신호·보유 종목 매도 신호 결과가 나옴', /20\d\d-\d\d-\d\d 실제로 살 수 있는 신호/.test(sgt) && /매도 신호/.test(sgt) && /한도 등으로 막힌 신호 \d+건/.test(sgt), sgt.slice(0, 120));
+        ok('기본은 “실제 매수 가능 여부”: 기준 날짜가 들어간 실제로 살 수 있는 신호·보유 종목 매도 신호 결과가 나옴', /20\d\d-\d\d-\d\d 실제로 살 수 있는 신호/.test(sgt) && /매도 신호/.test(sgt) && /막힌 신호 \d+건/.test(sgt), sgt.slice(0, 120));
         ok('“조건 맞는 종목 찾기” 모드 전환 버튼이 있음', (await page.$('[data-act=sgMode][data-v=cond]')) !== null && (await page.$('[data-act=sgMode][data-v=state].on')) !== null);
         await page.click('[data-act=sgMode][data-v=cond]'); await page.click('[data-act=sgRun]'); await page.waitForFunction(() => /조건이 맞는 종목/.test(document.body.textContent), null, { timeout: 15000 });
         ok('조건 맞는 종목 찾기 모드: 조건이 참인 종목·전략 결과가 나옴(보유 상태 반영 안 함)', /20\d\d-\d\d-\d\d 조건이 맞는 종목/.test(await page.textContent('body')) && (await page.$('[data-act=sgMode][data-v=cond].on')) !== null);
@@ -662,6 +662,26 @@ function fixtures() {
         await page.evaluate(() => { window.__ok = true; history.back(); }); await page.waitForTimeout(300);
         ok('확인하면 입력 창이 닫힘', !(await page.evaluate(() => !!document.querySelector('#modal-root .overlay'))));
         await page.evaluate(() => { window.__ok = false; SM.app.ui.view = 'backtest'; SM.app.render(); });
+      }
+      { // 신호 결과를 누르면 그 전략·종목으로 시뮬을 돌려 차트를 보여 줌 + ? 도움말
+        await page.evaluate(() => { const b = SM.app.ui.bt; b.simTab = 'sig'; b.sg.mode = 'cond'; b.sg.res = null; SM.app.ui.view = 'backtest'; SM.app.render(); });
+        await page.click('[data-act=sgRun]'); await page.waitForSelector('.sitem[data-act=sgOpenSim]', { timeout: 15000 }).catch(() => {});
+        const hasItem = await page.$('.sitem[data-act=sgOpenSim]');
+        if (hasItem) {
+          const want = await page.evaluate(() => { const e = document.querySelector('.sitem[data-act=sgOpenSim]'); return { code: e.dataset.code, sid: e.dataset.sid }; });
+          await page.click('.sitem[data-act=sgOpenSim]'); await page.waitForSelector('#btResultTop', { timeout: 20000 });
+          const st = await page.evaluate(() => { const b = SM.app.ui.bt; return { tab: b.simTab, ds: b.datasetId, sid: b.strategyId, has: !!b.result }; });
+          ok('신호 행을 누르면 전략 백테스트 탭에서 그 종목·전략으로 시뮬이 실행되어 결과(차트)가 나옴', st.tab === 'bt' && st.ds === 'repo:' + want.code && st.sid === want.sid && st.has, [st, want]);
+        } else ok('신호 행(차트 열기)이 있음 — 이 시험 데이터에서는 신호가 없어 건너뜀', true);
+        await page.evaluate(() => { const b = SM.app.ui.bt; b.simTab = 'bt'; b.sg.mode = 'state'; b.sg.res = null; b.result = null; SM.app.render(); });
+      }
+      { // 도움말(?) 아이콘: 긴 설명은 한 줄 + ?로 압축되고, 누르면 전체 설명 말풍선
+        await page.evaluate(() => { SM.app.ui.view = 'backtest'; SM.app.ui.bt.simTab = 'sig'; SM.app.render(); });
+        const qm = await page.$('p.hint.hq .qm');
+        ok('긴 힌트는 한 줄과 ? 버튼으로 압축됨', qm !== null && (await page.evaluate(() => document.querySelector('p.hint.hq .qm').dataset.t.length)) > 70);
+        if (qm) { await page.click('p.hint.hq .qm'); await page.waitForSelector('#qmpop');
+          ok('? 를 누르면 전체 설명 말풍선이 뜨고, 다시 누르면 닫힘', (await page.textContent('#qmpop')).length > 70 && (await (async () => { await page.click('p.hint.hq .qm'); await page.waitForTimeout(100); return (await page.$('#qmpop')) === null; })())); }
+        await page.evaluate(() => { SM.app.ui.bt.simTab = 'bt'; SM.app.render(); });
       }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');

@@ -51,6 +51,7 @@
     modalDirty = false;
     r.innerHTML = `<div class="overlay"><div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true"><form id="mform" autocomplete="off">${html}</form></div></div>`;
     modalSubmit = onSubmit;
+    if (A.compactHints) A.compactHints(r);
     const f = r.querySelector('input:not([type=hidden]):not([type=checkbox]),select');
     if (f && !wide) f.focus();
   }
@@ -139,6 +140,7 @@
     enhanceSelects(document.getElementById('app'));
     if (ui.view === 'stocks' && A.mountChart) A.mountChart();
     if (A.afterRender[ui.view]) A.afterRender[ui.view]();
+    if (A.compactHints) A.compactHints(document.querySelector('main') || document);
     window.scrollTo(0, keepScroll);
   }
   A.render = render;
@@ -214,13 +216,13 @@
     else if (bk > 30) warn.push(`마지막 백업이 ${bk}일 전입니다.`);
     if (A.collectWarnings) warn.push(...A.collectWarnings());
     if (warn.length) h += `<div class="warnbox">${warn.map((w) => `<div>${ic('alert')}<span>${w}</span></div>`).join('')}</div>`;
-    h += `<div id="todoCard" class="todobox"></div>`;
     if (pf.weights.length > 1) {
       const tot = pf.weights.reduce((a, w) => a + w.valueKRW, 0);
       h += `<h4>종목 비중 <small class="muted">(평가금액 기준)</small></h4><div class="wbar">${pf.weights.map((w, i) => `<span style="width:${(w.valueKRW / tot) * 100}%;background:${PALETTE[i % PALETTE.length]}" title="${esc(w.name)} ${(w.valueKRW / tot * 100).toFixed(1)}%"></span>`).join('')}</div>
         <div class="wleg">${pf.weights.map((w, i) => `<span><i style="background:${PALETTE[i % PALETTE.length]}"></i>${esc(w.name)} ${(w.valueKRW / tot * 100).toFixed(0)}%</span>`).join('')}</div>`;
     }
     h += `</section>`;
+    h += `<div id="todoCard" class="todobox"></div>`; // 오늘 할 일(별도 카드)
     // 종목 카드
     h += `<div class="row between wrap"><h2 class="sec">내 종목</h2><span class="row gap"><button class="btn sm" data-act="ordEdit" data-kind="held" title="순서를 바꾸고 그룹 이름(자동차·2차전지 등)을 넣습니다">⇅ 순서·그룹</button><button class="btn sm" data-act="addStock">${ic('plus')}종목 추가</button></span></div><div class="scards">`;
     for (const ent of SM.orderedList(state, 'held')) {
