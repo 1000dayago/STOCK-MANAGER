@@ -616,6 +616,49 @@ function fixtures() {
         await page.click('[data-act=ordDone]');
         await page.evaluate(() => { const A = SM.app, S = A.getState(); S.stocks = S.stocks.filter((x) => !/^가\d+$/.test(x.name)); S.layout = { held: [], watch: [] }; A.ui.view = 'backtest'; A.save(); A.render(); });
       }
+      { // 매수 등록 때 참고 전략 선택(실제·가상) + 시뮬과 비교
+        await page.evaluate(() => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'); st.strats.length = 0; st.lots.forEach((l) => { l.strat = undefined; }); A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.stockId = st.id; A.render(); A.lotForm(st, null); });
+        await page.waitForSelector('#mform [name=stratSel]');
+        ok('매수 등록 창에 “참고 전략”(선택 안 함 기본) 선택이 있고 저장된 전략이 목록에 나옴', await page.evaluate(() => { const s = document.querySelector('#mform [name=stratSel]'); return s.value === '' && Array.from(s.options).some((o) => o.value === 's:seed-k-bb'); }));
+        await page.fill('#mform [name=date]', '2026-05-04'); await page.fill('#mform [name=price]', '30000'); await page.fill('#mform [name=qty]', '2');
+        await page.selectOption('#mform [name=stratSel]', 's:seed-k-bb'); await page.uncheck('#mform [name=writeNote]').catch(() => {});
+        await page.click('#mform button[type=submit]'); await page.waitForTimeout(300);
+        const r1 = await page.evaluate(() => { const st = SM.app.getState().stocks.find((x) => x.code === '003490'), l = st.lots[st.lots.length - 1]; return { id: l.strat && l.strat.id, n: st.strats.length, cfg: !!(st.strats[0] && st.strats[0].cfg) }; });
+        ok('저장된 전략을 참고 전략으로 고르면 매수 순번에 전략이 기록되고 종목에 전략 설정이 연결됨', r1.id === 'seed-k-bb' && r1.n === 1 && r1.cfg, r1);
+        await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); A.lotForm(st, null, { paper: true }); });
+        await page.waitForSelector('#mform [name=stratSel]');
+        await page.fill('#mform [name=date]', '2026-05-12'); await page.fill('#mform [name=price]', '30500'); await page.fill('#mform [name=qty]', '1');
+        const hasRec = await page.evaluate(() => Array.from(document.querySelector('#mform [name=stratSel]').options).some((o) => o.value === 'r:seed-k-bb'));
+        await page.selectOption('#mform [name=stratSel]', 'r:seed-k-bb'); await page.click('#mform button[type=submit]'); await page.waitForTimeout(300);
+        const r2 = await page.evaluate(() => { const st = SM.app.getState().stocks.find((x) => x.code === '003490'); const l = st.paper.lots[st.paper.lots.length - 1]; return { id: l.strat && l.strat.id, strats: st.strats.length }; });
+        ok('가상 매수에도 참고 전략(이 종목에 연결된 전략)을 기록할 수 있음', hasRec && r2.id === 'seed-k-bb' && r2.strats === 1, r2);
+        await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); A.ui.sec = A.ui.sec || {}; A.ui.sec.strat = true; A.ui.view = 'stocks'; A.ui.stockId = st.id; A.render(); });
+        await page.waitForSelector('[data-act=stratCompare]'); await page.click('[data-act=stratCompare][data-i="0"]'); await page.waitForSelector('#mform .cards', { timeout: 15000 });
+        const cmpT = await page.textContent('#mform');
+        ok('“시뮬과 비교”: 일치율·체결가 차이·수익률 비교·놓친 신호 요약이 나옴(실제·가상 매수 모두 대상)', /전략 신호와 일치한 매수/.test(cmpT) && /평균 체결가 차이/.test(cmpT) && /놓친 신호/.test(cmpT) && /0 \/ 2|1 \/ 2|2 \/ 2/.test(cmpT), cmpT.slice(0, 160));
+        await page.click('#mform [data-act=closeModal]');
+        await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); st.lots = st.lots.filter((l) => !(l.strat && l.strat.id === 'seed-k-bb')); st.paper.lots = st.paper.lots.filter((l) => !(l.strat && l.strat.id === 'seed-k-bb')); st.strats.length = 0; A.save(); A.ui.view = 'backtest'; A.render(); });
+      }
+      { // 뒤로 가기: 홈에서는 종료 확인, 다른 화면은 홈으로, 입력 중에는 닫을지 확인
+        await page.evaluate(() => { window.__c = []; window.__ok = false; window.confirm = (m) => { window.__c.push(String(m)); return window.__ok; }; SM.app.ui.view = 'home'; SM.app.render(); });
+        await page.evaluate(() => history.back()); await page.waitForTimeout(400);
+        const g1 = await page.evaluate(() => ({ msgs: window.__c.slice(), st: history.state && history.state.sm, view: SM.app.ui.view }));
+        ok('홈에서 뒤로 가기: “앱을 종료할까요?”를 묻고, 아니오면 앱에 남음(보호 기록 다시 쌓임)', g1.msgs.length === 1 && /종료/.test(g1.msgs[0]) && g1.st === 1 && g1.view === 'home', g1);
+        await page.evaluate(() => { SM.app.ui.view = 'pnl'; SM.app.render(); window.__c.length = 0; history.back(); }); await page.waitForTimeout(400);
+        const g2 = await page.evaluate(() => ({ msgs: window.__c.slice(), view: SM.app.ui.view, st: history.state && history.state.sm }));
+        ok('다른 화면에서 뒤로 가기: 묻지 않고 홈으로 이동', g2.msgs.length === 0 && g2.view === 'home' && g2.st === 1, g2);
+        await page.evaluate(() => { window.__c.length = 0; SM.app.openModal('<h3>입력 시험</h3><label>이름<input name="v" id="dirtyIn"></label><div class="btns"><button class="btn" type="button" data-act="closeModal">닫기</button></div>', () => {}); });
+        await page.evaluate(() => history.back()); await page.waitForTimeout(300);
+        const g3 = await page.evaluate(() => ({ msgs: window.__c.slice(), open: !!document.querySelector('#modal-root .overlay') }));
+        ok('입력 창이 열려 있고 아직 입력이 없으면 뒤로 가기는 확인 없이 창만 닫음', g3.msgs.length === 0 && !g3.open, g3);
+        await page.evaluate(() => { SM.app.openModal('<h3>입력 시험</h3><label>이름<input name="v" id="dirtyIn"></label>', () => {}); }); await page.fill('#dirtyIn', '입력함');
+        await page.evaluate(() => history.back()); await page.waitForTimeout(300);
+        const g4 = await page.evaluate(() => ({ msgs: window.__c.slice(), open: !!document.querySelector('#modal-root .overlay') }));
+        ok('입력 중 뒤로 가기: “입력 중인 내용이 있습니다. 닫을까요?”를 묻고 아니오면 창이 그대로 남음', g4.msgs.length === 1 && /입력 중/.test(g4.msgs[0]) && g4.open, g4);
+        await page.evaluate(() => { window.__ok = true; history.back(); }); await page.waitForTimeout(300);
+        ok('확인하면 입력 창이 닫힘', !(await page.evaluate(() => !!document.querySelector('#modal-root .overlay'))));
+        await page.evaluate(() => { window.__ok = false; SM.app.ui.view = 'backtest'; SM.app.render(); });
+      }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');
         await page.evaluate(() => { const o = SM.app.ui.bt.cfg, r = SM.app.ui.bt.repo && SM.app.ui.bt.repo.cache['003490']; const d = JSON.parse(JSON.stringify(r.data)); const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); ds.extra1 = { name: '추가 종목(테스트)', market: 'KR', added: Date.now(), data: d }; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); SM.app.render(); void o; });

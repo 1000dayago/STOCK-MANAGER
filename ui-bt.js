@@ -995,6 +995,46 @@
   Object.assign(A.changeHandlers, { todoBudget: setNum('todoBudget'), todoPer: setNum('todoPer') });
   A.afterRender.home = () => { A.fillSignals(); A.fillTodo(false); };
   A.afterRender.stocks = ((o) => function () { if (o) o(); A.fillSignals(); })(A.afterRender.stocks);
+  A.cfgTexts = cfgTexts;
+  // 저장된 전략(sv)을 종목에 기록(설정 사본 + 조건 문장)하고 {id, name} 반환 — 매수 등록 때 ‘참고 전략’ 선택과 ‘＋ 전략 연결’이 같이 씀
+  A.attachSavedStrategy = (st, sv) => {
+    const cfg = clone(sv.cfg); cfg.from = ''; cfg.to = ''; const txt = cfgTexts(cfg), nm = sv.name.replace(/ : .*$/, '').replace(/^예시 · /, '');
+    SM.addStrat(st, { id: sv.id, name: nm, entries: txt.entries, exits: txt.exits, cfg }); return { id: sv.id, name: nm };
+  };
+  /* ---------- 실제 매매 vs 시뮬레이션 비교(종목 화면 ‘적용 전략’의 비교 버튼) ---------- */
+  const actualLotsOf = (stk, kind, strat, now) => { // 이 전략으로 기록된 매수의 실제(또는 가상) 성과
+    const same = (x) => x && (strat.id ? x.id === strat.id : x.name === strat.name), out = [];
+    for (const l of stk.lots) {
+      if (!same(l.strat)) continue; const rem = SM.lotRem(stk, l); let pnl = 0, got = false;
+      for (const s of stk.sales || []) for (const ln of s.lines || []) if (ln.lotId === l.id) { pnl += ln.pnlLocal; got = true; }
+      if (rem > 0 && now) { pnl += rem * (now - l.price); got = true; }
+      const cost = l.qty * l.price + (l.fee || 0);
+      out.push({ id: l.id, date: l.date, price: l.price, qty: l.qty, kind, ret: got && cost > 0 ? pnl / cost : null, pnl: got ? pnl : null });
+    }
+    return out;
+  };
+  A.handlers.stratCompare = async (el) => {
+    const st = A.curStock(), q = st && (st.strats || [])[Number(el.dataset.i)]; if (!q) return;
+    if (!q.cfg) return toast('저장된 전략 설정이 없어 비교할 수 없습니다', true);
+    const lots = actualLotsOf(st, 'real', q, st.price || null).concat(st.paper ? actualLotsOf(SM.paperStock(st), 'paper', q, st.price || null) : []);
+    if (!lots.length) return toast('이 전략으로 기록된 매수가 없습니다. 매수 등록 때 ‘참고 전략’을 고르면 비교할 수 있습니다.', true);
+    const ds = await A.stockDataset(st); if (!ds || !ds.data) return toast('시세 데이터가 없어 비교할 수 없습니다(자동 수집 대상이거나 연결된 데이터가 필요)', true);
+    await A.btMarketLoad();
+    const r = SM.compareToSim(ds.data, q.cfg, lots, A.getState().settings, { tol: 3 }); if (r.error) return toast(r.error, true);
+    const f = (v, d) => (v == null ? '-' : (v >= 0 ? '+' : '') + (v * 100).toFixed(d == null ? 1 : d) + '%'), px = (v) => fmtNum(v, st.market === 'US' ? 2 : 0), kindTag = (k) => (k === 'paper' ? '<span class="tag paper">가상</span>' : '<span class="tag real">실제</span>');
+    const rowM = (m) => `<tr><td>${kindTag(m.lot.kind)} ${esc(m.lot.date)}</td><td>${px(m.lot.price)}</td><td>${esc(m.buy.date)} ${m.dd ? `<small class="muted">(${m.dd > 0 ? '+' : ''}${m.dd}일)</small>` : ''}</td><td>${px(m.buy.price)}</td><td>${f(m.pxDiff)}</td><td>${f(m.lot.ret)}</td><td>${f(m.buy.ret)}${m.buy.closed ? '' : ' <small class="muted">보유중</small>'}</td></tr>`;
+    A.openModal(`<h3>${esc(st.name)} · ${esc(q.name)} <small class="muted">실제 vs 시뮬레이션</small></h3>
+      <p class="hint">${esc(r.from)}부터 ${esc(r.lastDate)}까지 같은 전략을 시뮬레이션으로 돌리고, 내 매수와 거래일 ${r.tol}일 안에서 짝지었습니다. 시뮬은 전략 설정(체결 방식·슬리피지 포함) 그대로입니다.</p>
+      <div class="cards small"><div class="stat"><span>전략 신호와 일치한 매수</span><b>${r.matched.length} / ${r.actualN}</b><small>일치율 ${(r.matchRate * 100).toFixed(0)}% · 시뮬 매수 ${r.simBuys}회</small></div>
+      <div class="stat"><span>평균 체결가 차이(실제 ÷ 시뮬)</span><b>${f(r.avgPxDiff)}</b><small>+이면 시뮬보다 비싸게 산 것</small></div>
+      <div class="stat"><span>일치한 매수의 평균 수익률</span><b>${f(r.retActual)} <small>vs 시뮬 ${f(r.retSim)}</small></b><small>실제 vs 시뮬</small></div>
+      <div class="stat"><span>전략 없이 한 매수 / 놓친 신호</span><b>${r.actualOnly.length} / ${r.simOnly.length}</b><small>평균 수익률 ${f(r.retActualOnly)} / 놓친 쪽 ${f(r.retSimOnly)}</small></div></div>
+      ${r.matched.length ? `<h4>일치한 매수</h4><div class="tablewrap"><table class="mini"><thead><tr><th>내 매수</th><th>내 가격</th><th>시뮬 매수(차이)</th><th>시뮬 가격</th><th>가격차</th><th>내 수익률</th><th>시뮬 수익률</th></tr></thead><tbody>${r.matched.map(rowM).join('')}</tbody></table></div>` : ''}
+      ${r.actualOnly.length ? `<h4>전략 신호 없이 한 매수 <small class="muted">(재량·다른 이유로 산 것)</small></h4><div class="tablewrap"><table class="mini"><thead><tr><th>내 매수</th><th>가격</th><th>수량</th><th>수익률</th></tr></thead><tbody>${r.actualOnly.map((l) => `<tr><td>${kindTag(l.kind)} ${esc(l.date)}</td><td>${px(l.price)}</td><td>${fmtNum(l.qty, 0)}주</td><td>${f(l.ret)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      ${r.simOnly.length ? `<h4>놓친 신호 <small class="muted">(전략은 샀지만 내 기록에 없는 날, 최근 ${Math.min(10, r.simOnly.length)}건)</small></h4><div class="tablewrap"><table class="mini"><thead><tr><th>시뮬 매수일</th><th>가격</th><th>시뮬 수익률</th></tr></thead><tbody>${r.simOnly.slice(-10).reverse().map((s) => `<tr><td>${esc(s.date)}</td><td>${px(s.price)}</td><td>${f(s.ret)}${s.closed ? '' : ' <small class="muted">보유중</small>'}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <p class="hint">해석 팁: 일치율이 낮으면 전략을 안 따른 것이고, 일치해도 가격차가 +로 크면 체결이 불리했던 것입니다(슬리피지 설정을 올려 다시 시험). 수익률 차이는 매도 시점 차이도 포함합니다. 표본이 몇 건 안 되면 우연일 수 있습니다.</p>
+      <div class="btns"><button class="btn primary" type="button" data-act="closeModal">닫기</button></div>`, () => A.closeModal(), true);
+  };
   A.handlers.stratAttach = () => { // 저장된 전략을 이 종목에 직접 연결(선택 사항)
     const st = A.curStock && A.curStock(); if (!st) return;
     const all = strategies(), folders = [...new Set(all.map((s) => s.folder || ''))];

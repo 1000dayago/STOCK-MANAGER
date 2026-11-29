@@ -45,8 +45,10 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.className = ''), err ? 5000 : 2600);
   }
   let modalSubmit = null;
+  let modalDirty = false; // 입력 창에 뭔가 입력했는지(뒤로 가기로 닫을 때 확인)
   function openModal(html, onSubmit, wide) {
     const r = document.getElementById('modal-root');
+    modalDirty = false;
     r.innerHTML = `<div class="overlay"><div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true"><form id="mform" autocomplete="off">${html}</form></div></div>`;
     modalSubmit = onSubmit;
     const f = r.querySelector('input:not([type=hidden]):not([type=checkbox]),select');
@@ -363,7 +365,7 @@
     h += section('plan', '분할 매수 계획 <small class="muted">가격별 단계</small>', (st.plan || []).filter((p) => !p.done).length, A.planBody ? A.planBody(st) : '', !!st.watch);
 
     /* 이 종목에 적용한 전략: 어떤 전략으로 샀는지(매도 신호가 나왔을 때 확인) */
-    h += section('strat', '적용 전략 <small class="muted">이 종목을 공략한 전략과 매수·매도 조건</small>', (st.strats || []).length, `<div class="row"><button type="button" class="btn sm" data-act="stratAttach">＋ 전략 연결 (선택)</button></div>${(st.strats || []).length ? (st.strats || []).map((q, i) => `<div class="stratcard"><div class="row between wrap"><b>${esc(q.name)}</b><span class="row gap"><button type="button" class="btn sm" data-act="stratOpenSim" data-i="${i}" title="이 전략을 시뮬레이션에서 열기">시뮬레이션으로 열기</button><button type="button" class="btn sm danger" data-act="stratDel" data-i="${i}">연결 해제</button></span></div><div class="sigdet muted" data-sig="${st.id}" data-si="${i}">매도 신호 확인 중…</div><p class="hint"><b>매수</b> ${esc(q.entries || '-')}<br><b>매도</b> ${esc(q.exits || '-')}</p><small class="muted">${new Date(q.addedAt || Date.now()).toLocaleDateString('ko-KR')} 기록${(q.cycles || []).length ? ' · 사이클 ' + q.cycles.map(esc).join(', ') : ''} · 이 종목 매수 ${st.lots.filter((l) => l.strat && (q.id ? l.strat.id === q.id : l.strat.name === q.name)).length}건에 연결</small></div>`).join('') : '<p class="muted">아직 연결된 전략이 없습니다(꼭 필요하지는 않습니다). 위 버튼으로 저장된 전략을 직접 연결하거나, 시뮬레이션에서 사이클을 펼쳐 “보유로 입력” 또는 “관심에 추가”를 누르면 전략이 함께 기록됩니다.</p>'}`, (st.strats || []).length > 0);
+    h += section('strat', '적용 전략 <small class="muted">이 종목을 공략한 전략과 매수·매도 조건</small>', (st.strats || []).length, `<div class="row"><button type="button" class="btn sm" data-act="stratAttach">＋ 전략 연결 (선택)</button></div>${(st.strats || []).length ? (st.strats || []).map((q, i) => `<div class="stratcard"><div class="row between wrap"><b>${esc(q.name)}</b><span class="row gap"><button type="button" class="btn sm" data-act="stratCompare" data-i="${i}" title="이 전략으로 기록한 내 매수(실제·가상)를 시뮬레이션과 비교">시뮬과 비교</button><button type="button" class="btn sm" data-act="stratOpenSim" data-i="${i}" title="이 전략을 시뮬레이션에서 열기">시뮬레이션으로 열기</button><button type="button" class="btn sm danger" data-act="stratDel" data-i="${i}">연결 해제</button></span></div><div class="sigdet muted" data-sig="${st.id}" data-si="${i}">매도 신호 확인 중…</div><p class="hint"><b>매수</b> ${esc(q.entries || '-')}<br><b>매도</b> ${esc(q.exits || '-')}</p><small class="muted">${new Date(q.addedAt || Date.now()).toLocaleDateString('ko-KR')} 기록${(q.cycles || []).length ? ' · 사이클 ' + q.cycles.map(esc).join(', ') : ''} · 이 종목 매수 ${st.lots.filter((l) => l.strat && (q.id ? l.strat.id === q.id : l.strat.name === q.name)).length}건에 연결</small></div>`).join('') : '<p class="muted">아직 연결된 전략이 없습니다(꼭 필요하지는 않습니다). 위 버튼으로 저장된 전략을 직접 연결하거나, 시뮬레이션에서 사이클을 펼쳐 “보유로 입력” 또는 “관심에 추가”를 누르면 전략이 함께 기록됩니다.</p>'}`, (st.strats || []).length > 0);
 
     /* 자동 수집 자료 (공시·뉴스·재무·시세) */
     h += section('auto', '공시 · 뉴스 · 재무 <small class="muted">자동 수집</small>', null, A.autoBody ? A.autoBody(st) : '');
@@ -530,6 +532,10 @@
       ${us ? `<label>매수 환율 (원/$)<input name="fx" value="${lot ? lot.fx : state.settings.fxNow}" inputmode="decimal"></label>` : ''}
       <label>매수 수수료 (${cur})<input name="fee" value="${lot ? lot.fee : ''}" inputmode="decimal" placeholder="비우면 설정 요율로 자동"></label>
       <label>메모<input name="note" value="${esc(lot ? lot.note : '')}" placeholder="선택"></label></div>
+      ${(() => { // 참고 전략(선택): 어떤 전략을 보고 샀는지 기록 → 나중에 시뮬레이션과 비교
+        const rec = st.strats || [], cur0 = lot && lot.strat ? (lot.strat.id ? 'r:' + lot.strat.id : 'n:' + lot.strat.name) : '', saved = (state.strategies || []).filter((x) => !(rec.some((q) => q.id === x.id)));
+        return `<label>참고 전략 <small class="muted">(선택 · 시뮬레이션과 비교하는 데 씁니다)</small><select name="stratSel" class="inp"><option value="">선택 안 함</option>${rec.length ? `<optgroup label="이 종목에 연결된 전략">${rec.map((q) => { const v = q.id ? 'r:' + q.id : 'n:' + q.name; return `<option value="${esc(v)}" ${cur0 === v ? 'selected' : ''}>${esc(q.name)}</option>`; }).join('')}</optgroup>` : ''}${saved.length ? `<optgroup label="저장된 전략">${saved.map((x) => `<option value="s:${esc(x.id)}">${esc(String(x.name).replace(/ : .*$/, '').replace(/^예시 · /, ''))}</option>`).join('')}</optgroup>` : ''}</select></label>`;
+      })()}
       ${paper ? `<div class="row gap wrap closerow"><button type="button" class="btn sm" data-act="paperClose">${ic('download')}이 날짜의 종가 채우기</button><small class="muted" id="closeMsg">연결된 가격 데이터나 자동 수집 시세가 있는 종목에서 쓸 수 있습니다.</small></div>` : ''}
       ${lot ? '' : '<label class="chk"><input type="checkbox" name="byAmount"> 금액으로 입력 (수량을 자동 계산)</label>'}
       <div id="lotPrev" class="prev" aria-live="polite"></div>
@@ -543,6 +549,13 @@
       let saved;
       try { saved = lot ? SM.updateLot(tg, lot.id, f, pset) : SM.addLot(tg, f, pset); }
       catch (e) { return toast(e.message, true); }
+      { // 참고 전략 기록(선택): 종목에 연결된 전략이면 그대로, 저장된 전략이면 설정 사본을 종목에 기록
+        const v = String(f.stratSel || ''); let sr = null;
+        if (v.startsWith('r:')) { const q = (st.strats || []).find((x) => x.id === v.slice(2)); if (q) sr = { id: q.id, name: q.name }; }
+        else if (v.startsWith('n:')) { const q = (st.strats || []).find((x) => !x.id && x.name === v.slice(2)); if (q) sr = { id: '', name: q.name }; }
+        else if (v.startsWith('s:')) { const sv = (state.strategies || []).find((x) => x.id === v.slice(2)); if (sv && A.attachSavedStrategy) sr = A.attachSavedStrategy(st, sv); }
+        if (sr) saved.strat = { id: sr.id || '', name: sr.name, cycle: '' }; else if (lot && !v) delete saved.strat;
+      }
       const step = opt.planId ? (st.plan || []).find((p) => p.id === opt.planId) : null;
       if (paper) {
         if (lot) saved.pre = SM.isPre(saved.date, ymdLocal(saved.at || Date.now())); else SM.tagPaper(saved);
@@ -1152,6 +1165,23 @@ service cloud.firestore {
       else if (c && SM.sync.S.status !== 'connecting') c.innerHTML = syncCard();
     },
   };
+  /* ---------- 뒤로 가기: 입력 중이거나 홈에서 뒤로 가면 바로 꺼지지 않고 물어봄 ----------
+     기본 기록(sm:0) 위에 보호 기록(sm:1)을 하나 쌓아 두고, 뒤로 가기로 sm:0에 닿으면(= 앱이 꺼질 상황) 상황에 맞게 처리한 뒤 다시 쌓음.
+     차트 전체화면·링크 보기 등이 쌓는 기록은 그 위에 있으므로 영향 없음. */
+  (function guardBack() {
+    const arm = () => { try { history.pushState({ sm: 1 }, ''); } catch (e) { /* 무시 */ } };
+    try { history.replaceState({ sm: 0 }, ''); } catch (e) { /* 무시 */ }
+    arm();
+    document.addEventListener('input', (e) => { if (e.target && e.target.closest && e.target.closest('#modal-root')) modalDirty = true; });
+    window.addEventListener('popstate', (e) => {
+      if (!e.state || e.state.sm !== 0) return;
+      const open = !!document.querySelector('#modal-root .overlay');
+      if (open) { if (modalDirty && !confirm('입력 중인 내용이 있습니다. 닫을까요?')) { arm(); return; } closeModal(); arm(); return; }
+      if (ui.view !== 'home') { ui.view = 'home'; render(); window.scrollTo(0, 0); arm(); return; }
+      if (confirm('앱을 종료할까요?')) { try { history.back(); } catch (x) { /* 무시 */ } } else arm();
+    });
+    window.addEventListener('beforeunload', (e) => { if (modalDirty && document.querySelector('#modal-root .overlay')) { e.preventDefault(); e.returnValue = ''; } });
+  })();
   Object.assign(A, { qn, fd, abtn, section, lotForm, openSell, noteLine, ymdLocal });
   A.boot = function () {
     load();

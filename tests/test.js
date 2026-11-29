@@ -482,6 +482,16 @@ t('그룹 이동: 그룹 칸을 옮기면 아래 종목이 함께 움직임, 그
   assert.deepEqual(SM.layoutGroupSpan(st, 'held', 4), { start: 4, end: 7, total: 7 });
   assert.equal(SM.layoutGroupSpan(st, 'held', 1), null); // 종목 줄은 덩어리가 아님
 });
+t('실제 vs 시뮬레이션 비교: 거래일 허용 범위 안에서 짝짓기(일치·실제만·시뮬만), 체결가 차이·일치율', () => {
+  const d = Array.from({ length: 10 }, (_, i) => `2025-01-${String(i + 1).padStart(2, '0')}`), c = [100, 100, 100, 100, 100, 100, 100, 100, 100, 100], v = [1, 5, 1, 1, 5, 1, 1, 1, 1, 1], data = { d, o: c, h: c, l: c, c, v, hasVol: true, hasHL: true };
+  const cfg = Object.assign(SM.blankCfg(), { qty: 10, entries: { mode: 'AND', conds: [{ type: 'vol', n: 5 }] }, exits: { mode: 'OR', conds: [{ type: 'avgPct', dir: 'up', pct: 500 }] } });
+  const lots = [{ id: 'a', date: '2025-01-03', price: 101, qty: 10, kind: 'real', ret: 0.02, pnl: 20 }, { id: 'b', date: '2025-01-09', price: 100, qty: 5, kind: 'paper', ret: -0.01, pnl: -5 }];
+  const r = SM.compareToSim(data, cfg, lots, S, { tol: 1 });
+  assert.ok(!r.error, r.error); assert.equal(r.matched.length, 1); assert.equal(r.matched[0].lot.id, 'a'); assert.equal(r.matched[0].dd, 0); assert.ok(Math.abs(r.matched[0].pxDiff - 0.01) < 1e-9);
+  assert.deepEqual(r.actualOnly.map((l) => l.id), ['b']); assert.equal(r.simOnly.length, 1); assert.equal(r.simOnly[0].date, '2025-01-06'); assert.equal(r.matchRate, 0.5); assert.equal(r.actualN, 2);
+  assert.ok(SM.compareToSim(data, cfg, [], S).error);
+  const r3 = SM.compareToSim(data, cfg, lots, S, { tol: 3 }); assert.equal(r3.matched.length, 2); // 허용 범위를 넓히면 둘 다 짝지어짐
+});
 t('종목에 전략 기록: 새 종목은 strats 빈 배열, 매수에 strat 저장, addStrat는 같은 전략이면 갱신·사이클 누적', () => {
   const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); assert.deepEqual(st.strats, []);
   const lot = SM.addLot(st, { date: '2025-03-03', qty: 3, price: 100, strat: { id: 's1', name: '전략A', cycle: '2-1' } }, S); assert.deepEqual(lot.strat, { id: 's1', name: '전략A', cycle: '2-1' });

@@ -690,6 +690,30 @@
     const alone = stocks.reduce((a, s) => a + (s.alone || 0), 0);
     return { capital, equity: eq, total: realized + unrl, realized, unrealized: unrl, ret: (realized + unrl) / capital, mdd, mddPct: mdd / capital, peakUse, avgUse: useSum / dates.length, maxHeld, accepted: accepted.length, rejected, stocks, alone, first: dates[0], last };
   }
+  /* ---------- 실제 매매 vs 시뮬레이션 비교 ----------
+     lots: 실제(또는 가상) 매수 [{id, date, price, qty, kind, ret(실제 수익률, 없으면 null), pnl(손익, 현지 통화)}]. 같은 전략을 첫 매수일부터 돌려
+     시뮬 매수와 거래일 tol일 안에서 짝지음: 일치(체결가 차이·타이밍 차이) / 실제만(전략 신호 없이 한 매수) / 시뮬만(놓친 신호) */
+  function compareToSim(data, cfg, lots, settings, opt) {
+    opt = opt || {}; const tol = opt.tol == null ? 3 : opt.tol, L = (lots || []).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    if (!L.length) return { error: '비교할 매수 기록이 없습니다.' };
+    const idxOf = (d) => { let k = -1; for (let j = data.d.length - 1; j >= 0; j--) if (data.d[j] <= d) { k = j; break; } return k; };
+    const li0 = Math.max(0, idxOf(L[0].date)), c = JSON.parse(JSON.stringify(cfg)); c.from = data.d[Math.max(0, li0 - tol - 3)]; c.to = ''; // 신호는 체결 며칠 전이라 조금 앞에서 시작
+    const res = runBacktest(data, c, settings); if (res.error) return { error: res.error };
+    const lastC = res.lastClose, retByDate = new Map();
+    for (const t of res.trades) { const k = t.buyDate + '|' + t.buyPrice; if (!retByDate.has(k)) retByDate.set(k, []); retByDate.get(k).push(t.ret); }
+    const simOf = (b) => { const d = data.d[b.i], k = d + '|' + b.price, a = retByDate.get(k); if (a && a.length) return { ret: a.shift(), closed: true }; return { ret: b.price > 0 ? lastC / b.price - 1 : null, closed: false }; };
+    const sims = res.buys.map((b) => Object.assign({ date: data.d[b.i], i: b.i, price: b.price, qty: b.qty }, simOf(b))).filter((x) => x.i >= li0 - tol), used = new Set(), matched = [], actualOnly = [];
+    for (const l of L) {
+      const li = idxOf(l.date); let best = -1, bd = 1e9;
+      sims.forEach((s, k) => { if (used.has(k)) return; const dd = Math.abs(s.i - li); if (dd <= tol && dd < bd) { bd = dd; best = k; } });
+      if (best < 0) { actualOnly.push(l); continue; }
+      used.add(best); const s = sims[best]; matched.push({ lot: l, buy: s, dd: s.i - li, pxDiff: s.price > 0 ? l.price / s.price - 1 : null });
+    }
+    const simOnly = sims.filter((s, k) => !used.has(k)), avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+    const mRetA = matched.map((m) => m.lot.ret).filter((v) => v != null), mRetS = matched.map((m) => m.buy.ret).filter((v) => v != null);
+    return { from: L[0].date, lastDate: res.lastDate, tol, matched, actualOnly, simOnly, simBuys: sims.length, actualN: L.length, matchRate: matched.length / L.length, avgPxDiff: avg(matched.map((m) => m.pxDiff).filter((v) => v != null)), avgDd: avg(matched.map((m) => m.dd)),
+      retActual: avg(mRetA), retSim: avg(mRetS), retActualOnly: avg(actualOnly.map((l) => l.ret).filter((v) => v != null)), retSimOnly: avg(simOnly.map((s) => s.ret).filter((v) => v != null)), simTotal: res.summary.total, simBuyCount: res.summary.buyCount, simWinRate: res.summary.winRate, cur: (cfg.market || 'KR') === 'US' ? 'USD' : 'KRW' };
+  }
   // 종목별로 신호를 묶고(겹치는 전략 수가 많은 순) 총 투자 한도·종목당 한도 안에서 수량을 정해 주문표를 만듦
   // opt: {budget, per, invested, held:Set(코드)}  budget 0이면 한도 없음. 반환 {buys:[{code,name,close,hits,qty,amt,held,cut}], skipped:[{name,reason}], remaining}
   function buildOrderSheet(buys, opt) {
@@ -1162,7 +1186,7 @@
   }
   Object.assign(SM, { summarizeMulti });
   SM.market = SM.market || {};
-  Object.assign(SM, { portfolioReplay, buildOrderSheet, exitSignalsAt, entrySignalsAt, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
+  Object.assign(SM, { compareToSim, portfolioReplay, buildOrderSheet, exitSignalsAt, entrySignalsAt, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
   Object.assign(SM, { dataInfo, detectFlowUnit, parseOHLCV, parseTable, guessFlowCols, mergeFlow, parseDate, splitTable, guessCols, kindOf, analyzeTable, buildDataset, mergeDatasets, sameStockScore, sma, ema, rsi, macd, bollinger, COND_DEFS, runBacktest, runSplitValidation, overlayLines, blankCfg, closeOn, buyHoldFrom, needsFlow });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
