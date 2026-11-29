@@ -539,7 +539,7 @@
     </section>
     <div class="runbar"><button class="btn primary runbtn" data-act="btRun" ${cur ? '' : 'disabled'}>▶ 시뮬레이션 실행</button></div>
     <div class="btns runrow">${st.filter(inFolder).length ? `<button class="btn" data-act="btCmp" ${cur ? '' : 'disabled'}>${bt.folder === '*' ? '저장된 전략 모두 비교' : `“${esc(bt.folder || '폴더 없음')}” 폴더 전략 비교`} (${st.filter(inFolder).length}개)</button>` : ''}${Object.keys(ds).length > 1 ? `<button class="btn" data-act="btAll" ${bt.allBusy ? 'disabled' : ''}>${bt.allBusy ? '돌리는 중…' : `모든 데이터에 같은 전략 비교 (${Object.keys(ds).length}개)`}</button>` : ''}</div>
-    ${bt.result ? `<div id="btResultTop">${resultHtml()}</div>` : ''}${bt.val ? valHtml() : ''}${bt.cmp ? `<div id="btCmpTop">${cmpHtml()}</div>` : ''}${bt.all ? `<div id="btAllTop">${allHtml()}</div>` : ''}${Object.keys(ds).length > 1 ? `<div id="btPfTop">${pfHtml()}</div>` : ''}${pickerHtml()}</div>`;
+    ${bt.result ? `<div id="btResultTop" class="${isStale(bt.resultMeta) ? 'isstale' : ''}">${basisBar(bt.resultMeta, 'btRun')}${resultHtml()}</div>` : ''}${bt.val ? `<div id="btValTop" class="${isStale(bt.resultMeta) ? 'isstale' : ''}">${valHtml()}</div>` : ''}${bt.cmp ? `<div id="btCmpTop" class="${isStale(bt.cmpMeta) ? 'isstale' : ''}">${basisBar(bt.cmpMeta, 'btCmp', '', '저장된 전략 비교')}${cmpHtml()}</div>` : ''}${bt.all ? `<div id="btAllTop" class="${isStale(bt.allMeta) ? 'isstale' : ''}">${basisBar(bt.allMeta, 'btAll', '', '모든 데이터에 같은 전략')}${allHtml()}</div>` : ''}${Object.keys(ds).length > 1 ? `<div id="btPfTop" class="${pf.res && isStale(pf.meta, pfExtra()) ? 'isstale' : ''}">${pf.res ? basisBar(pf.meta, 'btPf', pfExtra(), '포트폴리오') : ''}${pfHtml()}</div>` : ''}${pickerHtml()}</div>`;
   };
 
   /* ---------- 불러오기 패널(열 지정 · 미리보기 · 저장 위치) ---------- */
@@ -613,7 +613,24 @@
   }
   // 모든 데이터(종목)에 지금 전략을 돌려 한 표로: 총손익·최대 투입금·수익률·단순 보유·앞/뒤 기간 분할
   /* ---------- 포트폴리오 백테스트: 같은 전략을 여러 종목에 돌리되 하나의 자금·동시 보유 한도로 ---------- */
+  /* ---------- 결과가 어떤 종목·전략·설정으로 만든 것인지 표시하고, 실행 뒤 설정이 바뀌면 알림 ---------- */
+  const cfgSig = () => JSON.stringify(bt.cfg) + '|' + bt.datasetId + '|' + (bt.validate ? bt.splitPct : '');
+  function metaNow(extra) { // 지금 선택된 종목·전략·기간·체결 설정의 요약(실행 시점에 저장)
+    const ds = (allDS()[bt.datasetId]) || {}, c = bt.cfg, sv = strategies().find((x) => x.id === bt.strategyId);
+    const clean = (o) => { const k = clone(o); k.from = ''; k.to = ''; return JSON.stringify(k); };
+    let stratName = sv ? String(sv.name).replace(/ : .*$/, '').replace(/^예시 · /, '') : '직접 만든 설정';
+    if (sv && clean(sv.cfg) !== clean(c)) stratName += ' (수정됨)';
+    const d = ds.data ? ds.data.d : null, from = c.from || (d ? d[0] : ''), to = c.to || (d ? d[d.length - 1] : '');
+    return { sig: cfgSig() + (extra || ''), ds: String(ds.name || '').replace(/\s*·\s*자동 수집\s*$/, ''), strat: stratName, range: from && to ? `${from} ~ ${to}` : '', fill: c.fill === 'close' ? '당일 종가 체결' : '다음 거래일 시가 체결', slip: num(c.slip, 0) };
+  }
+  const isStale = (m, extra) => !!m && m.sig !== cfgSig() + (extra || '');
+  function basisBar(m, act, extra, label) { // 카드 맨 위 한 줄 + (설정이 바뀌었으면) 다시 실행 띠
+    if (!m) return '';
+    const st = isStale(m, extra);
+    return `<div class="basis ${st ? 'stale' : ''}"><div class="bl"><b>${esc(m.ds || '종목')}</b> · ${esc(m.strat)}<small class="muted"> · ${esc(m.range)} · ${esc(m.fill)}${m.slip ? ` · 슬리피지 ${m.slip}%` : ''}${label ? ' · ' + esc(label) : ''}</small></div>${st ? `<div class="bw"><span>설정이 바뀌었습니다. 아래 결과는 <b>이전 설정</b> 기준입니다.</span><button type="button" class="btn sm primary" data-act="${act}">다시 실행</button></div>` : ''}</div>`;
+  }
   const scrollToCard = (id) => setTimeout(() => { const e = document.getElementById(id); if (e) { const y = e.getBoundingClientRect().top + window.scrollY - 56; window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' }); } }, 60); // 눌러서 만든 결과 카드로 바로 이동(고정 머리줄만큼 위 여백)
+  const pfExtra = () => '|' + pf.capital + '|' + pf.maxStocks + '|' + pf.perStock;
   const pf = (bt.pf = { capital: 10000000, maxStocks: 3, perStock: 0, busy: false, res: null, n: 0 });
   function pfHtml() {
     const r = pf.res, won = (v) => fmtNum(v, 0) + '원', sgn = (v) => (v >= 0 ? '+' : '') + fmtNum(v, 0) + '원', pc = (v) => (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
@@ -645,7 +662,7 @@
         const res = SM.runBacktest(e.data, cfg, settings); if (res.error) continue;
         items.push({ code: e.code || id, name: String(e.name || id).replace(/\s*·\s*자동 수집\s*$/, ''), data: e.data, res, market: e.market || 'KR' });
       }
-      pf.res = items.length ? SM.portfolioReplay(items, pf, settings) : { error: '이 전략으로 돌릴 수 있는 데이터가 없습니다(조건·시장 확인).' };
+      pf.meta = metaNow(pfExtra()); pf.res = items.length ? SM.portfolioReplay(items, pf, settings) : { error: '이 전략으로 돌릴 수 있는 데이터가 없습니다(조건·시장 확인).' };
     } catch (e) { pf.res = { error: e.message }; }
     pf.busy = false; A.render(); scrollToCard('btPfTop');
   };
@@ -1411,7 +1428,7 @@
       const cfg = cfgForRun();
       const res = SM.runBacktest(ds.data, cfg, A.getState().settings);
       if (res.error) return toast(res.error, true);
-      if (A.rpReset) A.rpReset(); bt.result = res; bt.val = null;
+      if (A.rpReset) A.rpReset(); bt.result = res; bt.val = null; bt.resultMeta = metaNow();
       if (bt.validate) {
         const i0 = ds.data.d.findIndex((d) => d >= cfg.from), i1 = ds.data.d.length - 1 - [...ds.data.d].reverse().findIndex((d) => d <= cfg.to);
         const k = i0 + Math.max(1, Math.floor(((i1 - i0 + 1) * Math.min(95, Math.max(5, num(bt.splitPct, 70)))) / 100)) - 1;
@@ -1434,14 +1451,14 @@
           const s = r.summary, d = e.data.d, sp = r.startIdx + Math.floor((r.endIdx - r.startIdx) * 0.7), v = SM.runSplitValidation(e.data, cfg, settings, d[sp]);
           rows.push({ name: e.name, range: `${d[r.startIdx]} ~ ${d[r.endIdx]}`, buys: s.buyCount, cycles: r.cycles.length, loss: r.cycles.filter((c) => c.realized < 0).length, total: s.total, peak: s.peakInvested, ret: s.retOnPeak, bh: s.bh ? s.bh.ret : null, ret1: v.a && !v.a.error ? v.a.summary.retOnPeak : null, ret2: v.b && !v.b.error ? v.b.summary.retOnPeak : null });
         }
-        bt.all = { rows, cur: base.market === 'US' ? 'USD' : 'KRW' };
+        bt.allMeta = metaNow(); bt.all = { rows, cur: base.market === 'US' ? 'USD' : 'KRW' };
       } finally { bt.allBusy = false; A.render(); scrollToCard('btAllTop'); }
     },
     btCmp: () => {
       const ds = curDS();
       if (!ds) return toast('먼저 가격 데이터를 불러오세요', true);
       const base = cfgForRun();
-      bt.cmp = strategies().filter(inFolder).map((s) => ({ name: s.name, res: SM.runBacktest(ds.data, Object.assign(clone(s.cfg), { from: base.from, to: base.to }), A.getState().settings) }));
+      bt.cmpMeta = metaNow(); bt.cmp = strategies().filter(inFolder).map((s) => ({ name: s.name, res: SM.runBacktest(ds.data, Object.assign(clone(s.cfg), { from: base.from, to: base.to }), A.getState().settings) }));
       bt.cmpCur = base.market === 'US' ? 'USD' : 'KRW';
       A.render(); scrollToCard('btCmpTop');
     },

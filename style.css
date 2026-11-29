@@ -1376,3 +1376,12 @@ p.verdict.bad { background: color-mix(in srgb, var(--tone-rose) 12%, var(--card)
 }
 table.cmp .pos, .cards4 .pos { color: var(--up); } table.cmp .neg { color: var(--down); }
 @media (min-width: 641px) { table.cmp.cmps td:nth-child(2) { text-align: right; white-space: nowrap; } }
+
+/* 결과 기준 표시 + 설정이 바뀌면 이전 결과 흐리게 */
+.basis { margin: 12px 0 6px; padding: 9px 12px; border-radius: 12px; background: color-mix(in srgb, var(--tone-violet) 9%, var(--card)); border: 1px solid color-mix(in srgb, var(--tone-violet) 22%, transparent); font-size: 13px; line-height: 1.45; }
+.basis .bl b { color: var(--tone-violet); }
+.basis.stale { background: color-mix(in srgb, var(--tone-amber) 13%, var(--card)); border-color: color-mix(in srgb, var(--tone-amber) 45%, transparent); }
+.basis .bw { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed color-mix(in srgb, var(--tone-amber) 45%, transparent); color: var(--tone-amber); font-weight: 600; }
+.basis .bw .btn { flex: none; }
+.isstale > section, .isstale > h3, .isstale > .card { opacity: .5; filter: grayscale(.4); transition: opacity .2s; }
+.isstale .basis { opacity: 1; filter: none; }

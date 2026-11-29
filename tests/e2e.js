@@ -683,6 +683,18 @@ function fixtures() {
           ok('? 를 누르면 전체 설명 말풍선이 뜨고, 다시 누르면 닫힘', (await page.textContent('#qmpop')).length > 70 && (await (async () => { await page.click('p.hint.hq .qm'); await page.waitForTimeout(100); return (await page.$('#qmpop')) === null; })())); }
         await page.evaluate(() => { SM.app.ui.bt.simTab = 'bt'; SM.app.render(); });
       }
+      { // 결과 기준 표시(종목·전략·기간·체결·슬리피지)와, 실행 뒤 설정이 바뀌면 이전 결과 경고
+        await page.evaluate(() => { const b = SM.app.ui.bt; b.simTab = 'bt'; b.cfg.entries.expr = { op: 'AND', items: [{ type: 'vol', n: 1 }] }; b.cfg.entries.conds = SM.exprLeaves(b.cfg.entries.expr); b.cfg.rules = []; b.cfg.slip = 0.2; b.strategyId = ''; b.result = null; b.resultMeta = null; SM.app.ui.view = 'backtest'; SM.app.render(); });
+        await page.click('[data-act=btRun]'); await page.waitForSelector('#btResultTop .basis', { timeout: 15000 }); await page.waitForTimeout(300);
+        const bar = await page.textContent('#btResultTop .basis');
+        ok('결과 카드 맨 위에 종목·전략·기간·체결 방식·슬리피지 기준 줄이 보임', /대한항공/.test(bar) && /직접 만든 설정/.test(bar) && /20\d\d-\d\d-\d\d ~ 20\d\d-\d\d-\d\d/.test(bar) && /다음 거래일 시가 체결/.test(bar) && /슬리피지 0\.2%/.test(bar) && (await page.$('#btResultTop .basis.stale')) === null, bar);
+        await page.evaluate(() => { const i = document.querySelector('[data-btc=qty]'); i.value = '123456'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); SM.app.render(); });
+        await page.waitForTimeout(300);
+        ok('실행 뒤 전략 설정을 고치면 “설정이 바뀌었습니다” 띠와 다시 실행 버튼이 나오고 결과가 흐려짐', (await page.$('#btResultTop.isstale .basis.stale [data-act=btRun]')) !== null && /이전 설정/.test(await page.textContent('#btResultTop .basis.stale')));
+        await page.click('#btResultTop .basis.stale [data-act=btRun]'); await page.waitForTimeout(2500);
+        ok('다시 실행하면 경고가 사라지고 (수정됨 없이) 현재 설정 기준으로 갱신됨', (await page.$('#btResultTop .basis.stale')) === null && (await page.$('#btResultTop.isstale')) === null);
+        await page.evaluate(() => { SM.app.ui.bt.result = null; SM.app.render(); });
+      }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');
         await page.evaluate(() => { const o = SM.app.ui.bt.cfg, r = SM.app.ui.bt.repo && SM.app.ui.bt.repo.cache['003490']; const d = JSON.parse(JSON.stringify(r.data)); const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); ds.extra1 = { name: '추가 종목(테스트)', market: 'KR', added: Date.now(), data: d }; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); SM.app.render(); void o; });
