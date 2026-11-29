@@ -103,6 +103,7 @@
     })();
     return A.btMarketLoad.p;
   };
+  A.changeHandlers.btStratSort = (el) => { bt.stratSort = el.value; A.render(); };
   A.btRepoLoad = (code, force) => {
     if (!force && repo.cache[code]) return Promise.resolve(repo.cache[code]);
     if (repo.inflight[code]) return repo.inflight[code];
@@ -449,7 +450,16 @@
     if (changed) A.save();
   }
   const SEED_ORDER = ['seed-k-bb', 'seed-k-bb-merge', 'seed-k-dip5', 'seed-k-rsi', 'seed-rsi2-a', 'seed-rsi2-b', 'seed-down-streak', 'seed-ll-oops', 'seed-sw-rsi', 'seed-sw-stoch', 'seed-sw-low10', 'seed-minervini', 'seed-ll-vb', 'seed-up-stoch', 'seed-up-pull', 'seed-up-gc', 'seed-down-stoch', 'seed-down-ret', 'seed-k-ma20', 'seed-k-ma60', 'seed-mg', 'seed-mg-hi']; // 기본 제공 전략의 목록 순서(볼린저 하단이 맨 위)
-  const orderedStrats = (list) => { const rank = (x) => { const i = SEED_ORDER.indexOf(x.id); return i < 0 ? 1e6 : i; }; return list.map((x, i) => [x, i]).sort((a, b) => (rank(a[0]) - rank(b[0])) || (a[1] - b[1])).map((q) => q[0]); }; // 기본 제공이 먼저, 내 전략은 저장한 순서대로
+  /* 정렬: 기본 제공 전략의 37종목(슬리피지 0.2%) 시험값 기준. [전체 평균 이익, 이익 종목 수, 뒤 30% 평균 이익, 뒤 30% 이익 종목 수, 평균 최대 손실폭] — 시험값이 없는 전략(내 전략 등)은 맨 뒤 */
+  const SORTS_ST = [['base', '기본 순서'], ['recent', '최근 구간 수익 높은 순'], ['avg', '전체 평균 수익 높은 순'], ['wins', '이익 종목 많은 순'], ['mdd', '최대 손실폭 작은 순'], ['name', '이름순']];
+  const statOf = (x) => (SM.EX_STATS && SM.EX_STATS[String(x.id).replace(/^seed-/, '')]) || null;
+  const sortKey = { recent: (s) => s[2], avg: (s) => s[0], wins: (s) => s[1] + s[3] / 100, mdd: (s) => s[4] };
+  const orderedStrats = (list) => {
+    const rank = (x) => { const i = SEED_ORDER.indexOf(x.id); return i < 0 ? 1e6 : i; }, base = list.map((x, i) => [x, i]).sort((a, b) => (rank(a[0]) - rank(b[0])) || (a[1] - b[1])).map((q) => q[0]), m = bt.stratSort || 'base';
+    if (m === 'base') return base; if (m === 'name') return base.slice().sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    return base.map((x, i) => [x, i]).sort((a, b) => { const sa = statOf(a[0]), sb = statOf(b[0]); if (!sa !== !sb) return sa ? -1 : 1; if (!sa) return a[1] - b[1]; return (sortKey[m](sb) - sortKey[m](sa)) || (a[1] - b[1]); }).map((q) => q[0]);
+  };
+  const statLabel = (x) => { const s = statOf(x), m = bt.stratSort || 'base'; if (!s || m === 'base' || m === 'name') return ''; const f = (v) => (v >= 0 ? '+' : '') + v; return m === 'recent' ? ` — 최근 ${f(s[2])}만 · 이익 ${s[3]}/37` : m === 'avg' ? ` — 평균 ${f(s[0])}만 · 이익 ${s[1]}/37` : m === 'wins' ? ` — 이익 ${s[1]}/37 · 최근 ${s[3]}/37` : ` — 손실폭 ${s[4]}만 · 평균 ${f(s[0])}만`; }; // 기본 제공이 먼저, 내 전략은 저장한 순서대로
   /* ---------- 전략 폴더(한 단계): 전략의 folder 필드, 빈 폴더는 state.stratFolders 에 보관. bt.folder: '*' 전체 · '' 폴더 없음 · 이름 ---------- */
   const cleanFolder = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20);
   const FOLDER_ORDER = ['과매도 반등 매매', '스윙 매매(1주)', '돌파 매매', '상승장 매매', '하락장 매매', '이격도 매매', '물타기(분할 매수)', SM.CAUTION_FOLDER]; // 기본 폴더의 표시 순서(내가 만든 폴더는 그 뒤에 만든 순서대로)
@@ -464,7 +474,7 @@
     <ul class="dslist">${foldersOf().map((f) => `<li><input class="inp" data-fold-old="${esc(f)}" value="${esc(f)}" maxlength="20" aria-label="폴더 이름"><small class="muted">${list.filter((x) => (x.folder || '') === f).length}개</small><button type="button" class="btn sm" data-act="btFolderRename" data-f="${esc(f)}">이름 변경</button><button type="button" class="btn sm danger" data-act="btFolderDel" data-f="${esc(f)}">삭제</button></li>`).join('') || '<li class="muted">폴더가 아직 없습니다.</li>'}</ul>
     <div class="row gap wrap"><input id="newFolder" class="inp" placeholder="새 폴더 이름" maxlength="20"><button type="button" class="btn sm primary" data-act="btFolderAdd">폴더 추가</button></div></div>`;
   const stratOptions = (list) => { // 선택한 폴더 안의 전략만(전체일 때는 폴더별로 묶음)
-    const opt = (x) => `<option value="${x.id}" ${bt.strategyId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`;
+    const opt = (x) => `<option value="${x.id}" ${bt.strategyId === x.id ? 'selected' : ''}>${esc(x.name)}${esc(statLabel(x))}</option>`;
     if (bt.folder !== '*') return orderedStrats(list.filter(inFolder)).map(opt).join('');
     const groups = foldersOf().concat(['']), ord = orderedStrats(list);
     return groups.map((f) => { const m = ord.filter((x) => (x.folder || '') === f); return m.length ? (f || foldersOf().length ? `<optgroup label="${esc(f || '폴더 없음')}">${m.map(opt).join('')}</optgroup>` : m.map(opt).join('')) : ''; }).join('');
@@ -507,6 +517,7 @@
     <section class="card">
       <div class="stratsave" aria-label="전략 저장·불러오기">
         ${folderChips(st)}
+        <div class="stratbar"><select class="inp" data-change="btStratSort" aria-label="전략 정렬" title="37종목·슬리피지 0.2% 시험값 기준(시험값이 없는 전략은 맨 뒤)">${SORTS_ST.map(([v, l]) => `<option value="${v}" ${(bt.stratSort || 'base') === v ? 'selected' : ''}>정렬: ${l}</option>`).join('')}</select></div>
         <div class="stratbar"><select class="inp" data-change="btStratPick"><option value="">${bt.folder === '*' ? '저장된 전략 불러오기…' : `“${esc(bt.folder || '폴더 없음')}” 폴더의 전략 불러오기…`}</option>${stratOptions(st)}</select></div>
         <div class="stratbar"><input id="stratName" class="inp" placeholder="전략 이름" value="${esc((st.find((x) => x.id === bt.strategyId) || {}).name || '')}"></div>
         <div class="stratbar stratact">${folderSelect(((st.find((x) => x.id === bt.strategyId) || {}).folder) != null ? (st.find((x) => x.id === bt.strategyId) || {}).folder : (bt.folder === '*' ? '' : bt.folder))}

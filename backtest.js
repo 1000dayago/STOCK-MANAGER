@@ -1118,7 +1118,7 @@
   EXAMPLES.forEach((e) => { const r = R37[e.id]; if (r) e.note += ` ｜ 37종목 시험(슬리피지 0.2%): 종목당 평균 ${r[0]}만 원(이익 ${r[1]}/37종목) · 뒤 30% 구간 평균 ${r[2]}만 원(이익 ${r[3]}/37) · 평균 최대 손실폭 ${r[4]}만 원`; });
   // 비용(슬리피지)에 약해 실전 후보에서 뺀 전략: 지우지 않고 ‘비용 민감’ 폴더로 옮기고, 홈 ‘오늘 할 일’·매수 신호 알림에서는 제외
   const CAUTION_FOLDER = '비용 민감 (실전 비추천)', CAUTION_IDS = ['ll-vb', 'll-oops', 'sw-rsi', 'sw-stoch', 'sw-low10'];
-  Object.assign(SM, { CAUTION_FOLDER, CAUTION_IDS });
+  Object.assign(SM, { CAUTION_FOLDER, CAUTION_IDS, EX_STATS: R37 });
   // 체결 슬리피지(매수·매도 각각 불리하게) 0% → 0.3%일 때 14종목 이익 합계(만 원): 잦은 매매 전략은 체결 비용에 크게 흔들림(나머지는 6~25% 감소)
   const SLIP_RES = { 'll-vb': [4799, -299], 'll-oops': [1701, -175], 'sw-low10': [1131, -21], 'sw-rsi': [687, 5], 'down-streak': [1333, 157] };
   EXAMPLES.forEach((e) => { const r = SLIP_RES[e.id]; if (r) e.note += ` ｜ 주의: 체결 슬리피지 0.3%(매수·매도 각각)를 가정하면 14종목 이익 합계가 ${r[0].toLocaleString('en-US')}만 → ${r[1].toLocaleString('en-US')}만 원으로 줄어 비용에 약한 전략입니다(과거 시험값)`; });

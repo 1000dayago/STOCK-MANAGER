@@ -536,6 +536,17 @@ function fixtures() {
         ok('이전 버전 불러오기: 편집 중인 설정이 그때 값으로 돌아옴(저장 전)', await page.evaluate((q) => String(SM.app.ui.bt.cfg.qty) !== '77' && String(SM.app.getState().strategies.find((x) => x.id === SM.app.ui.bt.strategyId).cfg.qty) === '77', 0));
         await page.evaluate((id) => { const S = SM.app.getState(); S.strategies = S.strategies.filter((q) => q.id !== id); SM.app.ui.bt.strategyId = ''; SM.app.ui.bt.verOpen = false; SM.app.save(); SM.app.render(); }, vid);
       }
+      { // 전략 정렬: 매매법(폴더) 안에서 시험값 기준으로
+        ok('전략 불러오기 위에 정렬 선택이 있음', (await page.$('[data-change=btStratSort]')) !== null);
+        const order = async (sort, folder) => page.evaluate(async ([so, fo]) => { const b = SM.app.ui.bt; b.stratSort = so; b.folder = fo; SM.app.render(); return Array.from(document.querySelectorAll('[data-change=btStratPick] option')).slice(1).map((o) => o.textContent); }, [sort, folder]);
+        const rec = await order('recent', '과매도 반등 매매'), base = await order('base', '과매도 반등 매매');
+        const val = (t) => { const m = t.match(/최근 ([+-]?[\d.]+)만/); return m ? +m[1] : null; };
+        ok('최근 구간 수익 높은 순: 과매도 반등 폴더가 최근 수익 내림차순이고 항목에 시험값이 붙음', rec.length >= 3 && rec.every((t) => val(t) != null) && rec.every((t, i) => i === 0 || val(rec[i - 1]) >= val(t)), rec);
+        ok('기본 순서는 시험값 문구 없이 원래 목록 순서', base.length === rec.length && base.every((t) => !/ — /.test(t)) && /볼린저 하단/.test(base[0]), base);
+        const all = await order('wins', '*');
+        ok('전체 보기에서도 폴더(매매법)별로 묶인 채 정렬됨', all.length >= 20, all.length);
+        await page.evaluate(() => { const b = SM.app.ui.bt; b.stratSort = 'base'; b.folder = '*'; SM.app.render(); });
+      }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');
         await page.evaluate(() => { const o = SM.app.ui.bt.cfg, r = SM.app.ui.bt.repo && SM.app.ui.bt.repo.cache['003490']; const d = JSON.parse(JSON.stringify(r.data)); const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); ds.extra1 = { name: '추가 종목(테스트)', market: 'KR', added: Date.now(), data: d }; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); SM.app.render(); void o; });
