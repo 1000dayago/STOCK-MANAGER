@@ -8,6 +8,8 @@
     kr: { buyFee: 0.015, sellFee: 0.015, sellTax: 0.18 },
     us: { buyFee: 0.25, sellFee: 0.25, sellTax: 0, taxRate: 22, deduction: 2500000 },
     fxNow: 1400,
+    todoBudget: 0, // 오늘 할 일: 총 투자 한도(원, 0이면 제한 없음)
+    todoPer: 0, // 종목당 최대 투입금(원, 0이면 제한 없음)
     upColor: 'red',
     collectYears: 3, // 자동 수집: 시세·수급을 몇 년치 받을지(1~15)
     collectFrom: '', // 자동 수집 시작일(YYYY-MM-DD). 비우면 최근 collectYears년
@@ -68,6 +70,8 @@
       kr: Object.assign(d.kr, o.kr || {}),
       us: Object.assign(d.us, o.us || {}),
       fxNow: o.fxNow || d.fxNow,
+      todoBudget: Number.isFinite(+o.todoBudget) && +o.todoBudget > 0 ? Math.round(+o.todoBudget) : 0,
+      todoPer: Number.isFinite(+o.todoPer) && +o.todoPer > 0 ? Math.round(+o.todoPer) : 0,
       upColor: o.upColor || d.upColor,
       collectFrom: /^\d{4}-\d{2}-\d{2}$/.test(o.collectFrom || '') && Number.isFinite(Date.parse(o.collectFrom)) ? o.collectFrom : '',
       collectTo: /^\d{4}-\d{2}-\d{2}$/.test(o.collectTo || '') && Number.isFinite(Date.parse(o.collectTo)) ? o.collectTo : '',

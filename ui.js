@@ -212,6 +212,7 @@
     else if (bk > 30) warn.push(`마지막 백업이 ${bk}일 전입니다.`);
     if (A.collectWarnings) warn.push(...A.collectWarnings());
     if (warn.length) h += `<div class="warnbox">${warn.map((w) => `<div>${ic('alert')}<span>${w}</span></div>`).join('')}</div>`;
+    h += `<div id="todoCard" class="todobox"></div>`;
     if (pf.weights.length > 1) {
       const tot = pf.weights.reduce((a, w) => a + w.valueKRW, 0);
       h += `<h4>종목 비중 <small class="muted">(평가금액 기준)</small></h4><div class="wbar">${pf.weights.map((w, i) => `<span style="width:${(w.valueKRW / tot) * 100}%;background:${PALETTE[i % PALETTE.length]}" title="${esc(w.name)} ${(w.valueKRW / tot * 100).toFixed(1)}%"></span>`).join('')}</div>

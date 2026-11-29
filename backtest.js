@@ -639,6 +639,23 @@
     });
     return out;
   }
+  // 종목별로 신호를 묶고(겹치는 전략 수가 많은 순) 총 투자 한도·종목당 한도 안에서 수량을 정해 주문표를 만듦
+  // opt: {budget, per, invested, held:Set(코드)}  budget 0이면 한도 없음. 반환 {buys:[{code,name,close,hits,qty,amt,held,cut}], skipped:[{name,reason}], remaining}
+  function buildOrderSheet(buys, opt) {
+    opt = opt || {}; const by = new Map();
+    for (const b of buys || []) { if (!by.has(b.code)) by.set(b.code, []); by.get(b.code).push(b); }
+    const groups = [...by.values()].map((l) => ({ code: l[0].code, name: l[0].name, close: l[0].close, hits: [...new Set(l.map((x) => x.sname))], qty0: Math.max(...l.map((x) => x.qtyShown)), held: !!(opt.held && opt.held.has(l[0].code)) }))
+      .sort((a, b) => b.hits.length - a.hits.length || (a.name < b.name ? -1 : 1));
+    let remaining = opt.budget > 0 ? Math.max(0, opt.budget - (opt.invested || 0)) : Infinity; const out = [], skipped = [];
+    for (const g of groups) {
+      let qty = g.qty0, cut = '';
+      if (opt.per > 0 && qty * g.close > opt.per) { qty = Math.floor(opt.per / g.close); cut = '종목당 한도'; }
+      if (qty * g.close > remaining) { qty = Math.floor(remaining / g.close); cut = '총 한도'; }
+      if (qty < 1) { skipped.push({ name: g.name, reason: remaining < g.close ? '총 투자 한도 소진' : '한도 안에서 1주도 살 수 없음' }); continue; }
+      remaining -= qty * g.close; out.push({ code: g.code, name: g.name, close: g.close, hits: g.hits, qty, amt: qty * g.close, held: g.held, cut });
+    }
+    return { buys: out, skipped, remaining: remaining === Infinity ? null : remaining };
+  }
   function exitSignalsAt(data, cfg, lots, asOfIdx) {
     if (data && data.c && asOfIdx != null && asOfIdx >= 0 && asOfIdx < data.c.length - 1) { data = truncData(data, asOfIdx + 1); lots = (lots || []).filter((l) => l.date <= data.d[asOfIdx]); }
     const n = data && data.c ? data.c.length : 0; if (!n || !lots || !lots.length) return null;
@@ -1080,7 +1097,7 @@
     return { n: (rows || []).length, ran: ok.length, win: win.length, medRet: med(ok.map((r) => r.ret)), tested: tested.length, lateWin: late.length, beatBh: ok.filter((r) => r.bh != null && r.ret > r.bh).length, withBh: ok.filter((r) => r.bh != null).length };
   }
   Object.assign(SM, { summarizeMulti });
-  Object.assign(SM, { exitSignalsAt, entrySignalsAt, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
+  Object.assign(SM, { buildOrderSheet, exitSignalsAt, entrySignalsAt, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
   Object.assign(SM, { dataInfo, detectFlowUnit, parseOHLCV, parseTable, guessFlowCols, mergeFlow, parseDate, splitTable, guessCols, kindOf, analyzeTable, buildDataset, mergeDatasets, sameStockScore, sma, ema, rsi, macd, bollinger, COND_DEFS, runBacktest, runSplitValidation, overlayLines, blankCfg, closeOn, buyHoldFrom, needsFlow });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

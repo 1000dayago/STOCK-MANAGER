@@ -1110,3 +1110,5 @@ table.cyc table.cycmini th.c-why, table.cyc table.cycmini td.c-why { min-width: 
 
 /* 매도 신호 */
 .sigline.sell,.sigdet.sell{color:#c62828}.sigline.near,.sigdet.near{color:#b26a00}.sigdet{margin:6px 0;font-size:.9em}
+/* 오늘 할 일 */
+.todo h4{margin:12px 0 4px}.todoset{align-items:center;margin:6px 0}.todoset .inp{width:9em}.todobox:empty{display:none}

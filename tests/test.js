@@ -397,6 +397,16 @@ t('날짜별 신호: 매수 조건 평가·보유 상태 조건 제외·과거 �
   const lots = [{ date: '2025-01-02', qty: 2, price: 100 }];
   assert.equal(SM.exitSignalsAt(data, cfg, lots, 7).signals.length, 0); assert.equal(SM.exitSignalsAt(data, cfg, lots, 8).signals.length, 0); assert.equal(SM.exitSignalsAt(data, cfg, lots, 9).signals.length, 1);
 });
+t('오늘 할 일 주문표: 겹침순 정렬, 총 한도·종목당 한도 반영, 소진 시 제외', () => {
+  const b = (code, name, close, sname, q) => ({ code, name, close, sname, qtyShown: q });
+  const buys = [b('A', 'A사', 10000, 's1', 30), b('A', 'A사', 10000, 's2', 20), b('B', 'B사', 50000, 's1', 10), b('C', 'C사', 20000, 's3', 10)];
+  let r = SM.buildOrderSheet(buys, { budget: 0, per: 0, invested: 0, held: new Set(['B']) });
+  assert.deepEqual(r.buys.map((x) => x.code), ['A', 'B', 'C']); assert.equal(r.buys[0].hits.length, 2); assert.equal(r.buys[0].qty, 30); assert.equal(r.remaining, null); assert.equal(r.buys[1].held, true);
+  r = SM.buildOrderSheet(buys, { budget: 1000000, per: 200000, invested: 400000, held: new Set() }); // 남은 60만 원, 종목당 20만 원
+  assert.equal(r.buys[0].qty, 20); assert.equal(r.buys[0].cut, '종목당 한도'); assert.equal(r.buys[1].qty, 4); assert.equal(r.buys[2].qty, 10); assert.equal(r.remaining, 600000 - 200000 - 200000 - 200000 + 0 === 0 ? 0 : r.remaining);
+  r = SM.buildOrderSheet(buys, { budget: 450000, per: 0, invested: 400000 }); assert.equal(r.buys.length, 1); assert.equal(r.buys[0].qty, 5); assert.equal(r.skipped.length, 2);
+  assert.equal(SM.normalizeState({ settings: { todoBudget: '3000000', todoPer: -5 } }).settings.todoBudget, 3000000); assert.equal(SM.normalizeState({}).settings.todoPer, 0);
+});
 t('종목에 전략 기록: 새 종목은 strats 빈 배열, 매수에 strat 저장, addStrat는 같은 전략이면 갱신·사이클 누적', () => {
   const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); assert.deepEqual(st.strats, []);
   const lot = SM.addLot(st, { date: '2025-03-03', qty: 3, price: 100, strat: { id: 's1', name: '전략A', cycle: '2-1' } }, S); assert.deepEqual(lot.strat, { id: 's1', name: '전략A', cycle: '2-1' });

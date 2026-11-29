@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const SM = root.SM, A = SM.app;
-  const { fmtNum, fmtMoney, fmtPct, num } = SM;
+  const { fmtNum, fmtMoney, fmtPct, num, todayStr } = SM;
   const { esc, opts, money, pct, toast } = A;
   const ic = SM.ic;
   const DS_KEY = 'stockmgr.datasets';
@@ -856,7 +856,46 @@
       }
     }
   };
-  A.afterRender.home = A.fillSignals;
+  /* ---------- 홈 “오늘 할 일”: 매도할 것 + 살 것(한도 반영 주문표) ---------- */
+  const todo = (A.todo = { res: null, at: 0, busy: false });
+  const todoHtml = () => {
+    const S = A.getState(), set = S.settings, r = todo.res, pf = SM.portfolio(S);
+    let h = `<section class="card todo"><div class="row between wrap"><h2>오늘 할 일 <small class="muted">${r ? esc(r.date) + ' 종가 기준 · 체결은 다음 거래일' : ''}</small></h2><button class="btn sm" data-act="todoRefresh" ${todo.busy ? 'disabled' : ''}>${todo.busy ? '계산 중…' : '다시 계산'}</button></div>
+      <div class="row gap wrap todoset"><label>총 투자 한도 <input class="inp" type="number" min="0" step="100000" inputmode="numeric" data-change="todoBudget" value="${set.todoBudget || ''}" placeholder="제한 없음"> 원</label><label>종목당 한도 <input class="inp" type="number" min="0" step="100000" inputmode="numeric" data-change="todoPer" value="${set.todoPer || ''}" placeholder="제한 없음"> 원</label><small class="muted">보유 매입금 ${fmtNum(pf.costKRW, 0)}원${set.todoBudget ? ` · 남은 한도 ${fmtNum(Math.max(0, set.todoBudget - pf.costKRW), 0)}원` : ''}</small></div>`;
+    if (!r) return h + `<p class="muted">${todo.busy ? '수집된 시세로 신호를 계산하는 중…' : '자동 수집 데이터가 없거나 아직 읽지 못했습니다.'}</p></section>`;
+    const age = r.date ? SM.daysBetween(r.date, todayStr()) : 0;
+    if (age > 4) h += `<p class="hint warn">${ic('alert')} 시세가 ${age}일 전(${esc(r.date)})까지만 수집되어 있습니다. 오래된 신호일 수 있습니다.</p>`;
+    h += `<h4>매도 ${r.sells.length ? '' : '<small class="muted">해당 없음</small>'}</h4>`;
+    if (r.sells.length) h += `<div class="tablewrap"><table class="mini"><thead><tr><th>종목</th><th>수량</th><th>종가</th><th>수익률</th><th>사유 (전략)</th></tr></thead><tbody>${r.sells.map((x) => `<tr><td><a href="#" data-act="goStock" data-id="${esc(x.id)}">${esc(x.name)}</a></td><td>${fmtNum(x.qty, 0)}주</td><td>${fmtNum(x.close, 0)}</td><td class="${x.close >= x.avg ? 'up' : 'down'}">${((x.close / x.avg - 1) * 100).toFixed(1)}%</td><td><small>${esc(x.text)} <span class="muted">(${esc(x.sname)})</span></small></td></tr>`).join('')}</tbody></table></div>`;
+    const sheet = r.sheet;
+    h += `<h4>매수 후보 ${sheet.buys.length ? '' : '<small class="muted">해당 없음</small>'}</h4>`;
+    if (sheet.buys.length) h += `<div class="tablewrap"><table class="mini"><thead><tr><th>종목</th><th>수량</th><th>금액</th><th>종가</th><th>신호 전략</th></tr></thead><tbody>${sheet.buys.map((b) => `<tr><td><b>${esc(b.name)}</b>${b.held ? ' <small class="muted">보유 중</small>' : ''}</td><td>${fmtNum(b.qty, 0)}주${b.cut ? ` <small class="muted">(${b.cut}으로 줄임)</small>` : ''}</td><td>${fmtNum(b.amt, 0)}</td><td>${fmtNum(b.close, 0)}</td><td><small>${b.hits.length}개 · ${esc(b.hits.slice(0, 3).join(', '))}${b.hits.length > 3 ? ' 외' : ''}</small></td></tr>`).join('')}</tbody></table></div>`;
+    if (sheet.skipped.length) h += `<p class="hint">제외: ${sheet.skipped.map((x) => esc(x.name) + '(' + esc(x.reason) + ')').join(', ')}</p>`;
+    h += `<p class="hint">합계 ${fmtNum(sheet.buys.reduce((a, b) => a + b.amt, 0), 0)}원${sheet.remaining != null ? ` · 주문 후 남는 한도 ${fmtNum(sheet.remaining, 0)}원` : ''}. 겹치는 전략이 많은 종목부터 한도를 채웁니다(많이 겹친다고 수익이 보장되는 것은 아닙니다). 분할매수 같은 보유 상태 조건은 제외하고 계산하며, 매도로 생기는 자금은 한도에 더하지 않습니다. 자세한 조건은 시뮬레이션 › 날짜별 신호.</p></section>`;
+    return h;
+  };
+  A.fillTodo = async (force) => {
+    const el = document.getElementById('todoCard'); if (!el) return;
+    if (!todo.res || force || Date.now() - todo.at > 300000) {
+      if (todo.busy) { el.innerHTML = todoHtml(); return; }
+      todo.busy = true; el.innerHTML = todoHtml();
+      try {
+        const S = A.getState(), r = await A.planData('', '*');
+        const held = new Set(S.stocks.filter((x) => !x.watch && SM.stockSummary(x, S.settings).qty > 0).map((x) => String(x.code || '').trim()));
+        r.sheet = SM.buildOrderSheet(r.buys, { budget: S.settings.todoBudget, per: S.settings.todoPer, invested: SM.portfolio(S).costKRW, held });
+        r.rawBuys = r.buys; todo.res = r.date ? r : null; todo.at = Date.now();
+      } catch (e) { todo.res = null; }
+      todo.busy = false;
+    } else {
+      const S = A.getState(), held = new Set(S.stocks.filter((x) => !x.watch && SM.stockSummary(x, S.settings).qty > 0).map((x) => String(x.code || '').trim()));
+      todo.res.sheet = SM.buildOrderSheet(todo.res.rawBuys, { budget: S.settings.todoBudget, per: S.settings.todoPer, invested: SM.portfolio(S).costKRW, held });
+    }
+    const el2 = document.getElementById('todoCard'); if (el2) el2.innerHTML = todoHtml();
+  };
+  Object.assign(A.handlers, { todoRefresh: () => A.fillTodo(true) });
+  const setNum = (k) => (el) => { const S = A.getState(), v = Math.max(0, Math.round(Number(el.value) || 0)); S.settings[k] = v; A.save(); setTimeout(() => A.fillTodo(false), 0); }; // 입력 칸이 포커스를 잃는 중에 다시 그리면 오류가 나므로 한 박자 늦춤
+  Object.assign(A.changeHandlers, { todoBudget: setNum('todoBudget'), todoPer: setNum('todoPer') });
+  A.afterRender.home = () => { A.fillSignals(); A.fillTodo(false); };
   A.afterRender.stocks = ((o) => function () { if (o) o(); A.fillSignals(); })(A.afterRender.stocks);
   A.handlers.stratAttach = () => { // 저장된 전략을 이 종목에 직접 연결(선택 사항)
     const st = A.curStock && A.curStock(); if (!st) return;
@@ -1366,32 +1405,37 @@
     h += r.sells.length ? `<ul class="evlist">${r.sells.map((x) => `<li><b>${esc(x.name)}</b> · ${esc(x.sname)} — ${esc(x.text)}</li>`).join('')}</ul>` : '<p class="muted">전략을 연결한 보유 종목 중 이 날짜에 매도 신호가 있는 것이 없습니다. (종목 화면 › 적용 전략에서 전략을 연결하면 여기에 나옵니다.)</p>';
     return h + '</section>';
   }
-  async function sgRun() {
-    sg.busy = true; A.render();
-    try {
-      await A.btRepoInit(); const list = repo.list || [], all = strategies().filter((x) => sg.strat === '*' || x.id === sg.strat), stocks = A.getState().stocks;
-      const data = {}; for (const w of list) { const c = await A.btRepoLoad(w.code); if (c && c.data) data[w.code] = c.data; }
-      let date = sg.date; if (!date) date = Object.values(data).map((d) => d.d[d.d.length - 1]).sort().pop() || '';
-      const res = { date, buys: [], sells: [], missing: 0 };
-      for (const w of list) {
-        const d = data[w.code]; if (!d) continue;
-        let idx = -1; for (let j = d.d.length - 1; j >= 0; j--) if (d.d[j] <= date) { idx = j; break; }
-        if (idx < 0 || d.d[idx] !== date) { res.missing++; continue; }
-        for (const sv of all) {
-          if (!sv.cfg || (sv.cfg.market || 'KR') !== 'KR') continue;
-          for (const e of SM.entrySignalsAt(d, sv.cfg, idx)) {
-            const px = d.c[idx], amt = sv.cfg.qtyMode === 'amount' ? e.qty : 0;
-            res.buys.push({ code: w.code, name: w.name, close: px, sid: sv.id, sname: sv.name.replace(/ : .*$/, '').replace(/^예시 · /, ''), rule: e.rule, qtyShown: amt ? Math.floor(amt / px) : e.qty, amt, trig: e.trig, fill: sv.cfg.fill, dyn: e.dynSkipped, why: e.why.map((c) => plainTxt(condSummary(c))).join(' 그리고 ') });
-          }
-        }
-        const own = stocks.find((x) => String(x.code || '').trim() === w.code && (x.strats || []).length);
-        if (own) for (const q of own.strats) {
-          if (!q.cfg) continue; const lots = A.stratLots(own, q); if (!lots.length) continue;
-          const r = SM.exitSignalsAt(d, q.cfg, lots, idx); if (r && r.signals.length) res.sells.push({ name: own.name, sname: q.name, text: [...new Set(r.signals.map((x) => x.why + ': ' + x.text))].join(' · ') });
+  // 고른 날짜(비우면 최신)의 매수·매도 신호를 모아 돌려줌. 날짜별 신호 탭과 홈의 “오늘 할 일”이 같이 씀
+  A.planData = async (dateIn, stratId) => {
+    await A.btRepoInit(); const list = repo.list || [], all = strategies().filter((x) => !stratId || stratId === '*' || x.id === stratId), stocks = A.getState().stocks;
+    const data = {}; for (const w of list) { const c = await A.btRepoLoad(w.code); if (c && c.data) data[w.code] = c.data; }
+    const date = dateIn || Object.values(data).map((d) => d.d[d.d.length - 1]).sort().pop() || '';
+    const res = { date, buys: [], sells: [], missing: 0, stocks: list.length };
+    for (const w of list) {
+      const d = data[w.code]; if (!d) continue;
+      let idx = -1; for (let j = d.d.length - 1; j >= 0; j--) if (d.d[j] <= date) { idx = j; break; }
+      if (idx < 0 || d.d[idx] !== date) { res.missing++; continue; }
+      for (const sv of all) {
+        if (!sv.cfg || (sv.cfg.market || 'KR') !== 'KR') continue;
+        for (const e of SM.entrySignalsAt(d, sv.cfg, idx)) {
+          const px = d.c[idx], amt = sv.cfg.qtyMode === 'amount' ? e.qty : 0;
+          res.buys.push({ code: w.code, name: w.name, close: px, sid: sv.id, sname: sv.name.replace(/ : .*$/, '').replace(/^예시 · /, ''), rule: e.rule, qtyShown: amt ? Math.floor(amt / px) : e.qty, amt, trig: e.trig, fill: sv.cfg.fill, dyn: e.dynSkipped, why: e.why.map((c) => plainTxt(condSummary(c))).join(' 그리고 ') });
         }
       }
-      sg.res = res;
-    } catch (e) { toast('신호 검색에 실패했습니다: ' + e.message, true); }
+      const own = stocks.find((x) => String(x.code || '').trim() === w.code && (x.strats || []).length);
+      if (own) for (const q of own.strats) {
+        if (!q.cfg) continue; const lots = A.stratLots(own, q); if (!lots.length) continue;
+        const r = SM.exitSignalsAt(d, q.cfg, lots, idx); if (!r || !r.signals.length) continue;
+        const dates = new Set(); let allQ = false; r.signals.forEach((x) => { if (x.lots === 'all') allQ = true; else x.lots.forEach((k) => dates.add(k)); });
+        const qty = lots.filter((l) => allQ || dates.has(l.date)).reduce((a, l) => a + l.qty, 0);
+        res.sells.push({ id: own.id, name: own.name, sname: q.name, text: [...new Set(r.signals.map((x) => x.why + ': ' + x.text))].join(' · '), qty, close: r.close, avg: r.avg });
+      }
+    }
+    return res;
+  };
+  async function sgRun() {
+    sg.busy = true; A.render();
+    try { sg.res = await A.planData(sg.date, sg.strat); } catch (e) { toast('신호 검색에 실패했습니다: ' + e.message, true); }
     sg.busy = false; A.render();
   }
   Object.assign(A.changeHandlers, { sgDate: (el) => { sg.date = el.value; sg.res = null; A.render(); }, sgStrat: (el) => { sg.strat = el.value; sg.res = null; A.render(); } });

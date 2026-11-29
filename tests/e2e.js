@@ -493,6 +493,14 @@ function fixtures() {
         ok('검색하면 기준 날짜가 들어간 매수 신호·보유 종목 매도 신호 결과가 나옴', /20\d\d-\d\d-\d\d 매수 신호/.test(sgt) && /매도 신호/.test(sgt));
         await page.evaluate(() => { SM.app.ui.bt.simTab = 'bt'; SM.app.render(); });
       }
+      { // 홈 “오늘 할 일”
+        await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); });
+        await page.waitForFunction(() => { const e = document.getElementById('todoCard'); return e && /매수 후보/.test(e.textContent); }, null, { timeout: 15000 });
+        ok('홈에 “오늘 할 일”(매도·매수 후보, 총 한도·종목당 한도 입력)이 나옴', (await page.$('#todoCard [data-change=todoBudget]')) !== null && (await page.$('#todoCard [data-change=todoPer]')) !== null && /매도/.test(await page.textContent('#todoCard')));
+        await page.fill('#todoCard [data-change=todoBudget]', '5000000'); await page.dispatchEvent('#todoCard [data-change=todoBudget]', 'change'); await page.waitForTimeout(600);
+        ok('총 투자 한도를 입력하면 설정에 저장되고 남은 한도가 표시됨', (await page.evaluate(() => SM.app.getState().settings.todoBudget)) === 5000000 && /남은 한도/.test(await page.textContent('#todoCard')));
+        await page.evaluate(() => { SM.app.getState().settings.todoBudget = 0; SM.app.save(); SM.app.ui.view = 'backtest'; SM.app.render(); });
+      }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');
         await page.evaluate(() => { const o = SM.app.ui.bt.cfg, r = SM.app.ui.bt.repo && SM.app.ui.bt.repo.cache['003490']; const d = JSON.parse(JSON.stringify(r.data)); const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); ds.extra1 = { name: '추가 종목(테스트)', market: 'KR', added: Date.now(), data: d }; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); SM.app.render(); void o; });
