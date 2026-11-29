@@ -1354,3 +1354,25 @@ p.verdict { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; backgroun
 p.verdict.good { background: color-mix(in srgb, var(--tone-emerald) 13%, var(--card)); }
 p.verdict.bad { background: color-mix(in srgb, var(--tone-rose) 12%, var(--card)); }
 @media (min-width: 700px) { .valgrid { grid-template-columns: 1fr 36px 1fr; } .valarrow { display: block; } }
+
+/* ---- 전략 비교·종목 일괄 비교(table.cmp): 휴대폰에서 줄마다 카드 ---- */
+@media (max-width: 640px) {
+  .card > .tablewrap { overflow: visible; }
+  table.cmp:not(.cyc) { display: block; min-width: 0; width: 100%; }
+  table.cmp:not(.cyc) > thead { display: none; }
+  table.cmp:not(.cyc) > tbody { display: flex; flex-direction: column; gap: 8px; }
+  table.cmp:not(.cyc) > tbody > tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 12px; background: var(--card); }
+  table.cmp:not(.cyc) > tbody > tr > td { display: block; border: 0; padding: 0; text-align: left; white-space: normal; min-width: 0; }
+  table.cmp:not(.cyc) > tbody > tr > td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
+  table.cmp:not(.cyc) > tbody > tr > td .v { display: block; text-align: left; font-variant-numeric: tabular-nums; }
+  table.cmp:not(.cyc) > tbody > tr > td:first-child { grid-column: 1 / -1; }
+  table.cmp:not(.cyc) > tbody > tr > td:first-child::before { display: none; }
+  table.cmp:not(.cyc) > tbody > tr > td:first-child .v { font-weight: 800; font-size: 15px; line-height: 1.35; }
+  table.cmp:not(.cyc) > tbody > tr > td:first-child small { display: block; text-align: left; font-weight: 500; margin-top: 1px; }
+  table.cmp:not(.cyc) > tbody > tr > td[data-label="총 손익"], table.cmp:not(.cyc) > tbody > tr > td[data-label="총손익"] { grid-column: 1 / -1; padding: 6px 0 4px; border-top: 1px dashed color-mix(in srgb, var(--line) 80%, transparent); }
+  table.cmp:not(.cyc) > tbody > tr > td[data-label="총 손익"] .v, table.cmp:not(.cyc) > tbody > tr > td[data-label="총손익"] .v { font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+  table.cmp:not(.cyc) > tbody > tr > td[colspan] { grid-column: 1 / -1; }
+  table.cmp:not(.cyc) > tbody > tr > td[colspan]::before { display: none; }
+}
+table.cmp .pos, .cards4 .pos { color: var(--up); } table.cmp .neg { color: var(--down); }
+@media (min-width: 641px) { table.cmp.cmps td:nth-child(2) { text-align: right; white-space: nowrap; } }
