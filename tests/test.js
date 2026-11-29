@@ -443,6 +443,13 @@ t('시장 국면 조건: 지수 없으면 오류, 있으면 종목 날짜에 맞
   r = SM.runBacktest(data, cfg({ type: 'mktDd', idx: 'KOSPI', n: 5, pct: 10 }), S); assert.equal(r.buys[0].i, 5); // 5일 고점 10 대비 9는 -10%
   SM.market = {};
 });
+t('체결 슬리피지: 매수가는 높게·매도가는 낮게 체결되어 같은 신호의 손익이 줄어듦', () => {
+  const d = Array.from({ length: 6 }, (_, i) => `2025-01-0${i + 1}`), c = [100, 100, 100, 110, 110, 110], data = { d, o: c, h: c, l: c, c, v: [1, 5, 1, 1, 1, 1], hasVol: true, hasHL: true };
+  const cfg = (slip) => Object.assign(SM.blankCfg(), { qty: 10, maxLots: 1, slip, entries: { mode: 'AND', conds: [{ type: 'vol', n: 5 }] }, exits: { mode: 'OR', conds: [{ type: 'avgPct', dir: 'up', pct: 5 }] } });
+  const a = SM.runBacktest(data, cfg(0), S), b = SM.runBacktest(data, cfg(1), S);
+  assert.equal(a.buys[0].price, 100); assert.ok(Math.abs(b.buys[0].price - 101) < 1e-9); assert.ok(Math.abs(b.trades[0].sellPrice - 108.9) < 1e-9);
+  assert.ok(b.summary.total < a.summary.total);
+});
 t('종목에 전략 기록: 새 종목은 strats 빈 배열, 매수에 strat 저장, addStrat는 같은 전략이면 갱신·사이클 누적', () => {
   const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); assert.deepEqual(st.strats, []);
   const lot = SM.addLot(st, { date: '2025-03-03', qty: 3, price: 100, strat: { id: 's1', name: '전략A', cycle: '2-1' } }, S); assert.deepEqual(lot.strat, { id: 's1', name: '전략A', cycle: '2-1' });

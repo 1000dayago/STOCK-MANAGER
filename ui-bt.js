@@ -400,7 +400,7 @@
     const all = [c].concat(rulesOf()), unlimited = !(Number(c.maxInvest) > 0) && all.some((r) => Number(r.growth) > 1 && !(Number(r.maxLots) > 0));
     return `<div class="sgrid sgrid-common">
       <label class="sg"><span>수량 단위</span><span class="sgi"><select class="inp sg-u" data-change="btTop" data-k="qtyMode" aria-label="수량 단위"><option value="shares" ${c.qtyMode !== 'amount' ? 'selected' : ''}>주</option><option value="amount" ${c.qtyMode === 'amount' ? 'selected' : ''}>금액</option></select></span></label>
-      ${f('maxInvest', '최대 투입금 (공통)', '원')}${f('cooldown', '청산 후 쉬는 날 (공통)', '일')}
+      ${f('maxInvest', '최대 투입금 (공통)', '원')}${f('cooldown', '청산 후 쉬는 날 (공통)', '일')}${f('slip', '체결 슬리피지 (매수·매도 각각 불리하게)', '%')}
     </div>${unlimited ? '<p class="hint warn">배수가 1보다 큰 규칙에 최대 횟수가 없고 최대 투입금도 0입니다. 하락이 이어지면 투입금이 끝없이 커집니다.</p>' : ''}`;
   }
   // 매수 규칙 머리줄의 설정: 수량 · 배수 · 최대 횟수 · 매수 간격 (기본 규칙은 전략 값, 추가 규칙은 규칙 값)
@@ -415,7 +415,7 @@
   const SEED_FOLDER = { 'k-bb': '과매도 반등 매매', 'k-bb-merge': '과매도 반등 매매', 'k-dip5': '과매도 반등 매매', 'k-rsi': '과매도 반등 매매', 'rsi2-a': '과매도 반등 매매', 'rsi2-b': '과매도 반등 매매', 'down-streak': '과매도 반등 매매', 'll-oops': '과매도 반등 매매', 'sw-rsi': '스윙 매매(1주)', 'sw-stoch': '스윙 매매(1주)', 'sw-low10': '스윙 매매(1주)', minervini: '돌파 매매', 'll-vb': '돌파 매매', 'up-stoch': '상승장 매매', 'up-pull': '상승장 매매', 'up-gc': '상승장 매매', 'down-stoch': '하락장 매매', 'down-ret': '하락장 매매', 'k-ma20': '이격도 매매', 'k-ma60': '이격도 매매', mg: '물타기(분할 매수)', 'mg-hi': '물타기(분할 매수)' }; // 매매법별 폴더
   const REMOVED_SEEDS = ['sw-pull']; // 재검증에서 뒤 구간 이익 조합이 6%뿐이라 뺀 기본 제공 전략(이미 가진 사용자는 목록에서 사라짐)
   const SEED_FOLDER_PREV = { 'down-streak': ['하락장 매매'] }; // 폴더가 바뀐 전략의 예전 기본 폴더(사용자가 옮기지 않았다면 새 폴더로)
-  const SEED_VER = 11; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로 · 6: 폴더(상승장·하락장·볼린저 하단·급락·저점 매수·물타기) · 7: 마크 미너비니 전략 추가 · 8: 래리 윌리엄스 전략 2개, 매매법별 폴더 · 9: 스윙(1주) 전략 3개 · 10: 전 종목 재최적화, 새 전략 4개 · 11: 14종목 재검증(전략 값 개선, 새 전략 2개, 스윙 눌림목 삭제)
+  const SEED_VER = 12; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로 · 6: 폴더(상승장·하락장·볼린저 하단·급락·저점 매수·물타기) · 7: 마크 미너비니 전략 추가 · 8: 래리 윌리엄스 전략 2개, 매매법별 폴더 · 9: 스윙(1주) 전략 3개 · 10: 전 종목 재최적화, 새 전략 4개 · 11: 14종목 재검증(전략 값 개선, 새 전략 2개, 스윙 눌림목 삭제) · 12: 슬리피지 민감도 주의 문구
   function seedStrategies() {
     const stt = A.getState(); if (!stt || !Array.isArray(stt.strategies)) return;
     if (!Array.isArray(stt.seeded)) stt.seeded = [];

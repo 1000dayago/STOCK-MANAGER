@@ -1056,7 +1056,7 @@ table.cyc table.cycmini th.c-why, table.cyc table.cycmini td.c-why { min-width: 
 .rset label.rf { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 4px; margin: 0; font-size: 12.5px; color: var(--muted); }
 .rset label.rf .inp { min-height: 28px; margin: 0; padding: 2px 6px; text-align: right; background: var(--card); }
 .rset label.rf i { font-style: normal; }
-.sgrid-common { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sgrid-common { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 /* 차트 옆 종목 이름·코드 */
 .chartbar .chartname { display: inline-flex; align-items: baseline; gap: 6px; margin-right: 4px; white-space: nowrap; }

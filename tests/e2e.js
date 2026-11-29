@@ -105,7 +105,7 @@ function fixtures() {
     ok('수급(외국인 연속 순매수) 조건 시뮬레이션 실행', typeof r === 'number' && r > 0, r);
     { // 물타기 전략(간단 입력) → 실행 → 사이클 분석 → 재생
       ok('물타기 전략 기본 문장: 30일선 상승 AND 하락 시 추가 매수 / 매도: 평단 +5%·−20%(별개로) · 최대 5회 · 금액 20만 원 · 한도 200만 원', await page.evaluate(() => { const c = SM.app.ui.bt.cfg, e = SM.exprLeaves(SM.exprOf(c.entries)).map((x) => x.type), x = SM.exprLeaves(SM.exprOf(c.exits)).map((y) => y.type + ':' + y.dir + ':' + y.pct); return e.join() === 'maSlope,dropLast' && x.join() === 'avgPct:up:5,avgPct:down:20' && String(c.maxLots) === '5' && Number(c.growth) === 2 && Number(c.qty) === 200000 && c.qtyMode === 'amount' && Number(c.maxInvest) === 2000000; }));
-      ok('공통 칸(수량 단위·최대 투입금·청산 후 쉬는 날)은 한 줄, 수량·배수·최대 횟수·간격은 매수 상자 머리줄에', await page.evaluate(() => { const cells = [...document.querySelectorAll('.sgrid .sg')].map((e) => Math.round(e.getBoundingClientRect().top)); const rs = [...document.querySelectorAll('#cnd-entries .rset [data-btc]')].map((e) => e.dataset.btc); return cells.length === 3 && new Set(cells).size === 1 && rs.join() === 'qty,growth,maxLots,minGap' && !document.querySelector('.sgrid [data-btc=qty]'); }));
+      ok('공통 칸(수량 단위·최대 투입금·청산 후 쉬는 날·슬리피지)은 한 줄, 수량·배수·최대 횟수·간격은 매수 상자 머리줄에', await page.evaluate(() => { const cells = [...document.querySelectorAll('.sgrid .sg')].map((e) => Math.round(e.getBoundingClientRect().top)); const rs = [...document.querySelectorAll('#cnd-entries .rset [data-btc]')].map((e) => e.dataset.btc); return cells.length === 4 && new Set(cells).size === 1 && rs.join() === 'qty,growth,maxLots,minGap' && !document.querySelector('.sgrid [data-btc=qty]'); }));
       if (process.env.SIM_SHOT1) await page.screenshot({ path: process.env.SIM_SHOT1, fullPage: true });
       { // 기본 제공 전략: 탭 없이 하나의 전략 화면, 물타기 기본값·예시 5가지는 ‘저장된 전략’으로 들어 있음
         ok('탭(물타기 전략·직접 조건 만들기·예시)이 없고 처음 화면은 물타기 기본값이 채워진 전략 화면', (await page.$('.ios-seg')) === null && (await page.$('[data-act=btMode2]')) === null && (await page.$('.excard')) === null && (await page.$('.cndbox.buy')) !== null && Number(await page.evaluate(() => SM.app.ui.bt.cfg.growth)) === 2);
@@ -118,7 +118,7 @@ function fixtures() {
           ok('배수 1·하락 시 추가 매수 없는 전략에서도 사이클 목록이 나옴', nr > 0 && (await page.$('table.cyc')) !== null, nr);
           if (nr) { await page.click('tr.cycrow'); await page.waitForTimeout(100); ok('사이클 줄을 누르면 세부(매수별 평단·수익)가 펼쳐짐', (await page.$eval('tr.cycdet:not([hidden])', (e) => /평단/.test(e.textContent))) === true); } }
         await page.evaluate(() => { const x = SM.app.getState().strategies.find((q) => q.id === 'seed-k-bb'); x.seedVer = 1; x.cfg.qtyMode = 'shares'; x.cfg.qty = 10; SM.app.render(); });
-        ok('예전 버전의 기본 제공 전략은 열 때 새 버전(금액 단위)으로 갱신됨', await page.evaluate(() => { const x = SM.app.getState().strategies.find((q) => q.id === 'seed-k-bb'); return x.seedVer === 11 && x.cfg.qtyMode === 'amount' && Number(x.cfg.qty) === 200000; }));
+        ok('예전 버전의 기본 제공 전략은 열 때 새 버전(금액 단위)으로 갱신됨', await page.evaluate(() => { const x = SM.app.getState().strategies.find((q) => q.id === 'seed-k-bb'); return x.seedVer === 12 && x.cfg.qtyMode === 'amount' && Number(x.cfg.qty) === 200000; }));
         ok('불러오기 목록에 물타기 기본값과 예시 20가지(재최적화·신규 전략 포함)가 들어 있음', names.some((x) => /^물타기 기본값 : /.test(x)) && names.filter((x) => /^예시 · /.test(x)).every((x) => / : /.test(x)) && names.filter((x) => /^예시 · /.test(x)).length === 21 && names.filter((x) => /^예시 · 스윙 1주/.test(x)).length === 3 && names.some((x) => /합친 고정/.test(x)) && names.filter((x) => /^예시 · 상승장/.test(x)).length === 4 && names.some((x) => /\(마크 미너비니\)/.test(x)) && names.filter((x) => /^예시 · 하락장/.test(x)).length === 2 && names.some((x) => /RSI\(2\)/.test(x)) && names.some((x) => /물타기 · 5% 하락마다/.test(x)) && names.some((x) => /5일 급락 \+ 양봉/.test(x)), names);
         if (process.env.EXT_SHOT) await page.screenshot({ path: process.env.EXT_SHOT, fullPage: false });
         const pick = (id) => page.evaluate((v) => { const sel = document.querySelector('[data-change=btStratPick]'); sel.value = v; sel.dispatchEvent(new Event('change', { bubbles: true })); }, id);
@@ -515,6 +515,12 @@ function fixtures() {
         const run = await page.evaluate(async () => { const b = SM.app.ui.bt, d = b.repo.cache['003490'].data; SM.market.KOSPI = { d: d.d.slice(), c: d.c.slice() }; b.cfg.entries.expr = { op: 'AND', items: [{ type: 'mkt', idx: 'KOSPI', ma: 'sma', n: 20, dir: 'above' }] }; b.cfg.entries.conds = SM.exprLeaves(b.cfg.entries.expr); b.cfg.rules = []; b.strategyId = ''; SM.app.render(); return SM.runBacktest(d, JSON.parse(JSON.stringify(b.cfg)), SM.app.getState().settings).error || 'ok'; });
         ok('시장 국면 조건으로 시뮬레이션이 실행됨(지수가 있을 때)', run === 'ok', run);
         await page.evaluate(() => { SM.market = {}; });
+      }
+      { // 체결 슬리피지 입력
+        ok('전략 공통 설정에 “체결 슬리피지” 입력이 있음', (await page.$('.sgrid-common [data-btc=slip]')) !== null);
+        await page.fill('.sgrid-common [data-btc=slip]', '0.3'); await page.dispatchEvent('.sgrid-common [data-btc=slip]', 'change');
+        ok('입력한 슬리피지가 전략 설정에 반영됨', (await page.evaluate(() => String(SM.app.ui.bt.cfg.slip))) === '0.3');
+        await page.evaluate(() => { SM.app.ui.bt.cfg.slip = ''; });
       }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');

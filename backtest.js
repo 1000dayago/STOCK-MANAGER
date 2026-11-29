@@ -793,7 +793,9 @@
       if (cfg.qtyMode === 'amount') return Math.floor((q0 * g) / price);
       return Math.max(1, Math.round(q0 * g));
     }
+    const slip = Math.max(0, num(cfg.slip, 0)) / 100; // 체결 슬리피지: 매수는 불리하게 높게, 매도는 낮게 체결된다고 가정(%)
     function execBuy(i, price, wc, base, rk) {
+      price = price * (1 + slip);
       const qty = buyQty(price, base, rk);
       if (!(qty > 0)) return;
       const fee = qty * price * (rates.buyFee / 100);
@@ -811,6 +813,7 @@
         cyc.buys.push({ lot: lotNo, i, date: data.d[i], seq, price, qty, cumQty: q, cost: invested(), avg: cost / q, close: data.c[i], why: wc || [] }); } // why: 이 매수가 나온 날 참이었던 매수 조건들
     }
     function execSell(lot, i, price, reason, wc) {
+      price = price * (1 - slip);
       const k = open.indexOf(lot);
       if (k < 0) return;
       open.splice(k, 1);
@@ -1110,6 +1113,9 @@
     'k-ma60': '14종목 앞 70% +26.8% (이익 13/14종목) · 뒤 30% +24.0% (이익 11/12종목) | 전체 기간 대한항공 +42.1% (23회) · 산일전기 +0.4% (19회) · 한국전력 +30.2% (28회) · 삼성전자 +22.4% (19회) · 셀트리온 +46.0% (22회) · 에코프로비엠 +63.9% (57회) · 애경케미칼 +61.9% (31회) · 한온시스템 −31.9% (20회) · 삼성바이오로직스 +37.2% (7회) · 삼성SDI +63.3% (23회) · 포스코인터내셔널 +89.3% (45회) · 포스코퓨처엠 +90.2% (57회) · LG전자 +35.1% (33회) · 카카오뱅크 +36.6% (19회) | 14종목 손익 합 1086만 · 최대 손실폭 합 -900만',
     'mg-hi': '14종목 앞 70% +54.2% (이익 12/14종목) · 뒤 30% +34.7% (이익 11/13종목) | 전체 기간 대한항공 +28.1% (18회) · 산일전기 +100.6% (64회) · 한국전력 −0.6% (17회) · 삼성전자 +87.8% (43회) · 셀트리온 +165.6% (54회) · 에코프로비엠 +152.4% (74회) · 애경케미칼 +29.3% (30회) · 한온시스템 +32.6% (42회) · 삼성바이오로직스 +19.9% (5회) · 삼성SDI +52.9% (29회) · 포스코인터내셔널 +46.1% (28회) · 포스코퓨처엠 +277.5% (115회) · LG전자 +127.6% (49회) · 카카오뱅크 −67.3% (5회) | 14종목 손익 합 1409만 · 최대 손실폭 합 -1006만' };
   EXAMPLES.forEach((e) => { e.res = EX_RES[e.id] || ''; });
+  // 체결 슬리피지(매수·매도 각각 불리하게) 0% → 0.3%일 때 14종목 이익 합계(만 원): 잦은 매매 전략은 체결 비용에 크게 흔들림(나머지는 6~25% 감소)
+  const SLIP_RES = { 'll-vb': [4799, -299], 'll-oops': [1701, -175], 'sw-low10': [1131, -21], 'sw-rsi': [687, 5], 'down-streak': [1333, 157] };
+  EXAMPLES.forEach((e) => { const r = SLIP_RES[e.id]; if (r) e.note += ` ｜ 주의: 체결 슬리피지 0.3%(매수·매도 각각)를 가정하면 14종목 이익 합계가 ${r[0].toLocaleString('en-US')}만 → ${r[1].toLocaleString('en-US')}만 원으로 줄어 비용에 약한 전략입니다(과거 시험값)`; });
   Object.assign(SM, { EXAMPLES });
 
   /* ---------- 액면분할·병합 보정(수정주가) ----------
