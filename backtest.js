@@ -433,6 +433,9 @@
     retN: { use: 'both', group: '가격 흐름', label: 'N일 전 대비 종가 등락률', params: [{ k: 'n', label: '며칠 전과(일)', def: 5 }, { k: 'op', label: '조건', def: 'lte', opts: [['lte', '이하'], ['gte', '이상']] }, { k: 'v', label: '등락률 %', def: -5 }] },
     streakDays: { use: 'both', group: '가격 흐름', label: 'N일 연속 상승·하락 (종가)', params: [{ k: 'n', label: '연속 일수', def: 3 }, { k: 'dir', label: '방향', def: 'down', opts: [['up', '상승'], ['down', '하락']] }] },
     gapOpen: { use: 'both', group: '가격 흐름', label: '갭 (시가가 전일 종가 대비 N% 이상 벌어짐)', params: [{ k: 'dir', label: '방향', def: 'down', opts: [['up', '갭 상승'], ['down', '갭 하락']] }, { k: 'pct', label: '갭 %', def: 2 }] },
+    volBreak: { use: 'entry', group: '가격 흐름', label: '변동성 돌파: 시가 + 전일 변동폭 × K 에 닿으면 그 가격에 매수 (래리 윌리엄스)', params: [{ k: 'k', label: 'K (전일 고가−저가의 몇 배)', def: 0.5 }] },
+    oops: { use: 'entry', group: '가격 흐름', label: 'Oops 패턴: 전일 저가보다 낮게 시작했다가 전일 저가로 회복하면 그 가격에 매수 (래리 윌리엄스)', params: [] },
+    weekday: { use: 'both', group: '가격 흐름', label: '요일 (월~금 중 하루)', params: [{ k: 'day', label: '요일', def: '1', opts: [['1', '월요일'], ['2', '화요일'], ['3', '수요일'], ['4', '목요일'], ['5', '금요일']] }] },
     nearHigh: { use: 'both', group: '가격 흐름', label: 'N일 고점 근처 (고점 대비 X% 이내)', params: [{ k: 'n', label: '기간(일, 250 = 52주)', def: 250 }, { k: 'pct', label: '고점 대비 % 이내', def: 25 }] },
     fromHigh: { use: 'both', group: '가격 흐름', label: 'N일 고점 대비 X% 이상 하락 (낙폭)', params: [{ k: 'n', label: '기간(일)', def: 60 }, { k: 'pct', label: '하락 %', def: 15 }] },
     fromLow: { use: 'both', group: '가격 흐름', label: 'N일 저점 대비 X% 이상 반등', params: [{ k: 'n', label: '기간(일)', def: 20 }, { k: 'pct', label: '반등 %', def: 10 }] },
@@ -442,6 +445,7 @@
     tp: { use: 'exit', group: '청산', dyn: true, label: '순번별 목표수익 % 도달 시 그 순번 매도', params: [{ k: 'pct', label: '수익률 %', def: 10 }] },
     sl: { use: 'exit', group: '청산', dyn: true, label: '순번별 손절 % 도달 시 그 순번 매도', params: [{ k: 'pct', label: '손실률 %', def: 10 }] },
     trail: { use: 'exit', group: '청산', dyn: true, label: '순번별 고점 대비 N% 하락(트레일링 스탑)', params: [{ k: 'pct', label: '하락률 %', def: 8 }] },
+    nextDay: { use: 'exit', group: '청산', dyn: true, label: '돌파·Oops 매수 다음 날 청산 (다음 날 시가 또는 당일 종가)', params: [{ k: 'at', label: '청산 시점', def: 'open', opts: [['open', '다음 날 시가'], ['close', '당일 종가']] }] },
     holdDays: { use: 'exit', group: '청산', dyn: true, label: '순번별 N일 보유 후 매도', params: [{ k: 'n', label: '보유일(거래일)', def: 20 }] },
     avgPct: { use: 'exit', group: '청산', dyn: true, label: '전체 평단 대비 ±N% 도달 시 전량 매도', params: [{ k: 'dir', label: '방향', def: 'up', opts: [['up', '수익(+)'], ['down', '손절(-)']] }, { k: 'pct', label: '%', def: 10 }] },
   };
@@ -488,6 +492,9 @@
       case 'retN': { const k = Math.max(1, Math.floor(num(p.n, 5))), v = num(p.v, -5); for (let i = k; i < n; i++) { const r = (data.c[i] / data.c[i - k] - 1) * 100; out[i] = p.op === 'gte' ? r >= v : r <= v; } break; }
       case 'streakDays': { const k = Math.max(1, Math.floor(num(p.n, 3))); let run = 0; for (let i = 1; i < n; i++) { run = (p.dir === 'up' ? data.c[i] > data.c[i - 1] : data.c[i] < data.c[i - 1]) ? run + 1 : 0; out[i] = run >= k; } break; }
       case 'gapOpen': { const t = num(p.pct, 2); for (let i = 1; i < n; i++) { const g = (data.o[i] / data.c[i - 1] - 1) * 100; out[i] = p.dir === 'up' ? g >= t : g <= -t; } break; }
+      case 'volBreak': { const k = num(p.k, 0.5); for (let i = 1; i < n; i++) { const rng = data.h[i - 1] - data.l[i - 1]; out[i] = rng > 0 && data.h[i] >= data.o[i] + k * rng; } break; } // 당일 고가가 시가 + K×전일 변동폭에 닿음(그 가격에 체결 가정)
+      case 'oops': { for (let i = 1; i < n; i++) out[i] = data.o[i] < data.l[i - 1] && data.h[i] >= data.l[i - 1]; break; } // 전일 저가보다 낮게 시작했다가 전일 저가를 회복
+      case 'weekday': { const w = Number(p.day) || 1; for (let i = 0; i < n; i++) out[i] = new Date(data.d[i] + 'T00:00:00Z').getUTCDay() === w; break; }
       case 'nearHigh': { const k = Math.max(2, Math.floor(num(p.n, 250))), t = num(p.pct, 25) / 100; for (let i = k - 1; i < n; i++) { let hi = -Infinity; for (let j = i - k + 1; j <= i; j++) if (data.h[j] > hi) hi = data.h[j]; out[i] = data.c[i] >= hi * (1 - t); } break; } // 52주 고점 근처(미너비니 추세 템플릿 7번)
       case 'fromHigh': { const k = Math.max(2, Math.floor(num(p.n, 60))), t = num(p.pct, 15) / 100; for (let i = k - 1; i < n; i++) { let hi = -Infinity; for (let j = i - k + 1; j <= i; j++) if (data.h[j] > hi) hi = data.h[j]; out[i] = data.c[i] <= hi * (1 - t); } break; }
       case 'fromLow': { const k = Math.max(2, Math.floor(num(p.n, 20))), t = num(p.pct, 10) / 100; for (let i = k - 1; i < n; i++) { let lo = Infinity; for (let j = i - k + 1; j <= i; j++) if (data.l[j] < lo) lo = data.l[j]; out[i] = data.c[i] >= lo * (1 + t); } break; }
@@ -623,12 +630,13 @@
     const rset = (o, d) => ({ qty: num(o.qty, d.qty), growth: num(o.growth, d.growth) > 0 ? num(o.growth, d.growth) : 1, maxLots: Math.floor(num(o.maxLots, d.maxLots)), minGap: Math.max(0, Math.floor(num(o.minGap, d.minGap))) });
     const base0 = rset(cfg, { qty: 1, growth: 1, maxLots: 0, minGap: 0 });
     const rules = [Object.assign({ expr: eExpr }, base0)].concat((Array.isArray(cfg.rules) ? cfg.rules : []).map((r) => Object.assign({ expr: exprOf(r) }, rset(r, base0))));
-    rules.forEach((r, k) => { r.k = k; r.last = -1e9; });
-    rules.forEach((r) => { r.leaves = exprLeaves(r.expr).filter((c) => COND_DEFS[c.type] && COND_DEFS[c.type].use !== 'exit'); });
+    rules.forEach((r, k) => { r.k = k; r.last = -1e9; }); 
+    rules.forEach((r) => { r.leaves = exprLeaves(r.expr).filter((c) => COND_DEFS[c.type] && COND_DEFS[c.type].use !== 'exit'); r.trigLeaf = r.leaves.find((c) => c.type === 'volBreak' || c.type === 'oops') || null; }); // 돌파·Oops 규칙: 장중 가격(돌파 가격)에 체결, 나머지 조건은 전일 기준
     const entryConds = [...new Set([].concat(...rules.map((r) => r.leaves)))];
     const exitConds = exprLeaves(xExpr).filter((c) => COND_DEFS[c.type] && COND_DEFS[c.type].use !== 'entry');
     const errors = [];
     const allConds = entryConds.concat(exitConds);
+    if (!data.hasHL && entryConds.some((c) => c.type === 'volBreak' || c.type === 'oops')) errors.push('시가·고가·저가가 있는 데이터가 필요합니다(변동성 돌파·Oops 조건).');
     if (!data.hasVol && allConds.some((c) => ['vol', 'volRatio', 'volPrev', 'volChange', 'volMa', 'dropVol'].includes(c.type) || (c.type === 'flow' && ['ratio'].includes(c.mode)))) errors.push('거래량 데이터가 없어 거래량 조건을 쓸 수 없습니다.');
     for (const c of allConds) {
       if (isFlowType(c)) {
@@ -644,7 +652,7 @@
     const exitStaticConds = exitConds.filter((c) => !isDyn(c)), exitStaticSet = new Set(exitStaticConds), exitArr = new Map(); // 순번별·평단 조건(손절·목표 등)은 식 밖에서 따로 도달하면 매도
     for (const c of exitStaticConds) exitArr.set(c, condArr(data, c, ctx));
     const exitSig = Array.from({ length: n }, (_, i) => !!evalExpr(xExpr, (c) => exitArr.get(c)[i], exitStaticSet));
-    const dyn = (t) => exitConds.filter((c) => c.type === t);
+    const dyn = (t) => exitConds.filter((c) => c.type === t), ndC = dyn('nextDay')[0] || null;
     const tpC = dyn('tp'), slC = dyn('sl'), trC = dyn('trail'), hdC = dyn('holdDays'), apC = dyn('avgPct');
 
     const from = cfg.from || data.d[0], to = cfg.to || data.d[n - 1];
@@ -713,7 +721,7 @@
       const d = data.d[i];
       const inP = d >= from && d <= to;
       if (d > to) break;
-      if (!fillClose && pending.length) {
+      if (pending.length) { // (당일 종가 체결 방식에서는 돌파 매수 뒤 ‘다음 날 시가 청산’ 예약만 들어 있음)
         const orders = pending; pending = [];
         for (const o of orders) { if (o.t === 'buy') execBuy(i, data.o[i], o.wc, o.qty, o.rule); else execSell(o.lot, i, data.o[i], o.why, o.wc); }
       }
@@ -751,13 +759,22 @@
       const holdNow = open.length - sellOrders.length + pendBuys > 0; // 쉬는 날 규칙: 보유가 없을 때는 마지막 청산 뒤 cooldown일(공통), 보유 중에는 그 규칙의 마지막 매수 뒤 minGap일이 지나야 매수
       const alive = (k) => open.filter((l) => (l.rule || 0) === k && !sellOrders.some((o) => o.lot === l)).length + pending.filter((o) => o.t === 'buy' && (o.rule || 0) === k).length;
       const okRule = (r) => !(r.minGap > 0 && holdNow && i - r.last < r.minGap) && (r.maxLots <= 0 || alive(r.k) < r.maxLots);
-      const hit = rules.filter((r) => !!evalExpr(r.expr, leafOn, entrySet) && okRule(r)), sig = hit.length > 0, ruleQty = sig ? Math.max(...hit.map((r) => r.qty)) : 0, winners = hit.filter((r) => r.qty === ruleQty);
+      const leafFor = (r) => (!r.trigLeaf ? leafOn : (cd) => (cd.type === 'volBreak' || cd.type === 'oops' ? entryArr.get(cd)[i] : entryArr.has(cd) ? (i > 0 ? entryArr.get(cd)[i - 1] : false) : entryDyn(cd, i))); // 돌파 규칙: 돌파 조건만 오늘 값, 나머지 정적 조건은 전일 값(미래 정보 방지)
+      const hit = rules.filter((r) => !!evalExpr(r.expr, leafFor(r), entrySet) && okRule(r)), sig = hit.length > 0, ruleQty = sig ? Math.max(...hit.map((r) => r.qty)) : 0, winners = hit.filter((r) => r.qty === ruleQty);
       const rest = cooldown > 0 && !holdNow && i - lastCloseIdx < cooldown;
       const canBuy = sig && !sellAll && !rest;
-      const orders = sellOrders.slice();
-      if (canBuy) orders.push({ t: 'buy', qty: ruleQty, rule: winners[0].k, wc: [...new Set([].concat(...winners.map((r) => r.leaves)))].filter(leafOn).map((cd) => Object.assign({}, cd)) });
+      const orders = sellOrders.slice(); let trigBuy = null;
+      if (canBuy) {
+        const w0 = winners[0], bo = { t: 'buy', qty: ruleQty, rule: w0.k, wc: [...new Set([].concat(...winners.map((r) => r.leaves)))].filter(leafFor(w0)).map((cd) => Object.assign({}, cd)) };
+        if (w0.trigLeaf && entryArr.get(w0.trigLeaf)[i]) trigBuy = bo; else orders.push(bo); // 돌파 조건이 참이면 장중 돌파 가격에 바로 체결, 그렇지 않으면(다른 가지로 참) 기존 방식
+      }
       if (fillClose) { for (const o of orders) { if (o.t === 'buy') execBuy(i, c, o.wc, o.qty, o.rule); else execSell(o.lot, i, c, o.why, o.wc); } }
       else if (i < n - 1 && data.d[i + 1] <= to) pending.push(...orders);
+      if (trigBuy) { // 돌파 가격 체결(낙관적 가정: 슬리피지 없음). 다음 날 청산 옵션이 있으면 바로 예약
+        const lf = rules[trigBuy.rule].trigLeaf, px = lf.type === 'oops' ? data.l[i - 1] : data.o[i] + num(lf.k, 0.5) * (data.h[i - 1] - data.l[i - 1]), before = open.length;
+        execBuy(i, px, trigBuy.wc, trigBuy.qty, trigBuy.rule);
+        if (open.length > before && ndC) { const lot = open[open.length - 1]; if (ndC.at === 'close') execSell(lot, i, c, '당일 종가 청산', [Object.assign({}, ndC)]); else if (i < n - 1 && data.d[i + 1] <= to) pending.push({ t: 'sell', lot, why: '다음 날 시가 청산', wc: [Object.assign({}, ndC)] }); }
+      }
       let unrl = 0;
       for (const l of open) unrl += (c - l.price) * l.qty - l.fee;
       equity.push({ i, d, v: realized + unrl });
@@ -912,6 +929,10 @@
       spec: { entries: [['priceMa', { n: 60, dir: 'above' }], ['maSlope', { n: 60, k: 5, dir: 'up' }], ['maCross', { s: 5, l: 20, dir: 'up' }]], exits: [['rsi', { op: 'gte', v: 70 }]] } },
     { id: 'minervini', when: '이미 강하다고 판단한 상승 종목에서 신고가 돌파를 노릴 때', name: '상승장 · 추세 템플릿 + 신고가 돌파 (마크 미너비니)', note: '마크 미너비니(SEPA)의 추세 템플릿을 앱 조건으로 옮긴 것: 종가가 200일선·50일선 위, 50>150>200일선 정배열, 200일선 22일간 상승, 52주 저점 +30% 이상, 52주 고점의 25% 이내에서 60일 신고가를 거래량 50일 평균의 1.4배로 돌파하면 50만 원씩(최대 3회, 한도 200만 원). 손절은 평단 −8%, 종가가 50일선 아래로 내려가면 매도. 원래 전략의 상대강도(RS) 순위·VCP 패턴·실적 필터는 없음. 승률은 40%대로 낮고 상승이 큰 종목(삼성전자·에코프로비엠)에서만 크게 벌며, 횡보·하락 종목에서는 손실',
       spec: { set: { qty: 500000, maxLots: 3 }, entries: [['priceMa', { n: 200, dir: 'above' }], ['maAlign', { s: 50, m: 150, l: 200, dir: 'up' }], ['priceMa', { n: 50, dir: 'above' }], ['maSlope', { n: 200, k: 22, dir: 'up' }], ['fromLow', { n: 250, pct: 30 }], ['nearHigh', { n: 250, pct: 25 }], ['breakout', { n: 60, dir: 'high' }], ['volMa', { n: 50, dir: 'above', x: 1.4 }]], exits: [['avgPct', { dir: 'down', pct: 8 }], ['priceMa', { n: 50, dir: 'below' }]] } },
+    { id: 'll-vb', when: '변동성이 큰 종목을 20일선 위에서 하루~이틀 단기로 노릴 때(비용·체결 가정에 민감)', name: '돌파 · 변동성 돌파 K 0.7 + 20일선 위 (래리 윌리엄스)', note: '래리 윌리엄스의 변동성 돌파: 당일 가격이 시가 + 전일 변동폭(고가−저가) × 0.7에 닿으면 그 가격에 20만 원 매수하고 다음 날 시가에 청산. 전일 종가가 20일선 위일 때만(돌파 조건 외의 조건은 전일 기준). 한 번에 1회 매수. ※ 돌파 가격에 슬리피지 없이 체결된다는 낙관적 가정이고 수수료·세금은 반영됨. 거래가 종목당 70~300회로 많아서 비용에 매우 민감: K를 0.5로 낮추거나 20일선 필터를 빼면 결과가 크게 나빠짐. 실제로는 장중 자동 매매가 필요',
+      spec: { set: { qty: 200000, maxLots: 1, minGap: 0 }, entries: [['volBreak', { k: 0.7 }], ['priceMa', { n: 20, dir: 'above' }]], exits: [['nextDay', { at: 'open' }]] } },
+    { id: 'll-oops', when: '갭하락 뒤 전일 저가를 되찾는 반전을 노릴 때(근거 약함, 참고용)', name: '반등 · Oops 패턴 → 평단 +3% 또는 3일 보유 (래리 윌리엄스)', note: '래리 윌리엄스의 Oops 패턴: 전일 저가보다 낮게 시작했다가 전일 저가를 되찾으면 그 가격에 20만 원 매수, 평단 +3% 또는 3일 보유 후 매도. ※ 이 6종목에서는 근거가 약함: 6종목 합계로 앞 구간 −3%(4/6종목 이익), 뒤 구간 +12%(5/6종목 이익)이지만 한국전력·대한항공은 큰 손실이고 거래 횟수가 많아 비용 영향이 큼. 다음 날 시가 청산·당일 종가 청산은 모두 손실이었음. 돌파 가격 체결은 낙관적 가정',
+      spec: { set: { qty: 200000, maxLots: 1, minGap: 0 }, entries: [['oops', {}]], exits: [['avgPct', { dir: 'up', pct: 3 }], ['holdDays', { n: 3 }]] } },
     { id: 'down-stoch', when: '역배열(20일선 < 60일선 < 120일선)로 빠지는 종목의 짧은 반등', name: '하락장 · 역배열 과매도(스토캐스틱 10 이하 + 양봉) → 평단 +5%', note: '이동평균이 역배열일 때 스토캐스틱 10 이하 + 3일 안 양봉이면 20만 원씩(최대 4회), 평단 +5%에 전량 매도. 하락장 전략은 앞 구간 상위 25개가 뒤 구간에서 대부분 손실이어서, 앞·뒤 두 구간을 모두 보고 고름(선택 편향 있음). 손절을 넣으면 오히려 나빠짐',
       spec: { entries: [['maAlign', { s: 20, m: 60, l: 120, dir: 'down' }], ['stoch', { op: 'lte', v: 10 }], UPC], exits: [['avgPct', { dir: 'up', pct: 5 }]] } },
     { id: 'down-streak', when: '120일선이 내려가는 종목에서 연속 하락 뒤 기술적 반등', name: '하락장 · 4일 연속 하락 → 평단 +5% · 20일 보유 제한', note: '120일선이 10일 전보다 낮을 때 4일 연속 하락하면 20만 원씩(최대 4회), 평단 +5% 또는 20일 보유하면 매도. 앞·뒤 두 구간을 보고 고름(선택 편향 있음). 3일·5일 연속으로 바꾸면 약해지고, 120일선 조건을 빼도 비슷하거나 더 나아서 하락장 전용 효과는 약함',
@@ -932,6 +953,8 @@
     'up-stoch': '한국전력 앞 +0.6% (25회) · 뒤 +67.1% (18회) | 전체 기간 대한항공 +53.3% (35회) · 산일전기 +87.2% (11회) · 한국전력 +68.2% (43회) · 삼성전자 +99.8% (45회) · 셀트리온 +64.9% (25회) · 에코프로비엠 +56.1% (25회) | 6종목 손익 합 285만 · 최대 손실폭 합 -116만',
     'up-gc': '한국전력 앞 +6.2% (17회) · 뒤 +27.7% (11회) | 전체 기간 대한항공 +35.9% (26회) · 산일전기 +52.4% (7회) · 한국전력 +20.4% (28회) · 삼성전자 +62.3% (32회) · 셀트리온 +19.8% (17회) · 에코프로비엠 +47.5% (10회) | 6종목 손익 합 128만 · 최대 손실폭 합 -67만',
     'minervini': '한국전력 앞 −8.1% (2회) · 뒤 +32.2% (8회) | 전체 기간 대한항공 −27.3% (10회) · 산일전기 −17.8% (7회) · 한국전력 +26.7% (10회) · 삼성전자 +111.1% (17회) · 셀트리온 −2.3% (8회) · 에코프로비엠 +117.3% (15회) | 6종목 손익 합 307만 · 최대 손실폭 합 -316만',
+    'll-vb': '한국전력 앞 +16.9% (189회) · 뒤 −9.4% (111회) | 전체 기간 대한항공 +39.2% (288회) · 산일전기 +18.7% (74회) · 한국전력 +7.5% (300회) · 삼성전자 +75.1% (305회) · 셀트리온 +42.3% (174회) · 에코프로비엠 +141.4% (219회) | 6종목 손익 합 65만 · 최대 손실폭 합 -29만',
+    'll-oops': '한국전력 앞 −50.9% (106회) · 뒤 +26.2% (37회) | 전체 기간 대한항공 −52.4% (178회) · 산일전기 +27.1% (35회) · 한국전력 −37.7% (143회) · 삼성전자 +8.2% (219회) · 셀트리온 +13.5% (107회) · 에코프로비엠 +86.8% (134회) | 6종목 손익 합 15만 · 최대 손실폭 합 -73만',
     'down-stoch': '한국전력 앞 +33.3% (14회) · 뒤 +19.8% (7회) | 전체 기간 대한항공 +28.3% (14회) · 산일전기 +8.8% (3회) · 한국전력 +47.7% (21회) · 삼성전자 +21.3% (16회) · 셀트리온 +32.6% (11회) · 에코프로비엠 +40.2% (19회) | 6종목 손익 합 95만 · 최대 손실폭 합 -51만',
     'down-streak': '한국전력 앞 +20.4% (44회) · 뒤 +4.4% (5회) | 전체 기간 대한항공 +36.0% (31회) · 산일전기 +6.6% (1회) · 한국전력 +24.6% (49회) · 삼성전자 +3.0% (28회) · 셀트리온 +22.1% (23회) · 에코프로비엠 +37.8% (15회) | 6종목 손익 합 54만 · 최대 손실폭 합 -35만',
     'k-dip5': '한국전력 앞 +7.1% (17회) · 뒤 +36.1% (19회) | 전체 기간 대한항공 +37.7% (42회) · 산일전기 +3.8% (24회) · 한국전력 +35.3% (36회) · 삼성전자 +28.7% (25회) · 셀트리온 +38.8% (31회) · 에코프로비엠 +80.6% (72회) | 6종목 손익 합 272만 · 최대 손실폭 합 -139만 | 같은 조건 규칙 2 없이 항상 20만 원: 한국전력 +69.9%',

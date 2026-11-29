@@ -296,7 +296,7 @@ t('규칙별 수량: 규칙마다 수량이 다르고, 같은 날 여러 규칙�
   assert.deepEqual(SM.runBacktest(d, Object.assign({}, cfg, { rules: [Object.assign({}, cfg.rules[0], { minGap: 5 })] }), S).buys.map((b) => b.qty), [5, 20, 5]);
 });
 t('기본 제공 예시: 금액 단위·한도 200만, 볼린저 합친 고정은 두 묶음 OR, 모두 실행 가능', () => {
-  assert.equal(SM.EXAMPLES.length, 11);
+  assert.equal(SM.EXAMPLES.length, 13);
   for (const e of SM.EXAMPLES) { const c = e.mk(); assert.equal(c.qtyMode, 'amount'); assert.equal(c.qty, e.id === 'minervini' ? 500000 : 200000); assert.equal(c.maxInvest, 2000000); assert(e.res && /한국전력/.test(e.res), e.id); }
   const m = SM.EXAMPLES.find((e) => e.id === 'k-bb-merge').mk(), ex = SM.exprOf(m.entries);
   assert.equal(ex.op, 'OR'); assert.equal(ex.items.length, 2); assert(ex.items.every((g) => g.op === 'AND' && g.items.length === 2)); assert.equal(m.rules.length, 0);
@@ -320,6 +320,37 @@ t('고점 근처(nearHigh): N일 고점 대비 X% 이내일 때 참, 마크 미�
   const m = SM.EXAMPLES.find((e) => e.id === 'minervini'); assert(m && /\(마크 미너비니\)$/.test(m.name));
   const c = m.mk(), types = SM.exprLeaves(SM.exprOf(c.entries)).map((x) => x.type); assert(['priceMa', 'maAlign', 'maSlope', 'fromLow', 'nearHigh', 'breakout', 'volMa'].every((t) => types.includes(t)), types.join());
   assert.deepEqual(SM.exprLeaves(SM.exprOf(c.exits)).map((x) => x.type), ['avgPct', 'priceMa']); assert(!SM.runBacktest(d, c, S).error || /기간|데이터/.test(SM.runBacktest(d, c, S).error));
+});
+t('래리 윌리엄스 조건: 변동성 돌파는 돌파 가격에 체결·다음 날 시가 청산, Oops는 전일 저가에 체결, 요일 조건', () => {
+  const rows = [ // 날짜, 시가, 고가, 저가, 종가
+    ['2025-03-03', 100, 110, 90, 105], ['2025-03-04', 106, 120, 104, 118], ['2025-03-05', 119, 125, 115, 120], ['2025-03-06', 110, 118, 108, 112], ['2025-03-07', 112, 113, 100, 101], ['2025-03-10', 98, 108, 97, 107], ['2025-03-11', 108, 109, 106, 108]];
+  const d = { d: rows.map((r) => r[0]), o: rows.map((r) => r[1]), h: rows.map((r) => r[2]), l: rows.map((r) => r[3]), c: rows.map((r) => r[4]), v: rows.map(() => 1000), hasVol: true, hasHL: true };
+  const mk = (e, x) => Object.assign(SM.blankCfg(), { fill: 'nextOpen', qty: 1, growth: 1, maxLots: 1, minGap: 0, rates: undefined, entries: { mode: 'AND', conds: e }, exits: { mode: 'OR', conds: x } });
+  const S0 = Object.assign({}, S, { fees: undefined });
+  // 변동성 돌파 K=0.5: 3/4 — 시가 106 + 0.5×(110−90)=116 ≤ 고가 120 → 116에 체결(그 날 종가 118이 아님), 다음 날(3/5) 시가 119에 청산
+  let r = SM.runBacktest(d, mk([{ type: 'volBreak', k: 0.5 }], [{ type: 'nextDay', at: 'open' }]), S0);
+  const b = r.buys.find((x) => x.i === 1); assert(b && Math.abs(b.price - 116) < 1e-9, JSON.stringify(r.buys));
+  const t0 = r.trades.find((x) => x.buyDate === '2025-03-04'); assert(t0 && t0.sellDate === '2025-03-05' && Math.abs(t0.sellPrice - 119) < 1e-9, JSON.stringify(r.trades.slice(0, 2)));
+  // 체결 방식이 ‘당일 종가’여도 돌파 매수는 돌파 가격, 다음 날 시가 청산 예약은 동작
+  r = SM.runBacktest(d, Object.assign(mk([{ type: 'volBreak', k: 0.5 }], [{ type: 'nextDay', at: 'open' }]), { fill: 'close' }), S0); const t2 = r.trades.find((x) => x.buyDate === '2025-03-04'); assert(t2 && t2.sellDate === '2025-03-05' && Math.abs(t2.sellPrice - 119) < 1e-9 && Math.abs(r.buys.find((x) => x.i === 1).price - 116) < 1e-9, JSON.stringify(r.trades.slice(0, 2)));
+  // 당일 종가 청산
+  r = SM.runBacktest(d, mk([{ type: 'volBreak', k: 0.5 }], [{ type: 'nextDay', at: 'close' }]), S0); const t1 = r.trades.find((x) => x.buyDate === '2025-03-04'); assert(t1 && t1.sellDate === '2025-03-04' && Math.abs(t1.sellPrice - 118) < 1e-9, JSON.stringify(r.trades.slice(0, 2)));
+  // 돌파 규칙의 다른 조건은 전일 기준: ‘전일 종가가 100 초과’는 3/4에 전일(3/3) 종가 105로 참, ‘전일 종가가 110 초과’는 거짓
+  assert(SM.runBacktest(d, mk([{ type: 'volBreak', k: 0.5 }, { type: 'candle', dir: 'up', pct: 1 }], [{ type: 'nextDay', at: 'open' }]), S0).buys.some((x) => x.i === 1), '전일(3/3)이 양봉이면 3/4 돌파 매수');
+  assert(!SM.runBacktest(d, mk([{ type: 'volBreak', k: 0.5 }, { type: 'candle', dir: 'down', pct: 1 }], [{ type: 'nextDay', at: 'open' }]), S0).buys.some((x) => x.i === 1), '전일이 음봉이 아니면 매수 안 함');
+  // Oops: 3/10 시가 98 < 전일(3/7) 저가 100 이고 고가 108 ≥ 100 → 100에 체결
+  r = SM.runBacktest(d, mk([{ type: 'oops' }], [{ type: 'nextDay', at: 'close' }]), S0); const ob = r.buys.find((x) => x.i === 5); assert(ob && Math.abs(ob.price - 100) < 1e-9, JSON.stringify(r.buys));
+  // 요일(월=1): 3/3, 3/10 이 월요일
+  assert.deepEqual(SM.signalStats(d, { expr: { op: 'AND', items: [{ type: 'weekday', day: '1' }] } }).leaves[0].days, 2);
+  // 고가·저가가 없는 데이터는 사전 오류
+  assert(SM.runBacktest(Object.assign({}, d, { hasHL: false }), mk([{ type: 'volBreak', k: 0.5 }], [{ type: 'nextDay', at: 'open' }]), S0).error);
+});
+t('기본 제공 전략 폴더: 매매법별 폴더 매핑이 모든 예시를 덮음(미분류 없음)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'ui-bt.js'), 'utf8'), m = src.match(/const SEED_FOLDER = \{([^}]*)\}/); assert(m);
+  const map = Object.fromEntries([...m[1].matchAll(/'?([\w-]+)'?:\s*'([^']+)'/g)].map((x) => [x[1], x[2]]));
+  for (const e of SM.EXAMPLES) assert(map[e.id], e.id + ' 폴더 없음'); assert(map.mg);
+  assert.deepEqual([...new Set(Object.values(map))].sort(), ['과매도 반등 매매', '돌파 매매', '물타기(분할 매수)', '상승장 매매', '이격도 매매', '하락장 매매']);
+  assert(['minervini', 'll-vb'].every((id) => map[id] === '돌파 매매'));
 });
 t('재생: cutRaw는 모든 배열을 같은 길이로 자름', () => {
   const raw = { d: ['2025-01-01', '2025-01-02', '2025-01-03'], o: [1, 2, 3], h: [1, 2, 3], l: [1, 2, 3], c: [1, 2, 3], v: [1, 1, 1], frgn: [5, null, 7], hasVol: true, flowUnit: 'shares' };
