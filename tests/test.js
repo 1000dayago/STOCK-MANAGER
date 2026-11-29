@@ -407,6 +407,17 @@ t('오늘 할 일 주문표: 겹침순 정렬, 총 한도·종목당 한도 반�
   r = SM.buildOrderSheet(buys, { budget: 450000, per: 0, invested: 400000 }); assert.equal(r.buys.length, 1); assert.equal(r.buys[0].qty, 5); assert.equal(r.skipped.length, 2);
   assert.equal(SM.normalizeState({ settings: { todoBudget: '3000000', todoPer: -5 } }).settings.todoBudget, 3000000); assert.equal(SM.normalizeState({}).settings.todoPer, 0);
 });
+t('전략별 실제 성과 장부: 순번의 전략 기준 집계, 승률·손익비, 매도 사유, 보유 중 평가', () => {
+  const stt = SM.newState(); const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); stt.stocks.push(st);
+  const a = SM.addLot(st, { date: '2025-03-03', qty: 10, price: 100, strat: { id: 's1', name: '전략A' } }, stt.settings), b = SM.addLot(st, { date: '2025-03-03', qty: 10, price: 100, strat: { id: 's1', name: '전략A' } }, stt.settings), c = SM.addLot(st, { date: '2025-03-03', qty: 10, price: 100 }, stt.settings), d = SM.addLot(st, { date: '2025-03-03', qty: 10, price: 100, strat: { id: 's2', name: '전략B' } }, stt.settings);
+  const sell = (lot, price, reason) => SM.recordSale(st, SM.computeSale(st, [{ lotId: lot.id, qty: 10 }], { date: '2025-03-13', price, fx: 1 }, stt.settings), reason);
+  sell(a, 120, '목표 도달'); sell(b, 90, '손절'); sell(c, 110);
+  st.price = 130;
+  const L = SM.stratLedger(stt), A1 = L.rows.find((r) => r.key === 's1'), B1 = L.rows.find((r) => r.key === 's2'), N = L.rows.find((r) => r.name === '(전략 미기록)');
+  assert.equal(A1.lines, 2); assert.equal(A1.wins, 1); assert.equal(A1.winRate, 0.5); assert.ok(A1.pf > 1 && A1.pf < 3); assert.equal(Math.round(A1.avgDays), 10);
+  assert.equal(N.lines, 1); assert.equal(B1.lines, 0); assert.equal(B1.openLots, 1); assert.equal(Math.round(B1.unrl), 300); assert.ok(Math.abs(B1.unrlRet - 0.3) < 1e-9);
+  assert.deepEqual(L.reasons.map((x) => x.name).sort(), ['(미기록)', '목표 도달', '손절'].sort()); assert.ok(SM.SALE_REASONS.includes('손절'));
+});
 t('종목에 전략 기록: 새 종목은 strats 빈 배열, 매수에 strat 저장, addStrat는 같은 전략이면 갱신·사이클 누적', () => {
   const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); assert.deepEqual(st.strats, []);
   const lot = SM.addLot(st, { date: '2025-03-03', qty: 3, price: 100, strat: { id: 's1', name: '전략A', cycle: '2-1' } }, S); assert.deepEqual(lot.strat, { id: 's1', name: '전략A', cycle: '2-1' });

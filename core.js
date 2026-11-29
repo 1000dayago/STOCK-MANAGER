@@ -344,16 +344,41 @@
     return { qty, avg: qty > 0 ? amt / qty : null, avgInclFee: qty > 0 ? amtFee / qty : null };
   }
 
-  function recordSale(stock, calc) {
+  const SALE_REASONS = ['전략 매도 신호', '목표 도달', '손절', '보유기간 만료', '직접 판단', '자금 필요', '기타'];
+  function recordSale(stock, calc, reason) {
     const sale = {
       id: uid(), date: calc.date, price: calc.price, fx: calc.fx, qty: calc.totalQty,
       sellFee: calc.sellFee, tax: calc.tax, lines: calc.lines,
       proceedsLocal: calc.proceeds, proceedsKRW: calc.proceedsKRW, costKRW: calc.costKRW,
       feesKRW: calc.feesKRW, pnlLocal: calc.pnlLocal, pnlKRW: calc.pnlKRW,
     };
+    if (reason) sale.reason = String(reason).slice(0, 30); // 매도 사유(전략별 성과·사유별 손익 집계용)
     stock.sales.push(sale);
     stock.sales.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     return sale;
+  }
+
+  /* ---------- 전략별 실제 성과: 매수 순번에 기록된 전략(lot.strat) 기준으로 실현·보유 손익 집계 ---------- */
+  function stratLedger(state) {
+    const rows = new Map(), reasons = new Map(), fxNow = state.settings.fxNow || 1;
+    const row = (lot) => { const k = lot && lot.strat ? (lot.strat.id || lot.strat.name) : '', nm = lot && lot.strat ? lot.strat.name : '(전략 미기록)'; if (!rows.has(k)) rows.set(k, { key: k, name: nm, lines: 0, wins: 0, pnl: 0, cost: 0, gain: 0, loss: 0, days: 0, openCost: 0, openValue: 0, openPriced: 0, openLots: 0, stocks: new Set(), first: '' }); return rows.get(k); };
+    for (const st of state.stocks) {
+      for (const sale of st.sales || []) {
+        const rk = sale.reason || '(미기록)'; if (!reasons.has(rk)) reasons.set(rk, { name: rk, count: 0, pnl: 0, wins: 0 }); const rr = reasons.get(rk); rr.count++; rr.pnl += sale.pnlKRW || 0; if ((sale.pnlKRW || 0) > 0) rr.wins++;
+        for (const ln of sale.lines || []) {
+          const r = row(st.lots.find((l) => l.id === ln.lotId)); r.lines++; r.pnl += ln.pnlKRW; r.cost += ln.costKRW; r.days += ln.days || 0; r.stocks.add(st.id);
+          if (ln.pnlKRW > 0) { r.wins++; r.gain += ln.pnlKRW; } else r.loss += -ln.pnlKRW;
+        }
+      }
+      for (const l of st.lots) {
+        const rem = lotRem(st, l); if (!(rem > 0)) continue;
+        const r = row(l), fx = st.market === 'US' ? 1 : 1, c = rem * l.price * (l.fx || 1); r.openCost += c; r.openLots++; r.stocks.add(st.id);
+        if (st.price) { r.openValue += rem * st.price * (st.market === 'US' ? fxNow : 1); r.openPriced += c; }
+        if (!r.first || l.date < r.first) r.first = l.date;
+      }
+    }
+    const list = [...rows.values()].map((r) => Object.assign(r, { ret: r.cost > 0 ? r.pnl / r.cost : null, winRate: r.lines ? r.wins / r.lines : null, avgDays: r.lines ? r.days / r.lines : null, pf: r.loss > 0 ? r.gain / r.loss : (r.gain > 0 ? Infinity : null), unrl: r.openPriced > 0 ? r.openValue - r.openPriced : null, unrlRet: r.openPriced > 0 ? r.openValue / r.openPriced - 1 : null })).sort((a, b) => b.pnl - a.pnl);
+    return { rows: list, reasons: [...reasons.values()].sort((a, b) => b.pnl - a.pnl) };
   }
 
   /* ---------- 손익 리포트 ---------- */
@@ -739,7 +764,7 @@
     DEFAULT_SETTINGS, uid, todayStr, num, isBlank, daysBetween, fmtNum, fmtMoney, fmtPct, curOf, ratesOf,
     newState, normalizeState, newStock, lotSold, lotRem, lotFeePerShare, addLot, addStrat, updateLot, deleteLot,
     mergeLots, unmergeLot, splitLot, stockSummary, lotView, computeSale, allocate, remainingAfter,
-    recordSale, pnlReport, avgCalc, qtyForTarget, breakEvenPrice, autoBuyFee,
+    recordSale, SALE_REASONS, stratLedger, pnlReport, avgCalc, qtyForTarget, breakEvenPrice, autoBuyFee,
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -501,6 +501,14 @@ function fixtures() {
         ok('총 투자 한도를 입력하면 설정에 저장되고 남은 한도가 표시됨', (await page.evaluate(() => SM.app.getState().settings.todoBudget)) === 5000000 && /남은 한도/.test(await page.textContent('#todoCard')));
         await page.evaluate(() => { SM.app.getState().settings.todoBudget = 0; SM.app.save(); SM.app.ui.view = 'backtest'; SM.app.render(); });
       }
+      { // 전략별 실제 성과(손익 화면) + 매도 사유
+        const ids = await page.evaluate(() => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'); const lot = SM.addLot(st, { date: '2026-05-04', qty: 3, price: 100, strat: { id: 'seed-k-bb', name: '볼린저 테스트' } }, S.settings); st.strats.push({ id: 'seed-k-bb', name: '볼린저 테스트', entries: '', exits: '', cfg: S.strategies.find((x) => x.id === 'seed-k-bb') ? JSON.parse(JSON.stringify(S.strategies.find((x) => x.id === 'seed-k-bb').cfg)) : null, addedAt: 1, cycles: [] }); const sale = SM.recordSale(st, SM.computeSale(st, [{ lotId: lot.id, qty: 3 }], { date: '2026-05-20', price: 120, fx: 1 }, S.settings), '목표 도달'); A.save(); A.ui.view = 'pnl'; A.render(); return { lot: lot.id, sale: sale.id }; });
+        await page.waitForSelector('[data-lbt]', { timeout: 8000 });
+        ok('손익 화면에 “전략별 실제 성과” 표(전략·승률·손익비·보유 평가)와 매도 사유별 표가 있음', /전략별 실제 성과/.test(await page.textContent('#app, main, body')) && /볼린저 테스트/.test(await page.textContent('[data-lbt="seed-k-bb"]').then(() => page.textContent('body'))) && /목표 도달/.test(await page.textContent('body')));
+        await page.waitForFunction(() => { const e = document.querySelector('[data-lbt="seed-k-bb"]'); return e && !/계산 중/.test(e.textContent); }, null, { timeout: 15000 });
+        ok('백테스트 비교 칸이 채워짐(순번·승률·평균 수익률 또는 데이터 없음)', /승률|데이터 없음/.test(await page.textContent('[data-lbt="seed-k-bb"]')));
+        await page.evaluate((ids) => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'); st.sales = st.sales.filter((x) => x.id !== ids.sale); st.lots = st.lots.filter((l) => l.id !== ids.lot); st.strats.length = 0; A.save(); A.ui.view = 'backtest'; A.render(); }, ids);
+      }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');
         await page.evaluate(() => { const o = SM.app.ui.bt.cfg, r = SM.app.ui.bt.repo && SM.app.ui.bt.repo.cache['003490']; const d = JSON.parse(JSON.stringify(r.data)); const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); ds.extra1 = { name: '추가 종목(테스트)', market: 'KR', added: Date.now(), data: d }; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); SM.app.render(); void o; });

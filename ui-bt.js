@@ -892,6 +892,23 @@
     }
     const el2 = document.getElementById('todoCard'); if (el2) el2.innerHTML = todoHtml();
   };
+  // 전략별 실제 성과 표의 “백테스트” 칸: 같은 전략을 같은 종목에서 첫 매수일~오늘 돌려 비교
+  A.fillLedgerBt = async () => {
+    const cells = Array.from(document.querySelectorAll('[data-lbt]')).filter((e) => e.dataset.lbt); if (!cells.length) return;
+    const S = A.getState(), L = SM.stratLedger(S), agg = {};
+    for (const r of L.rows) {
+      if (!r.key) continue;
+      for (const st of S.stocks) {
+        const lots = st.lots.filter((l) => l.strat && (l.strat.id || l.strat.name) === r.key); if (!lots.length) continue;
+        const q = (st.strats || []).find((x) => (x.id || x.name) === r.key), sv = S.strategies.find((x) => x.id === r.key), cfg0 = (q && q.cfg) || (sv && sv.cfg); if (!cfg0) continue;
+        let ds = null; try { ds = await A.stockDataset(st); } catch (e) { ds = null; } if (!ds || !ds.data) continue;
+        const cfg = clone(cfg0); cfg.from = lots.map((l) => l.date).sort()[0]; cfg.to = '';
+        let res; try { res = SM.runBacktest(ds.data, cfg, S.settings); } catch (e) { continue; } if (!res || res.error || !res.trades.length) continue;
+        const a = agg[r.key] || (agg[r.key] = { n: 0, w: 0, ret: 0, days: 0 }); for (const t of res.trades) { a.n++; if (t.pnl > 0) a.w++; a.ret += t.ret; a.days += t.days; }
+      }
+    }
+    for (const el of cells) { const a = agg[el.dataset.lbt]; if (el.isConnected) el.innerHTML = a ? `${a.n}순번 · 승률 ${(a.w / a.n * 100).toFixed(0)}% · 평균 ${(a.ret / a.n * 100).toFixed(1)}% · ${(a.days / a.n).toFixed(0)}일` : '<small class="muted">데이터 없음</small>'; }
+  };
   Object.assign(A.handlers, { todoRefresh: () => A.fillTodo(true) });
   const setNum = (k) => (el) => { const S = A.getState(), v = Math.max(0, Math.round(Number(el.value) || 0)); S.settings[k] = v; A.save(); setTimeout(() => A.fillTodo(false), 0); }; // 입력 칸이 포커스를 잃는 중에 다시 그리면 오류가 나므로 한 박자 늦춤
   Object.assign(A.changeHandlers, { todoBudget: setNum('todoBudget'), todoPer: setNum('todoPer') });
