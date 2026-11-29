@@ -288,7 +288,7 @@
     const age = SM.priceAge(st), pn = SM.priceNote(st);
     const links = SM.linksFor(state, st);
     const menuItems = ['<button data-act="editStock">종목 수정</button>', '<button data-act="splitAdj">액면분할 조정</button>', '<button data-act="simForStock">백테스트 해보기</button>',
-      st.watch ? `<button data-act="toHeld">보유 종목으로 이동</button><button data-act="collectToggle">${st.collect ? '자동 수집 끄기' : '자동 수집 켜기 (공개 저장소)'}</button>` : (!st.lots.length ? '<button data-act="toWatch">관심 종목으로 이동</button>' : ''),
+      `<button data-act="collectToggle">${st.collect !== false ? '자동 수집 끄기 (현재 켜짐)' : '자동 수집 켜기 (공개 저장소)'}</button>`, st.watch ? '<button data-act="toHeld">보유 종목으로 이동</button>' : (!st.lots.length ? '<button data-act="toWatch">관심 종목으로 이동</button>' : ''),
       '<button class="danger" data-act="delStock">종목 삭제</button>'].join('');
     h += `<section class="card stockhead"><div class="sh-top"><div class="sh-title"><b class="sh-name">${esc(st.name)}</b> <small class="muted">${esc(st.code)} · ${us ? '해외 USD' : '국내 KRW'}</small></div>
       <div class="sh-right"><label class="px">현재가<input class="inp" data-change="price" value="${st.price == null ? '' : st.price}" inputmode="decimal" placeholder="입력"></label>
@@ -439,7 +439,7 @@
       if (fd.get('market') === 'KR' && code && !/^[0-9A-Z]{6}$/.test(code) && !confirm(`국내 종목코드는 6자리(숫자·영문 대문자)입니다. “${code}”는 가격이 아닌가요?\n이대로 저장하면 자동 수집 대상에서 빠집니다. 그래도 저장할까요?`)) return;
       const target = fd.has('target') && String(fd.get('target')).trim() !== '' ? num(fd.get('target')) : null;
       if (st) { st.name = name; st.code = code; if (!st.lots.length) st.market = fd.get('market'); if (fd.has('target')) st.target = target; }
-      else { const ns = SM.newStock({ name, code, market: fd.get('market'), watch }); if (watch) ns.target = target; state.stocks.push(ns); ui.stockId = ns.id; }
+      else { const ns = SM.newStock({ name, code, market: fd.get('market'), watch }); if (watch) ns.target = target; state.stocks.push(ns); ui.stockId = ns.id; if (ns.market === 'KR' && /^[0-9A-Z]{6}$/.test(code)) setTimeout(() => toast('자동 수집이 기본으로 켜져 있습니다. 설정 › 자동 수집에서 “수집 대상 반영”을 누르면 시세·수급이 수집됩니다(종목 ⋯ 메뉴에서 끌 수 있음).'), 300); }
       save(); closeModal(); render();
     });
   }
@@ -873,7 +873,7 @@ service cloud.firestore {
     stockTab: (el) => { ui.stockTab = el.dataset.v; const first = state.stocks.find((x) => !!x.watch === (ui.stockTab === 'watch')); ui.stockId = first ? first.id : null; ui.selected.clear(); render(); },
     toWatch: () => { const st = curStock(); if (st.lots.length) return toast('매수 기록이 있는 종목은 관심 종목으로 옮길 수 없습니다', true); st.watch = true; st.watchAt = Date.now(); ui.stockTab = 'watch'; save(); render(); toast('관심 종목으로 옮겼습니다'); },
     toHeld: () => { const st = curStock(); st.watch = false; ui.stockTab = 'held'; save(); render(); toast('보유 종목으로 옮겼습니다 (실제 매수 기록을 추가하세요)'); },
-    collectToggle: () => { const st = curStock(); st.collect = !st.collect; save(); render();
+    collectToggle: () => { const st = curStock(); st.collect = st.collect === false; st.collectSet = true; save(); render(); // 사용자가 직접 켜고 끈 것은 기억(꺼 둔 종목은 다시 켜지지 않음)
       const code = String(st.code || '').trim();
       if (st.collect && st.market !== 'KR') return toast('해외 종목은 자동 수집을 지원하지 않아 수집 대상 목록에 들어가지 않습니다.', true);
       if (st.collect && !/^[0-9A-Z]{6}$/.test(code)) return toast(`종목코드가 ${code ? '“' + code + '”로 6자리(숫자·영문 대문자) 코드가 아니라' : '비어 있어'} 목록에 들어가지 않습니다. ⋯ 메뉴 › 종목 수정에서 6자리 코드를 입력하세요.`, true);

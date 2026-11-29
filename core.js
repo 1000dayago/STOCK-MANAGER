@@ -82,8 +82,8 @@
     s.noteIdx = obj.noteIdx && typeof obj.noteIdx === 'object' ? obj.noteIdx : {};
     s.lastBackupAt = obj.lastBackupAt || 0;
     s.stocks = (obj.stocks || []).map((st) =>
-      Object.assign({ id: uid(), name: '', code: '', market: 'KR', price: null, priceAt: null, priceSrc: '', lots: [], sales: [], nextNo: 1, events: [], splits: [], dividends: [], watch: false, target: null, watchAt: 0, collect: false, paper: null, plan: [] }, st)
-    );
+      Object.assign({ id: uid(), name: '', code: '', market: 'KR', price: null, priceAt: null, priceSrc: '', lots: [], sales: [], nextNo: 1, events: [], splits: [], dividends: [], watch: false, target: null, watchAt: 0, collect: true, collectSet: false, paper: null, plan: [] }, st)
+    ).map((o) => { if (!o.collectSet) o.collect = true; return o; }); // 자동 수집은 기본 켜짐. 예전에 기본값(꺼짐)으로 저장된 종목도 켬(사용자가 직접 끈 종목(collectSet)만 유지)
     s.stocks.forEach((st) => {
       const maxNo = st.lots.reduce((m, l) => Math.max(m, l.no || 0), 0);
       if (st.nextNo <= maxNo) st.nextNo = maxNo + 1;
@@ -98,7 +98,7 @@
     return s;
   }
   function newStock({ name, code, market, watch }) {
-    return { id: uid(), name: name || '', code: code || '', market: market === 'US' ? 'US' : 'KR', price: null, priceAt: null, priceSrc: '', lots: [], sales: [], nextNo: 1, events: [], splits: [], dividends: [], watch: !!watch, target: null, watchAt: watch ? Date.now() : 0, collect: false, paper: { lots: [], sales: [], nextNo: 1, fee: true }, plan: [] };
+    return { id: uid(), name: name || '', code: code || '', market: market === 'US' ? 'US' : 'KR', price: null, priceAt: null, priceSrc: '', lots: [], sales: [], nextNo: 1, events: [], splits: [], dividends: [], watch: !!watch, target: null, watchAt: watch ? Date.now() : 0, collect: true, collectSet: false, paper: { lots: [], sales: [], nextNo: 1, fee: true }, plan: [] };
   }
 
   /* ---------- 순번(lot) ---------- */

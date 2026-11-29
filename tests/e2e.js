@@ -570,6 +570,14 @@ function fixtures() {
   /* 7) 수집 대상 반영(이슈 방식) */
   { const { ctx, page, errs } = await open(); await addStocks(page);
     await page.evaluate(() => { SM.data.repo = () => ({ base: 'https://github.com/me/stock-manager', owner: 'me', repo: 'stock-manager', actions: '#', secrets: '#', editWatch: '#', newSecret: '#' }); });
+    { // 자동 수집은 기본 켜짐, 종목 메뉴에서 끄고 켤 수 있음(끈 종목은 수집 대상 목록에서 빠짐)
+      await page.evaluate(() => { const A = SM.app; A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.stockId = A.getState().stocks[0].id; A.render(); });
+      const lbl = () => page.$eval('[data-act=collectToggle]', (b) => b.textContent.trim()), codes = () => page.evaluate(() => JSON.parse(SM.data.watchJson(SM.app.getState().stocks)).stocks.map((x) => x.code));
+      ok('종목 메뉴: 자동 수집이 기본 켜짐(끄기 버튼 표시)이고 수집 대상 목록에 포함', /끄기/.test(await lbl()) && (await codes()).includes('003490') && (await page.evaluate(() => SM.app.getState().stocks[0].collect)) === true);
+      await page.evaluate(() => document.querySelector('[data-act=collectToggle]').click()); await page.waitForTimeout(150);
+      ok('끄면 수집 대상 목록에서 빠지고 직접 끈 것으로 기억(collectSet)', /켜기/.test(await lbl()) && !(await codes()).includes('003490') && (await page.evaluate(() => SM.app.getState().stocks[0].collectSet)) === true);
+      await page.evaluate(() => document.querySelector('[data-act=collectToggle]').click()); await page.waitForTimeout(150);
+      ok('다시 켜면 목록에 돌아옴', /끄기/.test(await lbl()) && (await codes()).includes('003490')); }
     await go(page, 'settings', { setTab: 'auto' }); await page.waitForSelector('#issueBtn');
     const u = new URL(await page.getAttribute('#issueBtn', 'href')); ok('수집 대상 반영 버튼: GitHub 새 이슈 주소와 미리 채운 목록', u.pathname.endsWith('/issues/new') && u.searchParams.get('title') === '수집 대상 반영' && u.searchParams.get('body').includes('"003490"'));
     ok('7) 오류 없음', errs.length === 0, errs); await ctx.close(); }

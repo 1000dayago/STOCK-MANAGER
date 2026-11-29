@@ -57,7 +57,7 @@
     const code = String(s.code || '').trim();
     if (s.market !== 'KR') return { name: s.name, reason: '해외 종목은 자동 수집을 지원하지 않습니다' };
     if (!/^[0-9A-Z]{6}$/.test(code)) return { name: s.name, reason: code ? `종목코드 “${code}”가 6자리(숫자·영문 대문자) 코드가 아닙니다` : '종목코드가 비어 있습니다' };
-    if (s.watch && !s.collect) return { name: s.name, reason: '관심 종목의 자동 수집이 꺼져 있습니다(종목 화면의 ⋯ 메뉴에서 켜기)' };
+    if (!s.collect) return { name: s.name, reason: '이 종목의 자동 수집을 꺼 두었습니다(종목 화면의 ⋯ 메뉴에서 켜기)' };
     return null;
   }).filter(Boolean);
   /* ---------- 종목 검색(이름·초성·코드): data/stocks.json 목록으로 앱 안에서 검색 ---------- */
@@ -103,5 +103,5 @@
     return url.length > 7500 ? { tooLong: true } : url;
   };
   // 앱의 종목 목록 → 자동 수집 대상 JSON (국내 6자리 코드만)
-  D.watchJson = (stocks, opt) => JSON.stringify(Object.assign(typeof opt === 'number' ? { years: opt } : Object.assign(opt && opt.years ? { years: opt.years } : {}, opt && opt.from ? { from: opt.from } : {}, opt && opt.to ? { to: opt.to } : {}), { stocks: stocks.filter((s) => s.market === 'KR' && /^[0-9A-Z]{6}$/.test(String(s.code || '').trim()) && (!s.watch || s.collect)).map((s) => ({ code: String(s.code).trim(), name: s.name })) }), null, 2);
+  D.watchJson = (stocks, opt) => JSON.stringify(Object.assign(typeof opt === 'number' ? { years: opt } : Object.assign(opt && opt.years ? { years: opt.years } : {}, opt && opt.from ? { from: opt.from } : {}, opt && opt.to ? { to: opt.to } : {}), { stocks: stocks.filter((s) => s.market === 'KR' && /^[0-9A-Z]{6}$/.test(String(s.code || '').trim()) && s.collect !== false).map((s) => ({ code: String(s.code).trim(), name: s.name })) }), null, 2);
 })(typeof globalThis !== 'undefined' ? globalThis : this);

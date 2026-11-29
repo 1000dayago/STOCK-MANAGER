@@ -624,13 +624,20 @@ t('가격 데이터: 날짜의 종가 찾기, 같은 투입금 단순 보유', (
   const bh = SM.buyHoldFrom(data, '2026-01-02', 1000, Zs(), 'KR'); approx(bh.ret, 12 / 10 - 1, 1e-9); assert.equal(bh.startDate, '2026-01-02');
   function Zs() { return Object.assign({}, S, { kr: { buyFee: 0, sellFee: 0, sellTax: 0 } }); }
 });
-t('자동 수집 대상 목록: 관심 종목은 켠 것만', () => {
+t('자동 수집 대상 목록: 기본 켜짐, 사용자가 끈 종목만 제외', () => {
   require('../data.js');
-  const list = [{ market: 'KR', code: '015760', name: 'A', watch: false }, { market: 'KR', code: '005930', name: 'B', watch: true, collect: false }, { market: 'KR', code: '000660', name: 'C', watch: true, collect: true }, { market: 'US', code: 'AAPL', name: 'D' }, { market: 'KR', code: '12', name: 'E' }];
+  const list = [{ market: 'KR', code: '015760', name: 'A', watch: false }, { market: 'KR', code: '005930', name: 'B', watch: true, collect: false, collectSet: true }, { market: 'KR', code: '000660', name: 'C', watch: true, collect: true }, { market: 'US', code: 'AAPL', name: 'D' }, { market: 'KR', code: '12', name: 'E' }];
   assert.deepEqual(JSON.parse(SM.data.watchJson(list)).stocks.map((x) => x.code), ['015760', '000660']);
 });
 
 
+t('자동 수집 기본 켜짐: 새 종목은 켜짐, 예전에 기본(꺼짐)으로 저장된 종목도 켬, 사용자가 직접 끈 종목만 유지', () => {
+  assert.equal(SM.newStock({ name: 'A', code: '005930', market: 'KR', watch: true }).collect, true); assert.equal(SM.newStock({ name: 'B', code: '000660', market: 'KR' }).collect, true);
+  const st = SM.normalizeState({ stocks: [{ name: '옛 관심', code: '068270', market: 'KR', watch: true, collect: false }, { name: '직접 끔', code: '015760', market: 'KR', watch: true, collect: false, collectSet: true }, { name: '옛 보유', code: '005930', market: 'KR' }] }).stocks;
+  assert.deepEqual(st.map((x) => x.collect), [true, false, true]);
+  require('../data.js'); assert.deepEqual(JSON.parse(SM.data.watchJson(st)).stocks.map((x) => x.code), ['068270', '005930']);
+  assert(SM.data.watchExcluded(st).some((x) => x.name === '직접 끔' && /꺼 두었/.test(x.reason)) && SM.data.watchExcluded(st).length === 1);
+});
 t('링크 열기 설정 기본값/정규화', () => {
   const d = SM.normalizeState({});
   assert.equal(d.settings.linkMode, 'tab'); assert.deepEqual(d.settings.linkTabHosts, []);
@@ -743,10 +750,10 @@ t('수집 대상 반영: 이슈 주소 생성·저장소 목록과의 차이·�
 t('수집 대상에서 빠진 종목과 이유', () => {
   const D = SM.data, mk = (o) => SM.newStock(Object.assign({ name: 'x', code: '', market: 'KR' }, o));
   const stocks = [mk({ name: '보유A', code: '003490' }), mk({ name: '관심켬', code: '015760', watch: true }), mk({ name: '관심꺼짐', code: '005930', watch: true }), mk({ name: '코드없음', code: '', watch: true }), mk({ name: '코드이상', code: '12345' }), mk({ name: '애플', code: 'AAPL', market: 'US' })];
-  stocks[1].collect = true; stocks[3].collect = true;
+  stocks[2].collect = false; stocks[2].collectSet = true; // 사용자가 직접 끈 종목
   const inc = JSON.parse(D.watchJson(stocks)).stocks.map((s) => s.name), ex = D.watchExcluded(stocks);
   assert.deepEqual(inc, ['보유A', '관심켬']); assert.deepEqual(ex.map((e) => e.name), ['관심꺼짐', '코드없음', '코드이상', '애플']);
-  assert(/꺼져/.test(ex[0].reason) && /비어/.test(ex[1].reason) && /6자리/.test(ex[2].reason) && /해외/.test(ex[3].reason));
+  assert(/꺼 두었/.test(ex[0].reason) && /비어/.test(ex[1].reason) && /6자리/.test(ex[2].reason) && /해외/.test(ex[3].reason));
   assert.equal(inc.length + ex.length, stocks.length); // 포함 + 제외 = 전체(빠짐없이 설명)
   assert.deepEqual(D.watchExcluded([mk({ name: '공백코드', code: ' 003490 ' })]), []);
 });
