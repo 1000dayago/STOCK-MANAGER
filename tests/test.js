@@ -346,11 +346,11 @@ t('래리 윌리엄스 조건: 변동성 돌파는 돌파 가격에 체결·다�
   assert(SM.runBacktest(Object.assign({}, d, { hasHL: false }), mk([{ type: 'volBreak', k: 0.5 }], [{ type: 'nextDay', at: 'open' }]), S0).error);
 });
 t('기본 제공 전략 폴더: 매매법별 폴더 매핑이 모든 예시를 덮음(미분류 없음)', () => {
-  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'ui-bt.js'), 'utf8'), m = src.match(/const SEED_FOLDER = \{([^}]*)\}/); assert(m);
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'ui-bt.js'), 'utf8').replace(/SM\.CAUTION_FOLDER/g, "'" + SM.CAUTION_FOLDER + "'"), m = src.match(/const SEED_FOLDER = \{([^}]*)\}/); assert(m);
   const map = Object.fromEntries([...m[1].matchAll(/'?([\w-]+)'?:\s*'([^']+)'/g)].map((x) => [x[1], x[2]]));
   for (const e of SM.EXAMPLES) assert(map[e.id], e.id + ' 폴더 없음'); assert(map.mg);
-  assert.deepEqual([...new Set(Object.values(map))].sort(), ['과매도 반등 매매', '돌파 매매', '물타기(분할 매수)', '상승장 매매', '스윙 매매(1주)', '이격도 매매', '하락장 매매']);
-  assert(['minervini', 'll-vb'].every((id) => map[id] === '돌파 매매'));
+  assert.deepEqual([...new Set(Object.values(map))].sort(), ['과매도 반등 매매', '돌파 매매', '물타기(분할 매수)', '비용 민감 (실전 비추천)', '상승장 매매', '이격도 매매', '하락장 매매']);
+  assert.equal(map.minervini, '돌파 매매'); assert(SM.CAUTION_IDS.every((id) => map[id] === SM.CAUTION_FOLDER)); assert.equal(SM.CAUTION_IDS.length, 5);
 });
 t('스윙 1주 전략: 손절 −5%·목표 +6%·5거래일 보유 청산, 한 번에 1회', () => {
   for (const id of ['sw-rsi', 'sw-stoch', 'sw-low10']) { const e = SM.EXAMPLES.find((x) => x.id === id), c = e.mk(), x = SM.exprLeaves(SM.exprOf(c.exits)).map((q) => [q.type, q.dir, q.n].join(':')); // 손절·목표 값은 전략마다 다르고 5거래일 청산은 공통

@@ -427,10 +427,10 @@
   }
   /* ---------- 기본 제공 전략: 물타기 기본값과 한국전력 탐색 예시 5가지를 ‘저장된 전략’에 한 번만 넣어 둠(지워도 다시 들어오지 않음) ---------- */
   const SEED_FOLDER_OLD = { 'k-bb': '볼린저 하단', 'k-bb-merge': '볼린저 하단', 'up-stoch': '상승장', 'up-gc': '상승장', minervini: '상승장', 'down-stoch': '하락장', 'down-streak': '하락장', 'k-dip5': '급락·저점 매수', 'k-rsi': '급락·저점 매수', 'k-ma20': '급락·저점 매수', 'k-ma60': '급락·저점 매수', mg: '물타기' }; // 예전 기본 폴더(사용자가 옮기지 않았다면 새 폴더로 정리)
-  const SEED_FOLDER = { 'k-bb': '과매도 반등 매매', 'k-bb-merge': '과매도 반등 매매', 'k-dip5': '과매도 반등 매매', 'k-rsi': '과매도 반등 매매', 'rsi2-a': '과매도 반등 매매', 'rsi2-b': '과매도 반등 매매', 'down-streak': '과매도 반등 매매', 'll-oops': '과매도 반등 매매', 'sw-rsi': '스윙 매매(1주)', 'sw-stoch': '스윙 매매(1주)', 'sw-low10': '스윙 매매(1주)', minervini: '돌파 매매', 'll-vb': '돌파 매매', 'up-stoch': '상승장 매매', 'up-pull': '상승장 매매', 'up-gc': '상승장 매매', 'down-stoch': '하락장 매매', 'down-ret': '하락장 매매', 'k-ma20': '이격도 매매', 'k-ma60': '이격도 매매', mg: '물타기(분할 매수)', 'mg-hi': '물타기(분할 매수)' }; // 매매법별 폴더
+  const SEED_FOLDER = { 'k-bb': '과매도 반등 매매', 'k-bb-merge': '과매도 반등 매매', 'k-dip5': '과매도 반등 매매', 'k-rsi': '과매도 반등 매매', 'rsi2-a': '과매도 반등 매매', 'rsi2-b': '과매도 반등 매매', 'down-streak': '과매도 반등 매매', 'll-oops': SM.CAUTION_FOLDER, 'sw-rsi': SM.CAUTION_FOLDER, 'sw-stoch': SM.CAUTION_FOLDER, 'sw-low10': SM.CAUTION_FOLDER, minervini: '돌파 매매', 'll-vb': SM.CAUTION_FOLDER, 'up-stoch': '상승장 매매', 'up-pull': '상승장 매매', 'up-gc': '상승장 매매', 'down-stoch': '하락장 매매', 'down-ret': '하락장 매매', 'k-ma20': '이격도 매매', 'k-ma60': '이격도 매매', mg: '물타기(분할 매수)', 'mg-hi': '물타기(분할 매수)' }; // 매매법별 폴더
   const REMOVED_SEEDS = ['sw-pull']; // 재검증에서 뒤 구간 이익 조합이 6%뿐이라 뺀 기본 제공 전략(이미 가진 사용자는 목록에서 사라짐)
-  const SEED_FOLDER_PREV = { 'down-streak': ['하락장 매매'] }; // 폴더가 바뀐 전략의 예전 기본 폴더(사용자가 옮기지 않았다면 새 폴더로)
-  const SEED_VER = 12; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로 · 6: 폴더(상승장·하락장·볼린저 하단·급락·저점 매수·물타기) · 7: 마크 미너비니 전략 추가 · 8: 래리 윌리엄스 전략 2개, 매매법별 폴더 · 9: 스윙(1주) 전략 3개 · 10: 전 종목 재최적화, 새 전략 4개 · 11: 14종목 재검증(전략 값 개선, 새 전략 2개, 스윙 눌림목 삭제) · 12: 슬리피지 민감도 주의 문구
+  const SEED_FOLDER_PREV = { 'down-streak': ['하락장 매매'], 'll-oops': ['과매도 반등 매매'], 'sw-rsi': ['스윙 매매(1주)'], 'sw-stoch': ['스윙 매매(1주)'], 'sw-low10': ['스윙 매매(1주)'], 'll-vb': ['돌파 매매'] }; // 폴더가 바뀐 전략의 예전 기본 폴더(사용자가 옮기지 않았다면 새 폴더로)
+  const SEED_VER = 13; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로 · 6: 폴더(상승장·하락장·볼린저 하단·급락·저점 매수·물타기) · 7: 마크 미너비니 전략 추가 · 8: 래리 윌리엄스 전략 2개, 매매법별 폴더 · 9: 스윙(1주) 전략 3개 · 10: 전 종목 재최적화, 새 전략 4개 · 11: 14종목 재검증(전략 값 개선, 새 전략 2개, 스윙 눌림목 삭제) · 12: 슬리피지 민감도 주의 문구 · 13: 37종목 재순위, 비용 민감 전략 5개를 별도 폴더로
   function seedStrategies() {
     const stt = A.getState(); if (!stt || !Array.isArray(stt.strategies)) return;
     if (!Array.isArray(stt.seeded)) stt.seeded = [];
@@ -445,14 +445,14 @@
       if (stt.seeded.includes(d.id)) continue; // 사용자가 지운 전략은 다시 넣지 않음
       stt.seeded.push(d.id); changed = true; stt.strategies.push(Object.assign({ id: sid, folder: SEED_FOLDER[d.id] || '' }, body));
     }
-    { const used = new Set(stt.strategies.map((x) => x.folder).filter(Boolean)), oldNames = new Set(Object.values(SEED_FOLDER_OLD)); const keep = stt.stratFolders.filter((f) => used.has(f) || !oldNames.has(f)); if (keep.length !== stt.stratFolders.length) { stt.stratFolders = keep; changed = true; } } // 더 이상 안 쓰는 예전 기본 폴더 정리
+    { const used = new Set(stt.strategies.map((x) => x.folder).filter(Boolean)), oldNames = new Set(Object.values(SEED_FOLDER_OLD)); const keep = stt.stratFolders.filter((f) => used.has(f) || (!oldNames.has(f) && f !== '스윙 매매(1주)')); if (keep.length !== stt.stratFolders.length) { stt.stratFolders = keep; changed = true; } } // 더 이상 안 쓰는 예전 기본 폴더 정리
     if (changed) A.save();
   }
   const SEED_ORDER = ['seed-k-bb', 'seed-k-bb-merge', 'seed-k-dip5', 'seed-k-rsi', 'seed-rsi2-a', 'seed-rsi2-b', 'seed-down-streak', 'seed-ll-oops', 'seed-sw-rsi', 'seed-sw-stoch', 'seed-sw-low10', 'seed-minervini', 'seed-ll-vb', 'seed-up-stoch', 'seed-up-pull', 'seed-up-gc', 'seed-down-stoch', 'seed-down-ret', 'seed-k-ma20', 'seed-k-ma60', 'seed-mg', 'seed-mg-hi']; // 기본 제공 전략의 목록 순서(볼린저 하단이 맨 위)
   const orderedStrats = (list) => { const rank = (x) => { const i = SEED_ORDER.indexOf(x.id); return i < 0 ? 1e6 : i; }; return list.map((x, i) => [x, i]).sort((a, b) => (rank(a[0]) - rank(b[0])) || (a[1] - b[1])).map((q) => q[0]); }; // 기본 제공이 먼저, 내 전략은 저장한 순서대로
   /* ---------- 전략 폴더(한 단계): 전략의 folder 필드, 빈 폴더는 state.stratFolders 에 보관. bt.folder: '*' 전체 · '' 폴더 없음 · 이름 ---------- */
   const cleanFolder = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20);
-  const FOLDER_ORDER = ['과매도 반등 매매', '스윙 매매(1주)', '돌파 매매', '상승장 매매', '하락장 매매', '이격도 매매', '물타기(분할 매수)']; // 기본 폴더의 표시 순서(내가 만든 폴더는 그 뒤에 만든 순서대로)
+  const FOLDER_ORDER = ['과매도 반등 매매', '스윙 매매(1주)', '돌파 매매', '상승장 매매', '하락장 매매', '이격도 매매', '물타기(분할 매수)', SM.CAUTION_FOLDER]; // 기본 폴더의 표시 순서(내가 만든 폴더는 그 뒤에 만든 순서대로)
   const foldersOf = () => { const stt = A.getState(), all = [...new Set([].concat(stt.stratFolders || [], stt.strategies.map((x) => x.folder).filter(Boolean)))], rk = (f) => { const i = FOLDER_ORDER.indexOf(f); return i < 0 ? 1e6 : i; }; return all.map((f, i) => [f, i]).sort((a, b) => (rk(a[0]) - rk(b[0])) || (a[1] - b[1])).map((q) => q[0]); };
   const inFolder = (x) => bt.folder === '*' || (x.folder || '') === bt.folder;
   const folderChips = (list) => {
@@ -949,7 +949,7 @@
       if (todo.busy) { el.innerHTML = todoHtml(); return; }
       todo.busy = true; el.innerHTML = todoHtml();
       try {
-        const S = A.getState(), r = await A.planData('', '*');
+        const S = A.getState(), r = await A.planData('', '*', { skipCaution: true });
         const held = new Set(S.stocks.filter((x) => !x.watch && SM.stockSummary(x, S.settings).qty > 0).map((x) => String(x.code || '').trim()));
         r.sheet = SM.buildOrderSheet(r.buys, { budget: S.settings.todoBudget, per: S.settings.todoPer, invested: SM.portfolio(S).costKRW, held });
         r.rawBuys = r.buys; todo.res = r.date ? r : null; todo.at = Date.now();
@@ -1499,8 +1499,8 @@
     return h + '</section>';
   }
   // 고른 날짜(비우면 최신)의 매수·매도 신호를 모아 돌려줌. 날짜별 신호 탭과 홈의 “오늘 할 일”이 같이 씀
-  A.planData = async (dateIn, stratId) => {
-    await A.btRepoInit(); const list = repo.list || [], all = strategies().filter((x) => !stratId || stratId === '*' || x.id === stratId), stocks = A.getState().stocks;
+  A.planData = async (dateIn, stratId, opt) => {
+    await A.btRepoInit(); const list = repo.list || [], all = strategies().filter((x) => (!stratId || stratId === '*' || x.id === stratId) && !(opt && opt.skipCaution && x.folder === SM.CAUTION_FOLDER)), stocks = A.getState().stocks;
     const data = {}; for (const w of list) { const c = await A.btRepoLoad(w.code); if (c && c.data) data[w.code] = c.data; }
     const date = dateIn || Object.values(data).map((d) => d.d[d.d.length - 1]).sort().pop() || '';
     const res = { date, buys: [], sells: [], missing: 0, stocks: list.length };

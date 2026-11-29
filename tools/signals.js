@@ -8,7 +8,7 @@ const SM = require('../core.js'); require('../backtest.js');
 
 // stocks: [{code, name, csv}], 반환 { date, hits:[{code,name,close,qty,strategies:[이름...]}] } (겹친 전략 수 많은 순)
 function computeSignals(stocks, opt = {}) {
-  const ex = (opt.examples || SM.EXAMPLES).map((e) => ({ id: e.id, name: e.name, cfg: e.mk() })).filter((e) => !SM.needsFlow(e.cfg) && (e.cfg.market || 'KR') === 'KR');
+  const ex = (opt.examples || SM.EXAMPLES.filter((e) => !SM.CAUTION_IDS.includes(e.id))).map((e) => ({ id: e.id, name: e.name, cfg: e.mk() })).filter((e) => !SM.needsFlow(e.cfg) && (e.cfg.market || 'KR') === 'KR');
   const hits = []; let date = '';
   for (const s of stocks) {
     let data;
