@@ -112,7 +112,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
       { // 기본 제공 전략: 탭 없이 하나의 전략 화면, 물타기 기본값·예시 5가지는 ‘저장된 전략’으로 들어 있음
         ok('탭(물타기 전략·직접 조건 만들기·예시)이 없고 처음 화면은 물타기 기본값이 채워진 전략 화면', (await page.$('.ios-seg')) === null && (await page.$('[data-act=btMode2]')) === null && (await page.$('.excard')) === null && (await page.$('.cndbox.buy')) !== null && Number(await page.evaluate(() => SM.app.ui.bt.cfg.growth)) === 2);
         let names = ['', ...(await sheetRows(page, 'base', '*')).map((x) => x.name)];
-        ok('기본 제공 목록 맨 위는 원칙 매매 전략이고 볼린저 하단 전략도 있음', /원칙 매매/.test(names[1]) && names.some((x) => /^볼린저 하단 \+ 양봉 → 20일선/.test(x)), names.slice(0, 3));
+        ok('기본 제공 목록 맨 위는 볼린저 매매 전략이고 볼린저 하단 전략도 있음', /볼린저\(10일 1배\)/.test(names[1]) && names.some((x) => /^볼린저 하단 \+ 양봉 → 20일선/.test(x)), names.slice(0, 3));
         { // 물타기가 아닌 기본 제공 전략(배수 1·하락 시 추가 매수 없음)에서도 사이클 목록과 차트 연동이 나옴
           await page.evaluate(() => { const b = SM.app.ui.bt, mk = (t, o) => Object.assign({ type: t }, o); Object.assign(b.cfg, { qtyMode: 'shares', qty: 10, growth: 1, maxLots: 1, maxInvest: 0, minGap: 0, rules: [] }); b.cfg.entries.expr = { op: 'AND', items: [mk('vol', { n: 1 })] }; b.cfg.entries.conds = SM.exprLeaves(b.cfg.entries.expr); b.cfg.exits.expr = { op: 'OR', items: [mk('holdDays', { n: 3 })] }; b.cfg.exits.conds = SM.exprLeaves(b.cfg.exits.expr); SM.app.render(); }); // 배수 1·하락 시 추가 매수 없음
           await page.waitForSelector('[data-act=btRun]'); await page.click('[data-act=btRun]'); await page.waitForSelector('#chartHost canvas.stockchart', { timeout: 10000 }); await page.waitForTimeout(300);
@@ -120,10 +120,10 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           ok('배수 1·하락 시 추가 매수 없는 전략에서도 사이클 목록이 나옴', nr > 0 && (await page.$('table.cyc')) !== null, nr);
           if (nr) { await page.click('tr.cycrow'); await page.waitForTimeout(100); ok('사이클 줄을 누르면 세부(매수별 평단·수익)가 펼쳐짐', (await page.$eval('tr.cycdet:not([hidden])', (e) => /평단/.test(e.textContent))) === true); } }
         await page.evaluate(() => { const x = SM.app.getState().strategies.find((q) => q.id === 'seed-k-bb'); x.seedVer = 1; x.cfg.qtyMode = 'shares'; x.cfg.qty = 10; SM.app.render(); });
-        ok('예전 버전의 기본 제공 전략은 열 때 새 버전(금액 단위)으로 갱신됨', await page.evaluate(() => { const x = SM.app.getState().strategies.find((q) => q.id === 'seed-k-bb'); return x.seedVer === 17 && x.cfg.qtyMode === 'amount' && Number(x.cfg.qty) === 200000; }));
+        ok('예전 버전의 기본 제공 전략은 열 때 새 버전(금액 단위)으로 갱신됨', await page.evaluate(() => { const x = SM.app.getState().strategies.find((q) => q.id === 'seed-k-bb'); return x.seedVer === 18 && x.cfg.qtyMode === 'amount' && Number(x.cfg.qty) === 200000; }));
         ok('불러오기 목록은 제목만 보임(예시 접두·‘: 언제 쓰나’ 없음)', names.slice(1).every((x) => !/ : /.test(x) && !/^예시 · /.test(x)), names.slice(0, 3));
         names = await page.evaluate(() => SM.app.getState().strategies.map((q) => q.name));
-        ok('저장된 전략에 물타기 기본값과 예시 20가지(재최적화·신규 전략 포함)가 들어 있음', names.some((x) => /^물타기 기본값 : /.test(x)) && names.filter((x) => /^예시 · /.test(x)).every((x) => / : /.test(x)) && names.filter((x) => /^예시 · /.test(x)).length === 31 && names.filter((x) => /^예시 · 스윙 1주/.test(x)).length === 3 && names.some((x) => /합친 고정/.test(x)) && names.filter((x) => /^예시 · 상승장/.test(x)).length === 4 && names.some((x) => /\(마크 미너비니\)/.test(x)) && names.filter((x) => /^예시 · 하락장/.test(x)).length === 2 && names.some((x) => /RSI\(2\)/.test(x)) && names.some((x) => /물타기 · 5% 하락마다/.test(x)) && names.some((x) => /5일 급락 \+ 양봉/.test(x)), names);
+        ok('저장된 전략에 물타기 기본값과 예시 20가지(재최적화·신규 전략 포함)가 들어 있음', names.some((x) => /^물타기 기본값 : /.test(x)) && names.filter((x) => /^예시 · /.test(x)).every((x) => / : /.test(x)) && names.filter((x) => /^예시 · /.test(x)).length === 33 && names.filter((x) => /^예시 · 스윙 1주/.test(x)).length === 3 && names.some((x) => /합친 고정/.test(x)) && names.filter((x) => /^예시 · 상승장/.test(x)).length === 4 && names.some((x) => /\(마크 미너비니\)/.test(x)) && names.filter((x) => /^예시 · 하락장/.test(x)).length === 2 && names.some((x) => /RSI\(2\)/.test(x)) && names.some((x) => /물타기 · 5% 하락마다/.test(x)) && names.some((x) => /5일 급락 \+ 양봉/.test(x)), names);
         if (process.env.EXT_SHOT) await page.screenshot({ path: process.env.EXT_SHOT, fullPage: false });
         const pick = (id) => pickStrat(page, id);
         await pick('seed-k-rsi'); await page.waitForSelector('#cnd-r1');
@@ -137,7 +137,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('전략 저장·불러오기 줄이 전략 카드 맨 위에 항상 보임(고급 설정을 열지 않아도)', (await page.isVisible('#stratName')) && (await page.isVisible('[data-act=btStratSave]')) && (await page.isVisible('[data-act=btStratOpen]')) && (await page.evaluate(() => !document.querySelector('details.box:has(summary)') || ![...document.querySelectorAll('details.box')].some((d) => /고급 설정/.test(d.textContent.slice(0, 12)) && d.open))));
         await page.fill('#stratName', '저장 시험 전략'); await page.click('[data-act=btStratSave]'); await page.waitForTimeout(150);
         const sv = await page.evaluate(() => { const l = SM.app.getState().strategies; return { n: l.length, name: l[l.length - 1] && l[l.length - 1].name, e: l[l.length - 1] && SM.exprLeaves(SM.exprOf(l[l.length - 1].cfg.entries)).map((x) => x.type).join(), from: l[l.length - 1] && l[l.length - 1].cfg.from }; });
-        ok('저장: 이름·조건 문장이 전략 목록에 들어가고 기간은 저장하지 않음', sv.n === 33 && sv.name === '저장 시험 전략' && sv.e === 'maSlope,dropLast' && sv.from === '', sv);
+        ok('저장: 이름·조건 문장이 전략 목록에 들어가고 기간은 저장하지 않음', sv.n === 35 && sv.name === '저장 시험 전략' && sv.e === 'maSlope,dropLast' && sv.from === '', sv);
         ok('저장한 전략이 불러오기 목록에 나타남', (await sheetRows(page, 'base', '*')).some((x) => x.name === '저장 시험 전략'));
         await page.evaluate(() => { const l = SM.app.getState().strategies, id = l[l.length - 1].id; SM.app.changeHandlers.btStratPick({ value: id }); }); await page.waitForSelector('[data-act=btStratDel]');
         ok('불러오기: 저장한 전략이 열리고 삭제 버튼이 나타남', /하락 시 추가 매수/.test(await page.textContent('#sent-entries')));
@@ -375,7 +375,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.evaluate(() => { const S = SM.app.getState(); S.strategies.length = 0; S.seeded = []; S.stratFolders = []; SM.app.render(); }); await page.waitForSelector('.folders .chip'); // 앞의 검사가 비워 둔 기본 제공 전략을 처음 상태로 다시 채움
         const st = () => page.evaluate(() => { const S = SM.app.getState(); return { f: S.stratFolders.slice(), m: Object.fromEntries(S.strategies.map((x) => [x.id, [x.folder || '', x.name, !!x.renamed]])) }; });
         const chips = () => page.$$eval('.folders .chip:not(.add)', (e) => e.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
-        let c = await chips(); ok('폴더 칩: 전체와 매매법별 기본 폴더(과매도 반등·돌파·상승장·하락장·이격도·물타기·비용 민감)가 개수와 함께 보임', c[0] === '전체 32' && c.slice(1).join('|') === '원칙 매매 3|추세장 눌림 매매 4|잦은 매매 2|과매도 반등 매매 7|돌파 매매 2|상승장 매매 3|하락장 매매 2|이격도 매매 2|물타기(분할 매수) 2|비용 민감 (실전 비추천) 5', c);
+        let c = await chips(); ok('폴더 칩: 전체와 매매법별 기본 폴더(과매도 반등·돌파·상승장·하락장·이격도·물타기·비용 민감)가 개수와 함께 보임', c[0] === '전체 34' && c.slice(1).join('|') === '볼린저 매매 2|원칙 매매 3|추세장 눌림 매매 4|잦은 매매 2|과매도 반등 매매 7|돌파 매매 2|상승장 매매 3|하락장 매매 2|이격도 매매 2|물타기(분할 매수) 2|비용 민감 (실전 비추천) 5', c);
         let S0 = await st(); ok('기본 제공 전략이 매매법 폴더에 들어 있음(RSI→과매도 반등, 마크 미너비니→돌파, 골든크로스→상승장, 역배열→하락장, 물타기→물타기)', S0.m['seed-k-rsi'][0] === '과매도 반등 매매' && S0.m['seed-minervini'][0] === '돌파 매매' && S0.m['seed-ll-vb'][0] === '비용 민감 (실전 비추천)' && S0.m['seed-sw-rsi'][0] === '비용 민감 (실전 비추천)' && S0.m['seed-up-gc'][0] === '상승장 매매' && S0.m['seed-down-stoch'][0] === '하락장 매매' && S0.m['seed-mg'][0] === '물타기(분할 매수)' && S0.m['seed-k-bb-merge'][0] === '과매도 반등 매매', S0.m);
         await page.click('.folders .chip[data-v="상승장 매매"]'); await page.waitForTimeout(100);
         const optsUp = ['상승장 매매', ...(await sheetRows(page)).map((x) => x.name)];
@@ -400,7 +400,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('같은 이름의 폴더는 만들 수 없음', (await page.$$eval('.folders .chip:not(.add)', (e) => e.filter((x) => /^내 폴더/.test(x.textContent)).length)) === 1);
         if (!(await page.$('.fmgr'))) await page.click('.folders .chip.add');
         await page.click('[data-act=btFolderDel][data-f="물타기(분할 매수)"]'); await page.waitForTimeout(150);
-        S0 = await st(); ok('폴더 삭제: 안의 전략은 남고 폴더 없음으로 이동', S0.m['seed-mg'][0] === '' && !S0.f.includes('물타기(분할 매수)') && Object.keys(S0.m).length === 32, S0.m['seed-mg']);
+        S0 = await st(); ok('폴더 삭제: 안의 전략은 남고 폴더 없음으로 이동', S0.m['seed-mg'][0] === '' && !S0.f.includes('물타기(분할 매수)') && Object.keys(S0.m).length === 34, S0.m['seed-mg']);
         // 기본 제공 갱신(새 버전)에도 사용자가 한 이름·폴더 정리는 유지
         await page.evaluate(() => { const S = SM.app.getState(), x = S.strategies.find((q) => q.id === 'seed-k-rsi'); x.seedVer = 1; SM.app.save(); SM.app.render(); });
         S0 = await st(); ok('기본 제공 전략이 새 버전으로 갱신돼도 내가 바꾼 이름·폴더는 유지', S0.m['seed-k-rsi'][0] === '하락장 매매' && S0.m['seed-k-rsi'][1] === '내 RSI 반등', S0.m['seed-k-rsi']);
@@ -553,7 +553,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         const val = (r) => { const m = r.val.match(/([+−])([\d.]+)%/); return m ? (m[1] === '−' ? -1 : 1) * +m[2] : null; };
         const rec = await sheetRows(page, 'avg', '과매도 반등 매매'), base = await sheetRows(page, 'base', '과매도 반등 매매');
         ok('수익률 높은 순: 과매도 반등 폴더가 연환산 수익률 내림차순이고 줄마다 값이 있음', rec.length >= 3 && rec.every((r) => val(r) != null) && rec.every((r, i) => i === 0 || val(rec[i - 1]) >= val(r)), rec.map((r) => r.val));
-        ok('기본 순서는 원래 목록 순서(볼린저 하단이 맨 위)', base.length === rec.length && /원칙 매매/.test(base[0].name) || /볼린저 하단/.test(base[0].name), base.map((r) => r.name));
+        ok('기본 순서는 원래 목록 순서(볼린저 하단이 맨 위)', base.length === rec.length && /볼린저/.test(base[0].name), base.map((r) => r.name));
         const all = await sheetRows(page, 'wins', '*');
         ok('전체 보기에서도 모든 전략이 나옴', all.length >= 20, all.length);
         await page.evaluate(() => { const b = SM.app.ui.bt; b.stratSort = 'base'; b.folder = '*'; SM.app.render(); });
