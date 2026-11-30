@@ -1024,14 +1024,14 @@
     const all = [];
     for (const w of repo.list || []) {
       const c = await A.btRepoLoad(w.code); if (!c || !c.data) continue;
-      try { all.push(...SM.forwardEvents(SM.adjustSplits(c.data).data, sv.cfg)); } catch (e) { /* 이 종목은 건너뜀 */ }
+      try { all.push(...SM.forwardEvents(SM.adjustSplits(c.data).data, sv.cfg).filter((ev) => !date || ev.date < date)); } catch (e) { /* 이 종목은 건너뜀 */ }
       await new Promise((r2) => setTimeout(r2, 0));
     }
     return (fwdCache[key] = SM.summarizeForward(all, { edge: 0.02 }));
   };
   const fpc = (v) => (v == null ? '-' : (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%');
   function scenarios(sm, sv) { // [{k:'up|flat|down', title, text}]
-    const MIN = 15, b = sm.buckets, base = sm.r5, line = (x) => `5거래일 뒤 평균 ${fpc(x.r5.mean)} · 상승 ${x.r5.up == null ? '-' : Math.round(x.r5.up * 100)}% · ${x.n}건`;
+    const MIN = 15, b = sm.buckets, base = sm.r5, line = (x) => `5거래일 뒤 평균 ${fpc(x.r5.mean)} · 상승 ${x.r5.up == null ? '-' : Math.round(x.r5.up * 100)}% · ${x.n.toLocaleString('en-US')}건`;
     const worse = (x) => x.r5.mean != null && base.mean != null && (x.r5.mean < base.mean - 0.005 || (x.r5.up != null && base.up != null && x.r5.up < base.up - 0.05)), better = (x) => x.r5.mean != null && base.mean != null && x.r5.mean > base.mean + 0.005;
     const out = [];
     out.push({ k: 'up', title: '▲ 갭 상승 (시초가가 종가보다 +2% 이상)', text: b.up.n < MIN ? `표본 부족(${b.up.n}건) — 기본 원칙대로 지정가를 넘게 시작하면 오늘은 사지 않습니다.` : worse(b.up) ? `${line(b.up)} — 전체(${fpc(base.mean)})보다 나빴음 → <b>오늘은 보류(추격 금지)</b>, 다음 신호를 기다립니다.` : better(b.up) ? `${line(b.up)} — 전체(${fpc(base.mean)})보다 좋았음. 다만 갭으로 이미 오른 가격에서 산 결과라 체결이 어렵습니다 → 지정가 안이면 매수하고 <b>넘으면 쫓아가지 않고 보류</b>합니다.` : `${line(b.up)} — 전체와 비슷 → 지정가 안에서만 매수하고 넘으면 보류합니다.` });
@@ -1041,13 +1041,14 @@
     out.push({ k: 'after', title: '체결 뒤', text: `${esc(ex || '매도 조건 없음')}${hasStop ? '' : ' — <b>손절 규칙이 없습니다</b>: 하락해도 자동으로 팔지 않으니 투입 한도와 비중을 꼭 지키세요.'}` });
     return out;
   }
-  function fwdBlock(sid) {
+  function fwdBlock(sid, date) {
     const sv = strategies().find((x) => x.id === sid); if (!sv) return '';
-    const e = fwdCache[sid + '|' + (mData && mData.date)];
+    const e = fwdCache[sid + '|' + date];
     const nm = String(sv.name).replace(/ : .*$/, '').replace(/^예시 · /, '');
     if (!e) return `<div class="mfwd"><b>${esc(nm)}</b> <small class="muted">과거 통계 계산 중…</small></div>`;
-    if (e.n < 5) return `<div class="mfwd"><b>${esc(nm)}</b> <small class="muted">과거 신호가 ${e.n}건뿐이라 통계를 내지 않습니다.</small></div>`;
-    return `<div class="mfwd"><b>${esc(nm)}</b><div class="msum">과거 신호 ${e.n}건 · 다음 날 시가→종가 평균 <b>${fpc(e.r1.mean)}</b> (상승 ${Math.round((e.r1.up || 0) * 100)}%, 하위 10% ${fpc(e.r1.p10)} ~ 상위 10% ${fpc(e.r1.p90)}) · 5거래일 뒤 평균 <b>${fpc(e.r5.mean)}</b> (상승 ${Math.round((e.r5.up || 0) * 100)}%)</div>${scenarios(e, sv).map((x) => `<div class="msc ${x.k}"><span class="mt">${x.title}</span><div>${x.text}</div></div>`).join('')}<small class="muted">예측이 아니라 같은 전략 신호가 났던 과거 모든 날의 결과입니다. 종목별 편차가 커서 하루 방향은 맞히기 어렵고, 표본 15건 미만 구간은 참고만 하세요.</small></div>`;
+    const intraday = SM.exprLeaves(SM.exprOf(sv.cfg.entries)).concat(...(sv.cfg.rules || []).map((q) => SM.exprLeaves(SM.exprOf(q)))).some((c) => c.type === 'volBreak' || c.type === 'oops');
+    if (e.n < 5) return `<div class="mfwd"><b>${esc(nm)}</b> <small class="muted">${intraday ? '장중에 가격이 닿으면 바로 사는 전략이라 ‘다음 날 시가’ 기준 통계를 낼 수 없습니다.' : `과거 신호가 ${e.n}건뿐이라 통계를 내지 않습니다.`}</small></div>`;
+    return `<div class="mfwd"><b>${esc(nm)}</b><div class="msum">과거 신호 ${e.n.toLocaleString('en-US')}건 · 다음 날 시가→종가 평균 <b>${fpc(e.r1.mean)}</b> (상승 ${Math.round((e.r1.up || 0) * 100)}%, 하위 10% ${fpc(e.r1.p10)} ~ 상위 10% ${fpc(e.r1.p90)}) · 5거래일 뒤 평균 <b>${fpc(e.r5.mean)}</b> (상승 ${Math.round((e.r5.up || 0) * 100)}%)</div>${scenarios(e, sv).map((x) => `<div class="msc ${x.k}"><span class="mt">${x.title}</span><div>${x.text}</div></div>`).join('')}<small class="muted">예측이 아니라 같은 전략 신호가 났던 과거 모든 날의 결과입니다. 종목별 편차가 커서 하루 방향은 맞히기 어렵고, 표본 15건 미만 구간은 참고만 하세요.</small></div>`;
   }
   document.addEventListener('toggle', (e) => { const d = e.target; if (d && d.matches && d.matches('details.mfore[data-fk]')) { if (d.open) mOpenSet.add(d.dataset.fk); else mOpenSet.delete(d.dataset.fk); } }, true);
   async function fwdLoad() { // 오늘 매수 후보에 걸린 전략들의 통계를 순서대로 계산하고 끝날 때마다 다시 그림
@@ -1068,7 +1069,7 @@
     const mOpen = mOpenSet, lim = num(set.todoLimit, 1) / 100, gap = num(set.todoGap, 3) / 100, done = mDone(d.date), px = (v) => fmtNum(v, 0);
     const rows = [], keys = new Set();
     const row = (key, head, qtyTxt, lines, tone) => keys.add(key) && `<label class="mrow ${done[key] ? 'done' : ''} ${tone}"><input type="checkbox" data-change="morningCheck" data-k="${esc(key)}" ${done[key] ? 'checked' : ''}><div class="mb"><div class="s1"><b>${head}</b><span class="amt">${qtyTxt}</span></div>${lines.map((l) => `<div class="ml">${l}</div>`).join('')}</div></label>`;
-    d.buys.forEach((b) => { const cap = SM.roundTick(b.close * (1 + lim), 'down'), skip = SM.roundTick(b.close * (1 + gap), 'up'); rows.push(['b', row('b:' + b.code, esc(b.name), `${fmtNum(b.qty, 0)}주`, [`<span class="k">매수</span> 지정가 <b>${px(cap)}원 이하</b> <small class="muted">(종가 ${px(b.close)} +${(lim * 100).toFixed(1)}%)</small>`, `<span class="k warnk">보류</span> 시초가가 <b>${px(skip)}원 이상</b>이면 오늘은 사지 않기 <small class="muted">(갭 +${(gap * 100).toFixed(1)}%)</small>`, `<small class="muted">예상 ${px(b.qty * Math.min(cap, b.close))}원 · 전략 ${b.hits.length}개</small>`, `<details class="mfore" data-fk="${esc(b.code)}"${mOpen.has(b.code) ? ' open' : ''}><summary>내일 시나리오·대응 <small class="muted">(과거 통계)</small></summary>${(b.sids || []).slice(0, 2).map(fwdBlock).join('') || '<small class="muted">이 신호의 전략 정보를 찾지 못했습니다.</small>'}</details>`], 'buy')]); });
+    d.buys.forEach((b) => { const cap = SM.roundTick(b.close * (1 + lim), 'down'), skip = SM.roundTick(b.close * (1 + gap), 'up'); rows.push(['b', row('b:' + b.code, esc(b.name), `${fmtNum(b.qty, 0)}주`, [`<span class="k">매수</span> 지정가 <b>${px(cap)}원 이하</b> <small class="muted">(종가 ${px(b.close)} +${(lim * 100).toFixed(1)}%)</small>`, `<span class="k warnk">보류</span> 시초가가 <b>${px(skip)}원 이상</b>이면 오늘은 사지 않기 <small class="muted">(갭 +${(gap * 100).toFixed(1)}%)</small>`, `<small class="muted">예상 ${px(b.qty * Math.min(cap, b.close))}원 · 전략 ${b.hits.length}개</small>`, `<details class="mfore" data-fk="${esc(b.code)}"${mOpen.has(b.code) ? ' open' : ''}><summary>내일 시나리오·대응 <small class="muted">(과거 통계)</small></summary>${(b.sids || []).slice(0, 2).map((x) => fwdBlock(x, d.date)).join('') || '<small class="muted">이 신호의 전략 정보를 찾지 못했습니다.</small>'}</details>`], 'buy')]); });
     d.sells.forEach((x) => { const floor = SM.roundTick(x.close * (1 - lim), 'up'); rows.push(['s', row('s:' + x.id + ':' + x.sname, esc(x.name), `${fmtNum(x.qty, 0)}주`, [`<span class="k sellk">매도</span> 지정가 <b>${px(floor)}원 이상</b> <small class="muted">(종가 ${px(x.close)} −${(lim * 100).toFixed(1)}%) 시장가 대신 지정가</small>`, `<small class="muted">${esc(x.text)} · ${esc(x.sname)}</small>`, `<details class="mfore"><summary>내일 시나리오·대응</summary><div class="mfwd"><div class="msc up"><span class="mt">▲ 상승해서 시작</span><div>지정가 하한보다 높게 시작하면 그대로 체결됩니다. 이익 실현이면 더 오를 여지는 포기하는 선택임을 감안하세요.</div></div><div class="msc down"><span class="mt">▼ 하락해서 시작</span><div>하한보다 낮게 시작하면 체결되지 않습니다. 손절·위험 회피 목적이면 <b>시장가로 전환</b>하는 것을 검토하고, 이익 실현 목적이면 그날은 두고 다음 날 다시 주문합니다.</div></div></div></details>`], 'sell')]); });
     d.stand.forEach((x) => rows.push(['t', row('t:' + x.id + ':' + x.sname, esc(x.name), `${fmtNum(x.qty, 0)}주`, [x.target != null ? `<span class="k sellk">목표가</span> 지정가 매도 <b>${px(SM.roundTick(x.target, 'up'))}원</b> <small class="muted">(평단 ${px(x.avg)} 대비 +${((x.target / x.avg - 1) * 100).toFixed(1)}%)</small>` : '', x.stop != null ? `<span class="k stopk">손절가</span> <b>${px(SM.roundTick(x.stop, 'down'))}원</b> 이하 <small class="muted">(평단 대비 ${((x.stop / x.avg - 1) * 100).toFixed(1)}%) 자동 손절·스톱 주문</small>` : '', `<small class="muted">${esc(x.sname)}${x.hasSignal ? ' · 이미 매도 신호 있음' : ''}</small>`, `<details class="mfore"><summary>내일 시나리오·대응</summary><div class="mfwd"><div class="msc up"><span class="mt">▲ 상승할 때</span><div>${x.target != null ? `목표가까지 ${((x.target / x.close - 1) * 100).toFixed(1)}% 남음 — 지정가 매도를 걸어 두면 장중에 도달해도 자동 체결되니 <b>장중에 계속 볼 필요가 없습니다</b>.${x.target / x.close < 1.03 ? ' 목표가가 가까우니 호가 단위 차이로 놓치지 않게 확인하세요.' : ''}` : '목표가 규칙이 없습니다. 상승 시 이익을 어디서 거둘지 미리 정해 두세요.'}</div></div><div class="msc down"><span class="mt">▼ 하락할 때</span><div>${x.stop != null ? `손절가까지 ${((1 - x.stop / x.close) * 100).toFixed(1)}% 여유 — 이탈하면 <b>전략대로 정리</b>합니다(종가 기준 전략은 종가 확인 후 다음 날 시가, 장중 급락 대응은 증권사 자동 손절 주문).` : '<b>손절 규칙이 없습니다</b>: 하락해도 자동으로 팔리지 않습니다. 추가 매수는 한도 안에서만, 비중이 커졌다면 일부 정리를 직접 판단하세요.'}</div></div></div></details>`].filter(Boolean), 'stand')]));
     const grp = (k, title, tone) => { const list = rows.filter((r) => r[0] === k); return list.length ? `<h4 class="tsub ${tone}">${title} <small class="muted">${list.length}건</small></h4><div class="mlist">${list.map((r) => r[1]).join('')}</div>` : ''; };
@@ -1630,7 +1631,7 @@
   A.afterRender.backtest = ((orig) => function () { if ((bt.simTab || 'bt') === 'bt' && orig) orig(); const c = document.getElementById('pfChart'); if (c && pf.res && pf.res.equity) SM.drawLine(c, pf.res.equity.map((e) => e.d), pf.res.equity.map((e) => e.v), 160, {}); })(A.afterRender.backtest);
 
   /* ---------- 날짜별 신호: 고른 날짜에 자동 수집 종목 × 저장된 전략의 매수·매도 신호 ---------- */
-  const sg = (bt.sg = { date: '', strat: '*', busy: false, res: null, mode: 'state' }); // mode: 'state' 실제 매수 가능 여부(보유 상태 반영) · 'cond' 조건 맞는 종목 찾기
+  const sg = (bt.sg = { date: '', strat: '*', busy: false, res: null, mode: 'state', fwd: {} }); // mode: 'state' 실제 매수 가능 여부(보유 상태 반영) · 'cond' 조건 맞는 종목 찾기
   function sgView() {
     const all = strategies(), folders = [...new Set(all.map((x) => x.folder || ''))], r = sg.res, st = sg.mode === 'state';
     const fillTxt = (b) => (b.trig && b.fill !== 'close' ? '당일 돌파가' : b.fill === 'close' ? '당일 종가' : (b.nextDate ? `${b.nextDate} 시가` : '다음 거래일 시가'));
@@ -1644,19 +1645,20 @@
       <button class="btn primary sgbtn" data-act="sgRun" ${sg.busy ? 'disabled' : ''}>${sg.busy ? '검색 중…' : '신호 검색'}</button></div></section>`;
     if (!r) return h;
     const byStock = (rows) => { const m = new Map(); rows.forEach((b) => { if (!m.has(b.code)) m.set(b.code, []); m.get(b.code).push(b); }); return [...m.entries()].sort((a, b) => b[1].length - a[1].length); };
-    const open = (b, inner) => `<div class="sitem clk" data-act="sgOpenSim" data-code="${esc(b.code)}" data-sid="${esc(b.sid)}" title="이 전략으로 시뮬레이션을 돌려 차트 보기">${inner}</div>`;
+    const fwdRow = (b) => { const key = b.code + '|' + b.sid, on = !!sg.fwd[key]; return `<div class="sfwd"><button type="button" class="btn sm ${on ? 'on' : ''}" data-act="sgFwd" data-sid="${esc(b.sid)}" data-key="${esc(key)}" aria-expanded="${on}">📊 내일 시나리오·과거 통계 ${on ? '접기' : '보기'}</button></div>${on ? `<div class="sfwdblk">${fwdBlock(b.sid, r.date)}</div>` : ''}`; };
+    const open = (b, inner, withFwd) => `<div class="sitem clk" data-act="sgOpenSim" data-code="${esc(b.code)}" data-sid="${esc(b.sid)}" title="이 전략으로 시뮬레이션을 돌려 차트 보기">${inner}</div>${withFwd ? fwdRow(b) : ''}`;
     const qtyChip = (b) => `<span class="chip neu">${fmtNum(b.qtyShown, 0)}주${b.amt ? ` · ${fmtNum(b.qtyShown * b.close, 0)}원` : ''}</span>`;
     if (r.mode === 'state') {
       const okR = r.buys.filter((b) => b.state !== 'blocked'), blk = r.buys.filter((b) => b.state === 'blocked'), stT = (b) => (b.state === 'filled' ? '<span class="chip hit">당일 돌파가 체결</span>' : b.held > 0 ? `<span class="chip warnc">추가 매수 · 보유 ${b.held}순번</span>` : '<span class="chip up">신규 매수</span>');
       h += `<section class="card"><h3>${esc(r.date)} 실제로 살 수 있는 신호</h3><div class="row gap wrap sumline"><span class="chip hit">${new Set(okR.map((b) => b.code)).size}종목 · ${okR.length}건</span><span class="chip off">막힌 신호 ${blk.length}건</span>${r.missing ? `<span class="chip off">데이터 없는 종목 ${r.missing}</span>` : ''}</div>`;
       h += okR.length ? byStock(okR).map(([code, list]) => `<details class="box" open><summary><b>${esc(list[0].name)}</b> <small class="muted">${esc(code)} · 종가 ${fmtNum(list[0].close, 0)} · 전략 ${new Set(list.map((x) => x.sid)).size}개</small></summary>
-        <div class="slist">${list.map((b) => open(b, `<div class="s1"><b>${esc(b.sname)}</b><span class="go">차트 ›</span></div><div class="s2"><span class="chip off">규칙 ${b.rule + 1}</span>${qtyChip(b)}${stT(b)}<span class="chip off">${esc(fillTxt(b))}</span></div><div class="s3">${esc(b.why)}</div>`)).join('')}</div></details>`).join('') : '<p class="muted">이 날짜에 실제로 살 수 있는 신호가 없습니다.</p>';
+        <div class="slist">${list.map((b) => open(b, `<div class="s1"><b>${esc(b.sname)}</b><span class="go">차트 ›</span></div><div class="s2"><span class="chip off">규칙 ${b.rule + 1}</span>${qtyChip(b)}${stT(b)}<span class="chip off">${esc(fillTxt(b))}</span></div><div class="s3">${esc(b.why)}</div>`, true)).join('')}</div></details>`).join('') : '<p class="muted">이 날짜에 실제로 살 수 있는 신호가 없습니다.</p>';
       if (blk.length) h += `<details class="box"><summary><b>신호는 났지만 지금은 못 사는 경우</b> <small class="muted">${blk.length}건</small></summary><div class="slist">${blk.map((b) => open(b, `<div class="s1"><b>${esc(b.name)}</b> <small class="muted">${esc(b.sname)}</small><span class="go">차트 ›</span></div><div class="s2"><span class="chip down">${esc(b.blocked.join(' · '))}</span><span class="chip off">보유 ${b.held}순번</span></div>`)).join('')}</div></details>`;
     } else {
       h += `<section class="card"><h3>${esc(r.date)} 조건이 맞는 종목</h3><div class="row gap wrap sumline"><span class="chip hit">${r.buys.length}건</span>${r.missing ? `<span class="chip off">데이터 없는 종목 ${r.missing}</span>` : ''}</div>`;
       if (!r.buys.length) h += '<p class="muted">이 날짜에 매수 조건이 참인 종목·전략이 없습니다.</p>';
       else h += byStock(r.buys).map(([code, list]) => `<details class="box" open><summary><b>${esc(list[0].name)}</b> <small class="muted">${esc(code)} · 종가 ${fmtNum(list[0].close, 0)} · 전략 ${new Set(list.map((x) => x.sid)).size}개</small></summary>
-        <div class="slist">${list.map((b) => open(b, `<div class="s1"><b>${esc(b.sname)}</b><span class="go">차트 ›</span></div><div class="s2"><span class="chip off">규칙 ${b.rule + 1}</span>${qtyChip(b)}<span class="chip off">${esc(fillTxt(b))}</span>${b.dyn ? '<span class="chip off">보유 상태 조건 제외</span>' : ''}</div><div class="s3">${esc(b.why)}</div>`)).join('')}</div></details>`).join('');
+        <div class="slist">${list.map((b) => open(b, `<div class="s1"><b>${esc(b.sname)}</b><span class="go">차트 ›</span></div><div class="s2"><span class="chip off">규칙 ${b.rule + 1}</span>${qtyChip(b)}<span class="chip off">${esc(fillTxt(b))}</span>${b.dyn ? '<span class="chip off">보유 상태 조건 제외</span>' : ''}</div><div class="s3">${esc(b.why)}</div>`, true)).join('')}</div></details>`).join('');
     }
     h += `</section><section class="card"><h3>${esc(r.date)} 보유 종목 매도 신호 <small class="muted">${r.sells.length}건</small></h3>`;
     h += r.sells.length ? `<ul class="evlist">${r.sells.map((x) => `<li><b>${esc(x.name)}</b> · ${esc(x.sname)} — ${esc(x.text)}</li>`).join('')}</ul>` : '<p class="muted">전략을 연결한 보유 종목 중 이 날짜에 매도 신호가 있는 것이 없습니다. (종목 화면 › 적용 전략에서 전략을 연결하면 여기에 나옵니다.)</p>';
@@ -1703,7 +1705,7 @@
   };
   async function sgRun() {
     sg.busy = true; A.render();
-    try { sg.res = await A.planData(sg.date, sg.strat, { state: sg.mode === 'state' }); } catch (e) { toast('신호 검색에 실패했습니다: ' + e.message, true); }
+    try { sg.res = await A.planData(sg.date, sg.strat, { state: sg.mode === 'state' }); sg.fwd = {}; } catch (e) { toast('신호 검색에 실패했습니다: ' + e.message, true); }
     sg.busy = false; A.render();
   }
   Object.assign(A.changeHandlers, { sgDate: (el) => { sg.date = el.value; sg.res = null; A.render(); }, sgStrat: (el) => { sg.strat = el.value; sg.res = null; A.render(); } });
@@ -1716,6 +1718,12 @@
     A.render(); window.scrollTo(0, 0);
     try { await A.btRepoLoad(code); } catch (e) { /* 아래에서 데이터 없음으로 안내 */ }
     A.render(); await A.handlers.btRun();
+  };
+  A.handlers.sgFwd = async (el) => {
+    const sid = el.dataset.sid, key = el.dataset.key, sv = strategies().find((x) => x.id === sid); if (!sv || !sg.res) return;
+    sg.fwd[key] = !sg.fwd[key]; A.render(); if (!sg.fwd[key]) return;
+    const date = sg.res.date; try { await A.forwardStats(sv, date); } catch (e) { /* 통계 없이 표시 */ }
+    if (sg.res && sg.res.date === date && sg.fwd[key]) A.render();
   };
   A.handlers.sgMode = (el) => { sg.mode = el.dataset.v === 'cond' ? 'cond' : 'state'; sg.res = null; A.render(); };
 

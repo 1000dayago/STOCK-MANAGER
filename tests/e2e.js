@@ -669,6 +669,13 @@ function fixtures() {
         const hasItem = await page.$('.sitem[data-act=sgOpenSim]');
         if (hasItem) {
           const want = await page.evaluate(() => { const e = document.querySelector('.sitem[data-act=sgOpenSim]'); return { code: e.dataset.code, sid: e.dataset.sid }; });
+          ok('각 신호 줄 아래에 “내일 시나리오·과거 통계” 버튼이 있음', (await page.$('.sfwd [data-act=sgFwd]')) !== null);
+          await page.click('.sfwd [data-act=sgFwd]'); await page.waitForSelector('.sfwdblk', { timeout: 10000 });
+          await page.waitForFunction(() => /과거 신호 \d+건|통계를 내지 않습니다|낼 수 없습니다/.test((document.querySelector('.sfwdblk') || {}).textContent || ''), null, { timeout: 40000 }).catch(() => {});
+          const fwt = await page.textContent('.sfwdblk');
+          ok('버튼을 누르면 그 전략의 과거 통계(또는 표본 부족 안내)와 갭 상승·보합·갭 하락 대응이 펼쳐짐', /과거 신호 \d+건|통계를 내지 않습니다|낼 수 없습니다/.test(fwt) && (/갭 상승/.test(fwt) || /통계를 내지 않습니다|낼 수 없습니다/.test(fwt)), fwt.slice(0, 120));
+          await page.click('.sfwd [data-act=sgFwd]'); await page.waitForTimeout(200);
+          ok('다시 누르면 접힘', (await page.$('.sfwdblk')) === null);
           await page.click('.sitem[data-act=sgOpenSim]'); await page.waitForSelector('#btResultTop', { timeout: 20000 });
           const st = await page.evaluate(() => { const b = SM.app.ui.bt; return { tab: b.simTab, ds: b.datasetId, sid: b.strategyId, has: !!b.result }; });
           ok('신호 행을 누르면 전략 백테스트 탭에서 그 종목·전략으로 시뮬이 실행되어 결과(차트)가 나옴', st.tab === 'bt' && st.ds === 'repo:' + want.code && st.sid === want.sid && st.has, [st, want]);

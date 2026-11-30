@@ -1420,3 +1420,9 @@ table.cmp .pos, .cards4 .pos { color: var(--up); } table.cmp .neg { color: var(-
 .msc.down { border-left-color: var(--tone-sky); } .msc.down .mt { color: var(--tone-sky); }
 .msc.flat { border-left-color: var(--tone-emerald); } .msc.flat .mt { color: var(--tone-emerald); }
 .msc.after { border-left-color: var(--tone-amber); } .msc.after .mt { color: var(--tone-amber); }
+
+/* 날짜별 신호: 통계 펼침 */
+.sfwd { margin: -2px 0 2px; } .sfwd .btn { font-size: 12px; padding: 4px 10px; background: color-mix(in srgb, var(--tone-indigo) 8%, var(--card)); color: var(--tone-indigo); border-color: color-mix(in srgb, var(--tone-indigo) 30%, transparent); }
+.sfwd .btn.on { background: color-mix(in srgb, var(--tone-indigo) 16%, var(--card)); }
+.sfwdblk { margin: 0 0 4px; padding: 6px 8px; border-radius: 12px; background: color-mix(in srgb, var(--tone-indigo) 6%, var(--card)); }
+.sfwdblk .mfwd { padding: 0 2px 4px; }
