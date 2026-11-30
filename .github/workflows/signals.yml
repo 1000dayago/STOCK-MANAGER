@@ -37,6 +37,7 @@ jobs:
         id: calc
         env:
           MIN_HITS: ${{ github.event.inputs.min_hits }}
+          FORCE_NOTIFY: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
         run: node tools/signals.js
       - name: 신호 파일 저장
         run: |

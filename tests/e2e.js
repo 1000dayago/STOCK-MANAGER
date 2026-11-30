@@ -741,6 +741,16 @@ function fixtures() {
         await page.evaluate(() => { SM.app.getState().settings.todoLimit = 1; SM.app.save(); try { localStorage.setItem('sm.morning', '{}'); } catch (e) { /* 무시 */ } }); await page.click('#mform [data-act=closeModal]');
         await page.evaluate(() => { SM.app.ui.view = 'backtest'; SM.app.ui.bt.simTab = 'bt'; SM.app.render(); });
       }
+      { // 수집 지연 경고 + 지금 수집(이슈) 버튼
+        const w = await page.evaluate(() => { const A = SM.app, c = A.collect; const keep = { st: c.status && c.status.updatedAt, raw: c.raw, repo: SM.data.repo, loaded: c.loaded, err: c.err };
+          SM.data.repo = () => ({ base: 'https://github.com/o/r', editWatch: 'https://github.com/o/r/edit/main/data/watchlist.json' }); c.loaded = true; c.err = null; c.raw = c.raw || { years: 3, stocks: [{ code: '003490', name: '대한항공' }] };
+          if (!c.status) c.status = { updatedAt: '', stocks: {} }; c.status.updatedAt = new Date(Date.now() - 60 * 86400000 * 0 - 30 * 3600000 * 0).toISOString();
+          // 마지막 수집이 사흘 전(주말 포함 여부와 무관하게 지연으로 판정되는 시각)
+          c.status.updatedAt = new Date(Date.now() - 4 * 86400000).toISOString();
+          const out = A.collectWarnings(); const url = (out.join(' ').match(/href="([^"]*issues\/new[^"]*)"/) || [])[1] || '';
+          c.status.updatedAt = keep.st; c.raw = keep.raw; SM.data.repo = keep.repo; c.loaded = keep.loaded; c.err = keep.err; return { out: out.join(' | '), url: decodeURIComponent((url || '').replace(/&amp;/g, '&')) }; });
+        ok('마지막 수집이 오래되면 홈 경고에 “자동 수집이 늦어졌습니다”와 지금 수집(GitHub 이슈) 링크가 나옴', /자동 수집이 늦어졌습니다/.test(w.out) && /지금 수집/.test(w.out) && /github\.com\/o\/r\/issues\/new\?title=수집 대상 반영 · 지금 수집/.test(w.url), w);
+      }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');
         await page.evaluate(() => { const o = SM.app.ui.bt.cfg, r = SM.app.ui.bt.repo && SM.app.ui.bt.repo.cache['003490']; const d = JSON.parse(JSON.stringify(r.data)); const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); ds.extra1 = { name: '추가 종목(테스트)', market: 'KR', added: Date.now(), data: d }; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); SM.app.render(); void o; });

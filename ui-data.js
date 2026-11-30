@@ -78,6 +78,9 @@
     if (u.tooLong) return `<span class="btn" aria-disabled="true" style="opacity:.5">${ic('stocks')}목록이 너무 길어 이슈로는 반영할 수 없습니다. 아래 “GitHub에서 편집”을 쓰세요</span>`;
     return `<a class="btn primary" id="issueBtn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${ic('stocks')}수집 대상 반영 (GitHub에서 Create 한 번)${ic('ext')}</a>`;
   }
+  // “지금 수집” 버튼: 저장소의 현재 수집 목록 그대로 이슈 화면을 열어 Create 한 번으로 수집을 바로 실행(토큰 없음)
+  function nowUrl() { const c = A.collect; if (!c || !c.raw) return null; const u = D.issueUrl(JSON.stringify(c.raw, null, 2), { now: true }); return u && !u.tooLong ? u : null; }
+  function nowBtn() { const u = nowUrl(); return u ? `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${ic('download')}지금 수집 (Create 한 번)${ic('ext')}</a>` : ''; }
   A.autoCard = () => {
     const repo = D.repo();
     const link = (u, t) => (u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t}${ic('ext')}</a>` : t);
@@ -108,7 +111,7 @@
       <h4>수집 대상 목록 <small class="muted">(내 국내 종목 ${kr}개 · 종목코드 6자리가 입력된 종목만)</small></h4>
       <textarea id="watchJson" rows="${Math.min(10, json.split('\n').length + 1)}" readonly>${esc(json)}</textarea>
       <div id="watchDiff" class="autostat-box"><span class="muted">저장소 목록과 비교하는 중…</span></div>
-      <div class="btns">${issueBtn(json)}<button class="btn" data-act="copyWatch">${ic('note')}목록 복사</button>${repo ? `<a class="btn" href="${esc(repo.editWatch)}" target="_blank" rel="noopener noreferrer">${ic('edit')}GitHub에서 편집${ic('ext')}</a><a class="btn" href="${esc(repo.actions)}" target="_blank" rel="noopener noreferrer">${ic('stocks')}수집 실행하기${ic('ext')}</a>` : ''}</div>
+      <div class="btns">${issueBtn(json)}${nowBtn()}<button class="btn" data-act="copyWatch">${ic('note')}목록 복사</button>${repo ? `<a class="btn" href="${esc(repo.editWatch)}" target="_blank" rel="noopener noreferrer">${ic('edit')}GitHub에서 편집${ic('ext')}</a><a class="btn" href="${esc(repo.actions)}" target="_blank" rel="noopener noreferrer">${ic('stocks')}수집 실행하기${ic('ext')}</a>` : ''}</div>
       <p class="hint">실행 시각은 몇십 분 늦어질 수 있고, 저장소에 60일 넘게 활동이 없으면 GitHub가 예약 실행을 멈출 수 있습니다. 그때는 Actions 탭에서 다시 켜세요. 시세는 공공데이터 제공 시점 때문에 당일분이 늦게 올라올 수 있습니다.</p></section>`;
   };
   async function fillWatchDiff() {
@@ -254,6 +257,8 @@
         for (const [k, label] of [['prices', '시세'], ['flow', '수급']]) if (v[k] && v[k].ok === false) bad.push(`${esc(name)} ${label}`);
       }
       if (bad.length) out.push(`자동 수집 실패: ${bad.slice(0, 4).join(', ')}${bad.length > 4 ? ' 외' : ''}. <a href="#" data-act="goSettings" data-tab="auto">설정 › 자동 수집</a>에서 이유를 확인하세요. (네이버 주소가 바뀌었을 수 있습니다)`);
+      const late = D.collectLate(st.updatedAt);
+      if (late.late) { const u = nowUrl(); out.push(`자동 수집이 늦어졌습니다(마지막 수집 ${late.hours}시간 전).${u ? ` <a href="${esc(u)}" target="_blank" rel="noopener noreferrer">지금 수집 ↗</a> 을 누르고 GitHub에서 초록색 <b>Create</b> 한 번이면 바로 수집됩니다.` : ' 저장소 Actions에서 “자료 수집”을 한 번 실행하세요.'}`); }
       const age = st.updatedAt ? Math.floor((Date.now() - Date.parse(st.updatedAt)) / 86400000) : null;
       if (age != null && age > 5) out.push(`마지막 자동 수집이 ${age}일 전입니다. 저장소 Actions에서 “자료 수집”이 멈췄는지 확인하세요.`);
     }

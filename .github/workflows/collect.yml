@@ -4,7 +4,8 @@ name: 자료 수집
 # 직접 실행: 저장소의 Actions 탭 > "자료 수집" > Run workflow
 on:
   schedule:
-    - cron: '0 10 * * 1-5'
+    - cron: '0 10 * * 1-5' # 평일 저녁 7시(한국시간)
+    - cron: '0 23 * * 0-4' # 평일 아침 8시(한국시간): 저녁 수집이 실패했거나 늦어졌을 때 보완
   workflow_dispatch:
     inputs:
       only:

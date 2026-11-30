@@ -522,6 +522,22 @@ t('신호 다음 날 과거 통계: 신호일마다 갭·다음 날 시가→종
   assert.ok(sm.r1.p10 != null && sm.r1.up >= 0 && sm.r1.up <= 1); assert.equal(SM.summarizeForward([]).n, 0);
   const trig = Object.assign({}, cfg, { entries: { mode: 'AND', conds: [{ type: 'volBreak', k: 0.5 }] } }); assert.deepEqual(SM.forwardEvents(data, trig), []); // 장중 돌파 규칙은 제외
 });
+t('수집 지연 판정: 평일 19:00 수집이 20:30까지 안 됐으면 지연, 휴일은 실행 시각만 갱신되면 정상, 주말·마감 전은 기대하지 않음, 지금 수집 이슈 주소', () => {
+  const kst = (y, mo, d, h, mi) => Date.UTC(y, mo - 1, d, h, mi) - 9 * 3600000; // KST 시각 → 실제 시각(ms)
+  const iso = (ms) => new Date(ms).toISOString();
+  // 2026-11-26(목) 저녁 7시에 수집됨 → 2026-11-27(금) 낮에는 정상, 금요일 저녁 20:30 이후에도 금요일 수집이 없으면 지연
+  assert.equal(SM.data.collectLate(iso(kst(2026, 11, 26, 19, 5)), kst(2026, 11, 27, 12, 0)).late, false);
+  assert.equal(SM.data.collectLate(iso(kst(2026, 11, 26, 19, 5)), kst(2026, 11, 27, 20, 0)).late, false); // 마감(20:30) 전
+  const l = SM.data.collectLate(iso(kst(2026, 11, 26, 19, 5)), kst(2026, 11, 27, 21, 0)); assert.equal(l.late, true); assert.ok(l.hours >= 25);
+  assert.equal(SM.data.collectLate(iso(kst(2026, 11, 27, 19, 10)), kst(2026, 11, 27, 21, 0)).late, false); // 제때 수집됨
+  assert.equal(SM.data.collectLate(iso(kst(2026, 11, 27, 19, 10)), kst(2026, 11, 28, 15, 0)).late, false); // 토요일: 기대 없음(금요일 수집이면 정상)
+  assert.equal(SM.data.collectLate(iso(kst(2026, 11, 27, 19, 10)), kst(2026, 11, 30, 12, 0)).late, false); // 월요일 낮: 금요일 수집이면 정상
+  assert.equal(SM.data.collectLate(iso(kst(2026, 11, 27, 19, 10)), kst(2026, 11, 30, 21, 0)).late, true); // 월요일 저녁 수집이 없으면 지연
+  assert.equal(SM.data.collectLate('x', Date.now()).late, false);
+  SM.data.repo = () => ({ base: 'https://github.com/o/r', editWatch: 'x' }); // 저장소 주소 지정
+  const u = SM.data.issueUrl('{"stocks":[]}', { now: true }), u2 = SM.data.issueUrl('{"stocks":[]}');
+  assert.ok(/title=.*%EC%A7%80%EA%B8%88/.test(u)); assert.ok(decodeURIComponent(u.split('title=')[1].split('&')[0]).startsWith('수집 대상 반영')); assert.equal(decodeURIComponent(u2.split('title=')[1].split('&')[0]), '수집 대상 반영');
+});
 t('종목에 전략 기록: 새 종목은 strats 빈 배열, 매수에 strat 저장, addStrat는 같은 전략이면 갱신·사이클 누적', () => {
   const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); assert.deepEqual(st.strats, []);
   const lot = SM.addLot(st, { date: '2025-03-03', qty: 3, price: 100, strat: { id: 's1', name: '전략A', cycle: '2-1' } }, S); assert.deepEqual(lot.strat, { id: 's1', name: '전략A', cycle: '2-1' });

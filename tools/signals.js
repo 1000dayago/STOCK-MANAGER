@@ -36,16 +36,19 @@ function bodyOf(res, minHits, top) {
 module.exports = { computeSignals, bodyOf };
 
 if (require.main === module) {
-  const root = path.join(__dirname, '..'), wl = JSON.parse(fs.readFileSync(path.join(root, 'data/watchlist.json'), 'utf8')).stocks || [];
+  const root = process.env.SIGNALS_ROOT || path.join(__dirname, '..'), wl = JSON.parse(fs.readFileSync(path.join(root, 'data/watchlist.json'), 'utf8')).stocks || [];
   for (const sym of ['KOSPI', 'KOSDAQ']) { // 시장 국면 조건용 지수(수집돼 있으면)
     const f = path.join(root, 'data/index', sym + '.csv'); if (!fs.existsSync(f)) continue;
     const t = SM.splitTable(fs.readFileSync(f, 'utf8')); if (t.error) continue; const r = SM.buildDataset(t, SM.analyzeTable(t).cols, { unit: 'shares', useAdj: false }); if (!r.error) SM.market[sym] = { d: r.data.d, c: r.data.c };
   }
   const stocks = [];
   for (const w of wl) { const f = path.join(root, 'data/prices', w.code + '.csv'); if (fs.existsSync(f)) stocks.push({ code: w.code, name: w.name, csv: fs.readFileSync(f, 'utf8') }); }
+  let prevDate = ''; try { prevDate = JSON.parse(fs.readFileSync(path.join(root, 'data/signals.json'), 'utf8')).date || ''; } catch (e) { /* 처음 */ }
   const res = computeSignals(stocks), minHits = Math.max(1, +process.env.MIN_HITS || 2), top = Math.max(1, +process.env.TOP || 10), b = bodyOf(res, minHits, top);
   fs.writeFileSync(path.join(root, 'data/signals.json'), JSON.stringify({ date: res.date, updatedAt: new Date().toISOString(), hits: res.hits.map((h) => ({ code: h.code, name: h.name, close: h.close, qty: h.qty, n: h.strategies.length, strategies: h.strategies })) }, null, 1) + '\n');
   fs.writeFileSync(path.join(root, 'signals-body.md'), b.text);
   console.log(`기준일 ${res.date} · 신호 종목 ${res.hits.length}개 · 알림 대상 ${b.count}개`);
-  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `count=${b.count}\ndate=${res.date}\n`);
+  const dup = !!prevDate && prevDate === res.date && !process.env.FORCE_NOTIFY; // 이미 알린 날짜(아침 보완 실행 등)는 다시 알리지 않음
+  if (dup) console.log('같은 기준일(' + res.date + ')은 이미 알렸으므로 알림을 건너뜁니다.');
+  if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `count=${dup ? 0 : b.count}\ndate=${res.date}\n`);
 }

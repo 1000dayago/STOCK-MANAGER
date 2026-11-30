@@ -10,4 +10,14 @@ t('신호 계산: 마지막 날 조건이 참인 종목만, 겹친 전략 수 �
   assert.equal(r.date, '2025-01-05'); assert.equal(r.hits.length, 2); assert.deepEqual(r.hits[0].strategies, ['s1', 's2']); assert.equal(r.hits[0].qty, 10000);
   assert.equal(bodyOf(r, 3, 10).count, 0); const b = bodyOf(r, 2, 1); assert.equal(b.count, 1); assert.ok(/A사/.test(b.text) && /매도 신호는 앱/.test(b.text));
 });
+t('같은 기준일 신호는 알림을 다시 만들지 않음(아침 보완 수집 때 중복 방지), 강제 알림은 예외', () => {
+  const fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sig-')); fs.mkdirSync(path.join(root, 'data/prices'), { recursive: true });
+  const rows = ['date,open,high,low,close,volume'].concat(Array.from({ length: 60 }, (_, i) => `2025-${String(1 + Math.floor(i / 28)).padStart(2, '0')}-${String((i % 28) + 1).padStart(2, '0')},100,101,99,100,1000`)).join('\n') + '\n';
+  fs.writeFileSync(path.join(root, 'data/watchlist.json'), JSON.stringify({ stocks: [{ code: 'A00001', name: 'A' }] })); fs.writeFileSync(path.join(root, 'data/prices/A00001.csv'), rows);
+  const run = (extra) => cp.execFileSync('node', [path.join(__dirname, '..', 'tools/signals.js')], { env: Object.assign({}, process.env, { SIGNALS_ROOT: root, MIN_HITS: '1' }, extra), encoding: 'utf8' });
+  const o1 = run({}); assert.ok(!/이미 알렸으므로/.test(o1), o1); // 처음: 이전 기준일 없음
+  const o2 = run({}); assert.ok(/이미 알렸으므로/.test(o2), o2); // 같은 기준일 → 알림 건너뜀
+  const o3 = run({ FORCE_NOTIFY: '1' }); assert.ok(!/이미 알렸으므로/.test(o3), o3); // 강제(수동 실행)는 다시 알림
+});
 console.log(ok + ' passed');

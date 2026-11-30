@@ -96,12 +96,27 @@
     return { same: !added.length && !removed.length && !optsChanged, added, removed, optsChanged, none: !raw };
   };
   // “수집 대상 반영” 이슈 주소: GitHub 새 이슈 화면(제목·본문 미리 채움). 저장소 주소를 알 수 없으면 null, 너무 길면 { tooLong: true }
-  D.issueUrl = (curJson) => {
+  D.issueUrl = (curJson, opt) => {
     const r = D.repo();
     if (!r) return null;
-    const body = `${D.MARKER}\n앱의 “수집 대상 반영” 버튼으로 만든 목록입니다. 아래 초록색 **Create**(구버전 화면은 Submit new issue) 버튼만 누르면 반영됩니다. (내용은 고치지 마세요)\n\n\`\`\`json\n${curJson}\n\`\`\`\n`;
-    const url = `${r.base}/issues/new?title=${encodeURIComponent('수집 대상 반영')}&body=${encodeURIComponent(body)}`;
+    const now = !!(opt && opt.now);
+    const body = `${D.MARKER}\n${now ? '앱의 “지금 수집” 버튼으로 만든 요청입니다. 수집 대상은 바꾸지 않고(저장소의 현재 목록 그대로) 자료 수집을 바로 실행합니다.' : '앱의 “수집 대상 반영” 버튼으로 만든 목록입니다.'} 아래 초록색 **Create**(구버전 화면은 Submit new issue) 버튼만 누르면 반영됩니다. (내용은 고치지 마세요)\n\n\`\`\`json\n${curJson}\n\`\`\`\n`;
+    const url = `${r.base}/issues/new?title=${encodeURIComponent(now ? '수집 대상 반영 · 지금 수집' : '수집 대상 반영')}&body=${encodeURIComponent(body)}`;
     return url.length > 7500 ? { tooLong: true } : url;
+  };
+  // 자동 수집이 늦어졌는지: 평일 저녁 7시(한국시간) 수집이 20:30까지는 끝났어야 하는데 마지막 수집 시각(status.updatedAt)이 그보다 이전이면 지연.
+  // 휴일에도 수집은 실행되어 updatedAt이 갱신되므로 휴일 때문에 잘못 경고하지 않음. 주말은 기대하지 않음.
+  D.collectLate = (updatedAt, nowMs) => {
+    const up = Date.parse(updatedAt); if (!Number.isFinite(up)) return { late: false };
+    const now = nowMs == null ? Date.now() : nowMs, H = 3600000, kst = (ms) => new Date(ms + 9 * H);
+    let day = Date.UTC(kst(now).getUTCFullYear(), kst(now).getUTCMonth(), kst(now).getUTCDate()); // KST 오늘 0시(를 UTC 숫자로)
+    for (let k = 0; k < 8; k++, day -= 24 * H) {
+      const dow = new Date(day).getUTCDay(); if (dow === 0 || dow === 6) continue;
+      const deadline = day + 20.5 * H - 9 * H, runAt = day + 19 * H - 9 * H; // 해당 KST 날짜 20:30(마감)과 19:00(예약 시각)을 실제 시각으로
+      if (deadline > now) continue; // 오늘 마감 전이면 어제로
+      return { late: up < runAt, hours: Math.max(0, Math.round((now - up) / H)), expectedRun: new Date(runAt).toISOString() };
+    }
+    return { late: false };
   };
   // 앱의 종목 목록 → 자동 수집 대상 JSON (국내 6자리 코드만)
   D.watchJson = (stocks, opt) => JSON.stringify(Object.assign(typeof opt === 'number' ? { years: opt } : Object.assign(opt && opt.years ? { years: opt.years } : {}, opt && opt.from ? { from: opt.from } : {}, opt && opt.to ? { to: opt.to } : {}), { stocks: stocks.filter((s) => s.market === 'KR' && /^[0-9A-Z]{6}$/.test(String(s.code || '').trim()) && s.collect !== false).map((s) => ({ code: String(s.code).trim(), name: s.name })) }), null, 2);
