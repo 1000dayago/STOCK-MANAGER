@@ -54,7 +54,7 @@ function loadStocks(opt = {}) {
 const dd = (a, b) => Math.max(1, (Date.parse(b) - Date.parse(a)) / DAY);
 // 투입한 돈 × 묶여 있던 기간(년): 끝까지 못 판 매수도 마지막 날까지 포함
 function capitalYears(r) { let d = 0; for (const t of r.trades) d += t.qty * t.buyPrice * Math.max(1, t.days) / 365; for (const l of r.openLots || []) d += l.qty * l.price * dd(l.date, r.lastDate) / 365; return d; }
-function withSlip(cfg, slip, qty) { const c = JSON.parse(JSON.stringify(cfg)); if (slip != null) c.slip = slip; if (qty > 0 && c.qtyMode === 'amount') { const k = qty / (Number(c.qty) || qty); c.qty = qty; if (Number(c.maxInvest) > 0) c.maxInvest = Number(c.maxInvest) * k; (c.rules || []).forEach((r) => { if (Number(r.qty) > 0) r.qty = Number(r.qty) * k; }); } return c; } // qty: 1회 매수 금액을 바꿔 시험(규칙·한도도 같은 비율)
+function withSlip(cfg, slip, qty) { const c = JSON.parse(JSON.stringify(cfg)); c.slip = slip != null ? slip : c.slip != null ? c.slip : 0.2; /* 따로 정하지 않으면 슬리피지 0.2% */ if (qty > 0 && c.qtyMode === 'amount') { const k = qty / (Number(c.qty) || qty); c.qty = qty; if (Number(c.maxInvest) > 0) c.maxInvest = Number(c.maxInvest) * k; (c.rules || []).forEach((r) => { if (Number(r.qty) > 0) r.qty = Number(r.qty) * k; }); } return c; } // qty: 1회 매수 금액을 바꿔 시험(규칙·한도도 같은 비율)
 // 한 전략을 여러 종목에: 종목별 손익·투입기간·매수 수를 모아 전체 연환산(Σ손익/Σ투입기간)
 function evaluate(cfg, stocks, opt = {}, settings = SM.DEFAULT_SETTINGS()) {
   const per = []; let t = 0, den = 0, n = 0, cl = 0, w = 0, pos = 0, act = 0, yrs = 0, errors = 0;
