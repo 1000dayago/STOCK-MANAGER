@@ -296,14 +296,14 @@ t('규칙별 수량: 규칙마다 수량이 다르고, 같은 날 여러 규칙�
   assert.deepEqual(SM.runBacktest(d, Object.assign({}, cfg, { rules: [Object.assign({}, cfg.rules[0], { minGap: 5 })] }), S).buys.map((b) => b.qty), [5, 20, 5]);
 });
 t('기본 제공 예시: 금액 단위·한도 200만, 볼린저 합친 고정은 두 묶음 OR, 모두 실행 가능', () => {
-  assert.equal(SM.EXAMPLES.length, 28);
+  assert.equal(SM.EXAMPLES.length, 31);
   for (const e of SM.EXAMPLES) { const c = e.mk(); assert.equal(c.qtyMode, 'amount'); assert.equal(c.qty, e.id === 'minervini' ? 500000 : 200000); assert.equal(c.maxInvest, 2000000); assert(e.res && /한국전력/.test(e.res), e.id); }
   const m = SM.EXAMPLES.find((e) => e.id === 'k-bb-merge').mk(), ex = SM.exprOf(m.entries);
-  assert.equal(ex.op, 'OR'); assert.equal(ex.items.length, 2); assert(ex.items.every((g) => g.op === 'AND' && g.items.length === 4)); assert.equal(m.rules.length, 0); // 두 묶음 모두 (조건 + 종목 120일선 + 코스피 120일선) 필터 포함
+  assert.equal(ex.op, 'OR'); assert.equal(ex.items.length, 2); assert(ex.items.every((g) => g.op === 'AND' && g.items.length === 6)); assert.equal(m.rules.length, 0); // 두 묶음 모두 (조건 2개 + 종목·코스피 120일선 + 헤드앤숄더 제외 + 싼 자리) 포함
   assert.equal(SM.EXAMPLES.find((e) => e.id === 'k-bb').mk().rules[0].qty, 600000);
   const c = [100, 98, 90, 91, 80, 81, 82, 83, 84, 85, 86], d = { d: [], o: c.slice(), h: c.slice(), l: c.slice(), c: c.slice(), v: c.map(() => 100), hasVol: true, hasHL: true }, dt = new Date('2025-03-03'); c.forEach(() => { d.d.push(dt.toISOString().slice(0, 10)); dt.setDate(dt.getDate() + 1); });
   const keepMkt = SM.market.KOSPI; SM.market.KOSPI = { d: d.d.slice(), c: c.slice() }; // 시장 국면 필터가 있는 전략은 지수 자료가 필요
-  for (const e of SM.EXAMPLES) assert(!SM.runBacktest(d, e.mk(), S).error, e.id);
+  for (const e of SM.EXAMPLES) { const cfg = e.mk(); if (SM.needsFlow(cfg)) { assert(/수급/.test(SM.runBacktest(d, cfg, S).error || ''), e.id + ' 수급 자료 없음 안내'); continue; } assert(!SM.runBacktest(d, cfg, S).error, e.id); } // 수급 조건이 있는 전략은 수급 자료가 있어야 실행됨
   SM.market.KOSPI = keepMkt;
 });
 t('희망 사이클 수익: 금액 단위에서는 수량·한도를 k배 하면 사이클 평균 손익도 거의 k배(조건·매수 시점 그대로)', () => {
@@ -351,7 +351,7 @@ t('기본 제공 전략 폴더: 매매법별 폴더 매핑이 모든 예시를 �
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'ui-bt.js'), 'utf8').replace(/SM\.CAUTION_FOLDER/g, "'" + SM.CAUTION_FOLDER + "'"), m = src.match(/const SEED_FOLDER = \{([^}]*)\}/); assert(m);
   const map = Object.fromEntries([...m[1].matchAll(/'?([\w-]+)'?:\s*'([^']+)'/g)].map((x) => [x[1], x[2]]));
   for (const e of SM.EXAMPLES) assert(map[e.id], e.id + ' 폴더 없음'); assert(map.mg);
-  assert.deepEqual([...new Set(Object.values(map))].sort(), ['과매도 반등 매매', '돌파 매매', '물타기(분할 매수)', '비용 민감 (실전 비추천)', '상승장 매매', '이격도 매매', '잦은 매매', '추세장 눌림 매매', '하락장 매매']);
+  assert.deepEqual([...new Set(Object.values(map))].sort(), ['과매도 반등 매매', '돌파 매매', '물타기(분할 매수)', '비용 민감 (실전 비추천)', '상승장 매매', '원칙 매매', '이격도 매매', '잦은 매매', '추세장 눌림 매매', '하락장 매매']);
   assert.equal(map.minervini, '돌파 매매'); assert(SM.CAUTION_IDS.every((id) => map[id] === SM.CAUTION_FOLDER)); assert.equal(SM.CAUTION_IDS.length, 5);
 });
 t('스윙 1주 전략: 손절 −5%·목표 +6%·5거래일 보유 청산, 한 번에 1회', () => {
@@ -366,7 +366,7 @@ t('재최적화 전략: 값이 바뀐 전략의 핵심 설정이 반영됨(RSI 3
   const g = (id) => SM.EXAMPLES.find((e) => e.id === id).mk(), lv = (c) => SM.exprLeaves(SM.exprOf(c.entries)), lx = (c) => SM.exprLeaves(SM.exprOf(c.exits));
   assert.equal(lv(g('k-rsi')).find((x) => x.type === 'rsi').v, 30); assert.equal(lv(g('k-bb')).find((x) => x.type === 'bb').k, 1.5);
   assert.equal(lv(g('ll-vb')).find((x) => x.type === 'volBreak').k, 0.9); assert(!lv(g('ll-vb')).some((x) => x.type === 'priceMa'));
-  assert.equal(lx(g('up-gc')).find((x) => x.type === 'rsi').v, 80); assert.equal(g('up-gc').maxLots, 3); assert.equal(lv(g('down-streak')).length, 3); /* 연속 하락 + 종목·코스피 120일선 */
+  assert.equal(lx(g('up-gc')).find((x) => x.type === 'rsi').v, 80); assert.equal(g('up-gc').maxLots, 3); assert.equal(lv(g('down-streak')).length, 5); /* 연속 하락 + 종목·코스피 120일선 + 헤드앤숄더 제외 + 싼 자리 */
   assert.equal(lx(g('k-dip5')).find((x) => x.type === 'avgPct').pct, 10); assert.equal(g('mg-hi').growth, 2); assert(!lx(g('mg-hi')).some((x) => x.dir === 'down'));
   assert.equal(lv(g('rsi2-a')).find((x) => x.type === 'rsi').n, 2);
   for (const e of SM.EXAMPLES) assert(e.res && /종목 앞 70%/.test(e.res) && /뒤 30%/.test(e.res), e.id + ' 시험값');

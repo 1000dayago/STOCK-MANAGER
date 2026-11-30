@@ -149,7 +149,7 @@
 
   /* ---------- 화면 조각 ---------- */
   /* ---------- 조건 UI: 선택한 조건은 한 줄 요약으로 모아 보이고, 눌러서 펼쳐 값을 고침 · 추가는 아래에서 올라오는 선택창 ---------- */
-  const COND_SHORT = { vol: '거래량 N주 이상', volChange: '거래량 증가·감소 (전일 대비)', volMa: '거래량 이동평균 비교 (넘음·낮음)', dropVol: '하락 + 거래량 급증 (손절 신호)', volPrev: '거래량이 전일보다 높음', volRatio: '거래량이 평균 대비 급증', maCross: '이동평균 교차 (골든·데드)', maState: '단기·장기선 위치', maSlope: '이동평균선 방향 (상승·하락 중)', priceMa: '종가와 이동평균선 위치', bb: '볼린저밴드 터치', rsi: 'RSI', macd: 'MACD 시그널 교차', breakout: '신고가·신저가', change: '전일 대비 등락률', flow: '수급 (외국인·기관·개인)', flowSum: '수급 누적 순매수 (N일 합)', riseLast: '상승 시 추가 매수 (불타기)', maGap: '이동평균 이격도', maAlign: '이동평균 정배열·역배열', retN: 'N일 전 대비 등락률', streakDays: 'N일 연속 상승·하락', gapOpen: '갭 상승·하락', volBreak: '변동성 돌파 (K배)', oops: 'Oops 패턴', weekday: '요일', nextDay: '다음 날 청산', nearHigh: 'N일 고점 근처 (고점 대비 X% 이내)', mkt: '시장 지수가 이동평균 위·아래', mktDd: '시장 지수 급락(고점 대비 하락)', fromHigh: '고점 대비 낙폭', fromLow: '저점 대비 반등', candle: '양봉·음봉', stoch: '스토캐스틱', bbWidth: '볼린저 밴드폭', dropLast: '하락 시 추가 매수', tp: '목표수익 도달 (순번별)', sl: '손절 (순번별)', trail: '고점 대비 하락 (순번별)', holdDays: 'N일 보유 후 (순번별)', avgPct: '평단 대비 ±N% (전량)' };
+  const COND_SHORT = { hsFree: '헤드앤숄더 천장형 아님', vol: '거래량 N주 이상', volChange: '거래량 증가·감소 (전일 대비)', volMa: '거래량 이동평균 비교 (넘음·낮음)', dropVol: '하락 + 거래량 급증 (손절 신호)', volPrev: '거래량이 전일보다 높음', volRatio: '거래량이 평균 대비 급증', maCross: '이동평균 교차 (골든·데드)', maState: '단기·장기선 위치', maSlope: '이동평균선 방향 (상승·하락 중)', priceMa: '종가와 이동평균선 위치', bb: '볼린저밴드 터치', rsi: 'RSI', macd: 'MACD 시그널 교차', breakout: '신고가·신저가', change: '전일 대비 등락률', flow: '수급 (외국인·기관·개인)', flowSum: '수급 누적 순매수 (N일 합)', riseLast: '상승 시 추가 매수 (불타기)', maGap: '이동평균 이격도', maAlign: '이동평균 정배열·역배열', retN: 'N일 전 대비 등락률', streakDays: 'N일 연속 상승·하락', gapOpen: '갭 상승·하락', volBreak: '변동성 돌파 (K배)', oops: 'Oops 패턴', weekday: '요일', nextDay: '다음 날 청산', nearHigh: 'N일 고점 근처 (고점 대비 X% 이내)', mkt: '시장 지수가 이동평균 위·아래', mktDd: '시장 지수 급락(고점 대비 하락)', fromHigh: '고점 대비 낙폭', fromLow: '저점 대비 반등', candle: '양봉·음봉', stoch: '스토캐스틱', bbWidth: '볼린저 밴드폭', dropLast: '하락 시 추가 매수', tp: '목표수익 도달 (순번별)', sl: '손절 (순번별)', trail: '고점 대비 하락 (순번별)', holdDays: 'N일 보유 후 (순번별)', avgPct: '평단 대비 ±N% (전량)' };
   const WHO_TXT = { frgn: '외국인', inst: '기관', indiv: '개인', both: '외국인·기관 동시', combo: '외국인+기관 합산' };
   function condSummary(c) {
     const base = condSummaryCore(c), w = Math.floor(Number(c.within)); return w > 1 && !(SM.COND_DEFS[c.type] || {}).dyn ? `${base} · 최근 ${w}일 이내` : base;
@@ -191,6 +191,7 @@
       case 'nextDay': return c.at === 'close' ? '돌파 매수 당일 종가에 청산' : '돌파 매수 다음 날 시가에 청산';
       case 'mkt': return `${c.idx === 'KOSDAQ' ? '코스닥' : '코스피'} 지수가 ${n(c.n)}일 ${c.ma === 'ema' ? '지수이평' : '이평'}선 ${c.dir === 'below' ? '아래 (약세장)' : '위 (상승장)'}`;
       case 'mktDd': return `${c.idx === 'KOSDAQ' ? '코스닥' : '코스피'} 지수가 ${n(c.n)}일 고점 대비 ${n(c.pct)}% 이상 하락`;
+      case 'hsFree': return `헤드앤숄더(머리어깨형 천장) 아님 (최근 ${n(c.n)}일)`;
       case 'nearHigh': return `${n(c.n)}일 고점의 ${n(c.pct)}% 이내 (고점 근처)`;
       case 'fromHigh': return `${n(c.n)}일 고점 대비 ${n(c.pct)}% 이상 하락`;
       case 'fromLow': return `${n(c.n)}일 저점 대비 ${n(c.pct)}% 이상 반등`;
@@ -428,10 +429,10 @@
   }
   /* ---------- 기본 제공 전략: 물타기 기본값과 한국전력 탐색 예시 5가지를 ‘저장된 전략’에 한 번만 넣어 둠(지워도 다시 들어오지 않음) ---------- */
   const SEED_FOLDER_OLD = { 'k-bb': '볼린저 하단', 'k-bb-merge': '볼린저 하단', 'up-stoch': '상승장', 'up-gc': '상승장', minervini: '상승장', 'down-stoch': '하락장', 'down-streak': '하락장', 'k-dip5': '급락·저점 매수', 'k-rsi': '급락·저점 매수', 'k-ma20': '급락·저점 매수', 'k-ma60': '급락·저점 매수', mg: '물타기' }; // 예전 기본 폴더(사용자가 옮기지 않았다면 새 폴더로 정리)
-  const SEED_FOLDER = { 'k-bb': '과매도 반등 매매', 'k-bb-merge': '과매도 반등 매매', 'k-dip5': '과매도 반등 매매', 'k-rsi': '과매도 반등 매매', 'rsi2-a': '과매도 반등 매매', 'rsi2-b': '과매도 반등 매매', 'down-streak': '과매도 반등 매매', 'll-oops': SM.CAUTION_FOLDER, 'sw-rsi': SM.CAUTION_FOLDER, 'sw-stoch': SM.CAUTION_FOLDER, 'sw-low10': SM.CAUTION_FOLDER, minervini: '돌파 매매', 'bo-20': '돌파 매매', 'tr-ens': '추세장 눌림 매매', 'fq-rsi3': '잦은 매매', 'fq-ret2': '잦은 매매', 'tr-rsi4': '추세장 눌림 매매', 'tr-bb10': '추세장 눌림 매매', 'tr-ret7': '추세장 눌림 매매', 'll-vb': SM.CAUTION_FOLDER, 'up-stoch': '상승장 매매', 'up-pull': '상승장 매매', 'up-gc': '상승장 매매', 'down-stoch': '하락장 매매', 'down-ret': '하락장 매매', 'k-ma20': '이격도 매매', 'k-ma60': '이격도 매매', mg: '물타기(분할 매수)', 'mg-hi': '물타기(분할 매수)' }; // 매매법별 폴더
+  const SEED_FOLDER = { 'k-bb': '과매도 반등 매매', 'k-bb-merge': '과매도 반등 매매', 'k-dip5': '과매도 반등 매매', 'k-rsi': '과매도 반등 매매', 'rsi2-a': '과매도 반등 매매', 'rsi2-b': '과매도 반등 매매', 'down-streak': '과매도 반등 매매', 'll-oops': SM.CAUTION_FOLDER, 'sw-rsi': SM.CAUTION_FOLDER, 'sw-stoch': SM.CAUTION_FOLDER, 'sw-low10': SM.CAUTION_FOLDER, minervini: '돌파 매매', 'bo-20': '돌파 매매', 'tr-ens': '추세장 눌림 매매', 'wp-ret2': '원칙 매매', 'wp-rsi2': '원칙 매매', 'wp-bb10': '원칙 매매', 'fq-rsi3': '잦은 매매', 'fq-ret2': '잦은 매매', 'tr-rsi4': '추세장 눌림 매매', 'tr-bb10': '추세장 눌림 매매', 'tr-ret7': '추세장 눌림 매매', 'll-vb': SM.CAUTION_FOLDER, 'up-stoch': '상승장 매매', 'up-pull': '상승장 매매', 'up-gc': '상승장 매매', 'down-stoch': '하락장 매매', 'down-ret': '하락장 매매', 'k-ma20': '이격도 매매', 'k-ma60': '이격도 매매', mg: '물타기(분할 매수)', 'mg-hi': '물타기(분할 매수)' }; // 매매법별 폴더
   const REMOVED_SEEDS = ['sw-pull']; // 재검증에서 뒤 구간 이익 조합이 6%뿐이라 뺀 기본 제공 전략(이미 가진 사용자는 목록에서 사라짐)
   const SEED_FOLDER_PREV = { 'down-streak': ['하락장 매매'], 'll-oops': ['과매도 반등 매매'], 'sw-rsi': ['스윙 매매(1주)'], 'sw-stoch': ['스윙 매매(1주)'], 'sw-low10': ['스윙 매매(1주)'], 'll-vb': ['돌파 매매'] }; // 폴더가 바뀐 전략의 예전 기본 폴더(사용자가 옮기지 않았다면 새 폴더로)
-  const SEED_VER = 16; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로 · 6: 폴더(상승장·하락장·볼린저 하단·급락·저점 매수·물타기) · 7: 마크 미너비니 전략 추가 · 8: 래리 윌리엄스 전략 2개, 매매법별 폴더 · 9: 스윙(1주) 전략 3개 · 10: 전 종목 재최적화, 새 전략 4개 · 11: 14종목 재검증(전략 값 개선, 새 전략 2개, 스윙 눌림목 삭제) · 12: 슬리피지 민감도 주의 문구 · 13: 37종목 재순위, 비용 민감 전략 5개를 별도 폴더로 · 14: 2026-11 전 종목 재탐색(시장 국면 필터 도입, 추세장 눌림·돌파 전략 5개 추가, 기존 10개에 필터 적용, 연환산 수익률 표기) · 15: 모든 전략 보유 기간 상한(최대 약 2달, 10~40거래일) · 16: 잦은 매매 전략 2개(종목당 연 4회 이상)
+  const SEED_VER = 17; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로 · 6: 폴더(상승장·하락장·볼린저 하단·급락·저점 매수·물타기) · 7: 마크 미너비니 전략 추가 · 8: 래리 윌리엄스 전략 2개, 매매법별 폴더 · 9: 스윙(1주) 전략 3개 · 10: 전 종목 재최적화, 새 전략 4개 · 11: 14종목 재검증(전략 값 개선, 새 전략 2개, 스윙 눌림목 삭제) · 12: 슬리피지 민감도 주의 문구 · 13: 37종목 재순위, 비용 민감 전략 5개를 별도 폴더로 · 14: 2026-11 전 종목 재탐색(시장 국면 필터 도입, 추세장 눌림·돌파 전략 5개 추가, 기존 10개에 필터 적용, 연환산 수익률 표기) · 15: 모든 전략 보유 기간 상한(최대 약 2달, 10~40거래일) · 16: 잦은 매매 전략 2개(종목당 연 4회 이상) · 17: 투자 원칙(헤드앤숄더 제외·싼 자리·수급) 필터와 원칙 매매 전략 3개
   function seedStrategies() {
     const stt = A.getState(); if (!stt || !Array.isArray(stt.strategies)) return;
     if (!Array.isArray(stt.seeded)) stt.seeded = [];
@@ -449,7 +450,7 @@
     { const used = new Set(stt.strategies.map((x) => x.folder).filter(Boolean)), oldNames = new Set(Object.values(SEED_FOLDER_OLD)); const keep = stt.stratFolders.filter((f) => used.has(f) || (!oldNames.has(f) && f !== '스윙 매매(1주)')); if (keep.length !== stt.stratFolders.length) { stt.stratFolders = keep; changed = true; } } // 더 이상 안 쓰는 예전 기본 폴더 정리
     if (changed) A.save();
   }
-  const SEED_ORDER = ['seed-tr-ens', 'seed-fq-rsi3', 'seed-fq-ret2', 'seed-tr-rsi4', 'seed-tr-bb10', 'seed-tr-ret7', 'seed-bo-20', 'seed-k-bb', 'seed-k-bb-merge', 'seed-k-dip5', 'seed-k-rsi', 'seed-rsi2-a', 'seed-rsi2-b', 'seed-down-streak', 'seed-ll-oops', 'seed-sw-rsi', 'seed-sw-stoch', 'seed-sw-low10', 'seed-minervini', 'seed-ll-vb', 'seed-up-stoch', 'seed-up-pull', 'seed-up-gc', 'seed-down-stoch', 'seed-down-ret', 'seed-k-ma20', 'seed-k-ma60', 'seed-mg', 'seed-mg-hi']; // 기본 제공 전략의 목록 순서(볼린저 하단이 맨 위)
+  const SEED_ORDER = ['seed-wp-ret2', 'seed-wp-rsi2', 'seed-wp-bb10', 'seed-tr-ens', 'seed-fq-rsi3', 'seed-fq-ret2', 'seed-tr-rsi4', 'seed-tr-bb10', 'seed-tr-ret7', 'seed-bo-20', 'seed-k-bb', 'seed-k-bb-merge', 'seed-k-dip5', 'seed-k-rsi', 'seed-rsi2-a', 'seed-rsi2-b', 'seed-down-streak', 'seed-ll-oops', 'seed-sw-rsi', 'seed-sw-stoch', 'seed-sw-low10', 'seed-minervini', 'seed-ll-vb', 'seed-up-stoch', 'seed-up-pull', 'seed-up-gc', 'seed-down-stoch', 'seed-down-ret', 'seed-k-ma20', 'seed-k-ma60', 'seed-mg', 'seed-mg-hi']; // 기본 제공 전략의 목록 순서(볼린저 하단이 맨 위)
   /* 정렬: 기본 제공 전략의 37종목(슬리피지 0.2%) 시험값 기준. [전체 평균 이익, 이익 종목 수, 뒤 30% 평균 이익, 뒤 30% 이익 종목 수, 평균 최대 손실폭] — 시험값이 없는 전략(내 전략 등)은 맨 뒤 */
   const SORTS_ST = [['base', '기본순'], ['avg', '수익률순'], ['recent', '최근 수익률순'], ['wins', '이익 종목순'], ['mdd', '손실폭순'], ['name', '이름순']];
   const statOf = (x) => (SM.EX_STATS && SM.EX_STATS[String(x.id).replace(/^seed-/, '')]) || null;
@@ -461,7 +462,7 @@
   };
   /* ---------- 전략 폴더(한 단계): 전략의 folder 필드, 빈 폴더는 state.stratFolders 에 보관. bt.folder: '*' 전체 · '' 폴더 없음 · 이름 ---------- */
   const cleanFolder = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20);
-  const FOLDER_ORDER = ['추세장 눌림 매매', '잦은 매매', '과매도 반등 매매', '스윙 매매(1주)', '돌파 매매', '상승장 매매', '하락장 매매', '이격도 매매', '물타기(분할 매수)', SM.CAUTION_FOLDER]; // 기본 폴더의 표시 순서(내가 만든 폴더는 그 뒤에 만든 순서대로)
+  const FOLDER_ORDER = ['원칙 매매', '추세장 눌림 매매', '잦은 매매', '과매도 반등 매매', '스윙 매매(1주)', '돌파 매매', '상승장 매매', '하락장 매매', '이격도 매매', '물타기(분할 매수)', SM.CAUTION_FOLDER]; // 기본 폴더의 표시 순서(내가 만든 폴더는 그 뒤에 만든 순서대로)
   const foldersOf = () => { const stt = A.getState(), all = [...new Set([].concat(stt.stratFolders || [], stt.strategies.map((x) => x.folder).filter(Boolean)))], rk = (f) => { const i = FOLDER_ORDER.indexOf(f); return i < 0 ? 1e6 : i; }; return all.map((f, i) => [f, i]).sort((a, b) => (rk(a[0]) - rk(b[0])) || (a[1] - b[1])).map((q) => q[0]); };
   const inFolder = (x) => bt.folder === '*' || (x.folder || '') === bt.folder;
   const folderChips = (list) => {
