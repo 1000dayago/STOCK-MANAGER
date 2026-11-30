@@ -651,6 +651,34 @@
     });
     return out;
   }
+  /* ---------- 신호 다음 날의 과거 통계(‘예측’이 아니라 같은 전략 신호가 났던 모든 날의 결과) ----------
+     한 종목 데이터에서 전략의 매수 조건(보유 상태 조건 제외, 장중 돌파 규칙 제외)이 참이었던 날마다
+     gap(다음 날 시가 ÷ 신호 종가 −1), r1(다음 날 시가→종가), r5(다음 날 시가→5거래일 뒤 종가)를 모음 */
+  function forwardEvents(data, cfg) {
+    const n = data && data.c ? data.c.length : 0; if (n < 8) return [];
+    const ctx = {}, rules = [exprOf(cfg.entries)].concat((Array.isArray(cfg.rules) ? cfg.rules : []).map((r) => exprOf(r))), hit = new Array(n).fill(false);
+    for (const expr of rules) {
+      const leaves = exprLeaves(expr).filter((c) => COND_DEFS[c.type] && COND_DEFS[c.type].use !== 'exit'), stat = leaves.filter((c) => !isDyn(c));
+      if (!stat.length || stat.some((c) => c.type === 'volBreak' || c.type === 'oops')) continue;
+      const arr = new Map(), set = new Set(stat); for (const c of stat) arr.set(c, condArr(data, c, ctx));
+      for (let i = 0; i < n; i++) if (!hit[i] && evalExpr(expr, (c) => arr.get(c)[i], set)) hit[i] = true;
+    }
+    const out = [];
+    for (let i = 1; i < n - 1; i++) {
+      if (!hit[i]) continue; const o1 = data.o[i + 1], c0 = data.c[i];
+      if (!(o1 > 0) || !(c0 > 0)) continue;
+      out.push({ i, date: data.d[i], gap: o1 / c0 - 1, r1: data.c[i + 1] / o1 - 1, r5: i + 5 < n ? data.c[i + 5] / o1 - 1 : null });
+    }
+    return out;
+  }
+  function summarizeForward(events, opt) {
+    opt = opt || {}; const E = events || [], edge = opt.edge == null ? 0.02 : opt.edge, q = (a, p) => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), k = (s.length - 1) * p, f = Math.floor(k), r = k - f; return s[f] + (s[Math.min(f + 1, s.length - 1)] - s[f]) * r; };
+    const stat = (a) => (a.length ? { n: a.length, mean: a.reduce((x, y) => x + y, 0) / a.length, median: q(a, 0.5), p10: q(a, 0.1), p90: q(a, 0.9), up: a.filter((v) => v > 0).length / a.length } : { n: 0, mean: null, median: null, p10: null, p90: null, up: null });
+    const col = (rows, k) => rows.map((e) => e[k]).filter((v) => v != null);
+    const bucket = (rows) => ({ n: rows.length, r1: stat(col(rows, 'r1')), r5: stat(col(rows, 'r5')) });
+    return { n: E.length, gap: stat(col(E, 'gap')), r1: stat(col(E, 'r1')), r5: stat(col(E, 'r5')), edge,
+      buckets: { up: bucket(E.filter((e) => e.gap >= edge)), flat: bucket(E.filter((e) => e.gap < edge && e.gap > -edge)), down: bucket(E.filter((e) => e.gap <= -edge)) } };
+  }
   /* ---------- 포트폴리오 백테스트: 종목별로 돌린 결과(순번 단위)를 하나의 자금으로 다시 맞춰 봄 ----------
      items: [{code, name, data, res(runBacktest 결과), market}], opt: {capital, maxStocks(0=제한 없음), perStock(0=제한 없음)}
      매수일에 현금·동시 보유 종목 수·종목당 한도가 모자라면 그 순번(매수~매도)을 통째로 건너뜀. 같은 날 여러 종목이면 items 순서가 우선 */
@@ -727,7 +755,7 @@
   function buildOrderSheet(buys, opt) {
     opt = opt || {}; const by = new Map();
     for (const b of buys || []) { if (!by.has(b.code)) by.set(b.code, []); by.get(b.code).push(b); }
-    const groups = [...by.values()].map((l) => ({ code: l[0].code, name: l[0].name, close: l[0].close, hits: [...new Set(l.map((x) => x.sname))], qty0: Math.max(...l.map((x) => x.qtyShown)), held: !!(opt.held && opt.held.has(l[0].code)) }))
+    const groups = [...by.values()].map((l) => ({ code: l[0].code, name: l[0].name, close: l[0].close, hits: [...new Set(l.map((x) => x.sname))], sids: [...new Set(l.map((x) => x.sid).filter(Boolean))], qty0: Math.max(...l.map((x) => x.qtyShown)), held: !!(opt.held && opt.held.has(l[0].code)) }))
       .sort((a, b) => b.hits.length - a.hits.length || (a.name < b.name ? -1 : 1));
     let remaining = opt.budget > 0 ? Math.max(0, opt.budget - (opt.invested || 0)) : Infinity; const out = [], skipped = [];
     for (const g of groups) {
@@ -735,7 +763,7 @@
       if (opt.per > 0 && qty * g.close > opt.per) { qty = Math.floor(opt.per / g.close); cut = '종목당 한도'; }
       if (qty * g.close > remaining) { qty = Math.floor(remaining / g.close); cut = '총 한도'; }
       if (qty < 1) { skipped.push({ name: g.name, reason: remaining < g.close ? '총 투자 한도 소진' : '한도 안에서 1주도 살 수 없음' }); continue; }
-      remaining -= qty * g.close; out.push({ code: g.code, name: g.name, close: g.close, hits: g.hits, qty, amt: qty * g.close, held: g.held, cut });
+      remaining -= qty * g.close; out.push({ code: g.code, name: g.name, close: g.close, hits: g.hits, sids: g.sids, qty, amt: qty * g.close, held: g.held, cut });
     }
     return { buys: out, skipped, remaining: remaining === Infinity ? null : remaining };
   }
@@ -1204,7 +1232,7 @@
   }
   Object.assign(SM, { summarizeMulti });
   SM.market = SM.market || {};
-  Object.assign(SM, { entryStatusAt, compareToSim, portfolioReplay, buildOrderSheet, exitSignalsAt, entrySignalsAt, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
+  Object.assign(SM, { forwardEvents, summarizeForward, entryStatusAt, compareToSim, portfolioReplay, buildOrderSheet, exitSignalsAt, entrySignalsAt, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
   Object.assign(SM, { dataInfo, detectFlowUnit, parseOHLCV, parseTable, guessFlowCols, mergeFlow, parseDate, splitTable, guessCols, kindOf, analyzeTable, buildDataset, mergeDatasets, sameStockScore, sma, ema, rsi, macd, bollinger, COND_DEFS, runBacktest, runSplitValidation, overlayLines, blankCfg, closeOn, buyHoldFrom, needsFlow });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

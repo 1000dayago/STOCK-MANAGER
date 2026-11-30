@@ -510,6 +510,18 @@ t('호가 단위 반올림: 가격대별 단위, 내림(매수 상한)·올림(�
   const n = SM.normalizeState({ settings: { todoLimit: 50, todoGap: -3 } }).settings; assert.equal(n.todoLimit, 10); assert.equal(n.todoGap, 3);
   assert.equal(SM.normalizeState({}).settings.todoLimit, 1); assert.equal(SM.normalizeState({}).settings.todoGap, 3);
 });
+t('신호 다음 날 과거 통계: 신호일마다 갭·다음 날 시가→종가·5일 뒤 수익, 요약(평균·분위·상승 비율)과 갭 구간별 분리', () => {
+  const d = Array.from({ length: 12 }, (_, i) => `2025-01-${String(i + 1).padStart(2, '0')}`);
+  const o = [100, 100, 103, 100, 100, 99, 100, 100, 100, 100, 100, 100], c = [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 110, 100], v = [1, 5, 1, 1, 5, 1, 1, 1, 1, 1, 1, 1];
+  const data = { d, o, h: o, l: o, c, v, hasVol: true, hasHL: true };
+  const cfg = Object.assign(SM.blankCfg(), { entries: { mode: 'AND', conds: [{ type: 'vol', n: 5 }] }, exits: { mode: 'OR', conds: [{ type: 'avgPct', dir: 'up', pct: 50 }] } });
+  const ev = SM.forwardEvents(data, cfg); assert.equal(ev.length, 2); assert.deepEqual(ev.map((e) => e.i), [1, 4]);
+  assert.ok(Math.abs(ev[0].gap - 0.03) < 1e-9); assert.ok(Math.abs(ev[0].r1 - (100 / 103 - 1)) < 1e-9); assert.ok(Math.abs(ev[1].gap - (-0.01)) < 1e-9);
+  assert.ok(Math.abs(ev[0].r5 - (c[6] / 103 - 1)) < 1e-9); // 1일 신호: 시가(2일)→5거래일 뒤(6일) 종가
+  const sm = SM.summarizeForward(ev); assert.equal(sm.n, 2); assert.equal(sm.buckets.up.n, 1); assert.equal(sm.buckets.flat.n, 1); assert.equal(sm.buckets.down.n, 0);
+  assert.ok(sm.r1.p10 != null && sm.r1.up >= 0 && sm.r1.up <= 1); assert.equal(SM.summarizeForward([]).n, 0);
+  const trig = Object.assign({}, cfg, { entries: { mode: 'AND', conds: [{ type: 'volBreak', k: 0.5 }] } }); assert.deepEqual(SM.forwardEvents(data, trig), []); // 장중 돌파 규칙은 제외
+});
 t('종목에 전략 기록: 새 종목은 strats 빈 배열, 매수에 strat 저장, addStrat는 같은 전략이면 갱신·사이클 누적', () => {
   const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); assert.deepEqual(st.strats, []);
   const lot = SM.addLot(st, { date: '2025-03-03', qty: 3, price: 100, strat: { id: 's1', name: '전략A', cycle: '2-1' } }, S); assert.deepEqual(lot.strat, { id: 's1', name: '전략A', cycle: '2-1' });

@@ -1405,3 +1405,18 @@ table.cmp .pos, .cards4 .pos { color: var(--up); } table.cmp .neg { color: var(-
 .modal .mrow input[type=checkbox] { width: 22px; height: 22px; min-width: 22px; padding: 0; margin: 2px 0 0; display: inline-block; flex: none; }
 .mrow .s1 b { color: var(--fg); font-size: 15px; }
 .modal label.mrow, label.mrow { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; }
+
+/* 아침 체크리스트: 내일 시나리오 */
+.mfore { margin-top: 6px; border-radius: 10px; background: color-mix(in srgb, var(--tone-indigo) 7%, var(--card)); }
+.mfore > summary { padding: 7px 10px; cursor: pointer; font-size: 13px; font-weight: 700; color: var(--tone-indigo); list-style: none; }
+.mfore > summary::-webkit-details-marker { display: none; }
+.mfore > summary::before { content: '▸ '; } .mfore[open] > summary::before { content: '▾ '; }
+.mfwd { padding: 0 10px 10px; font-size: 12.5px; line-height: 1.5; }
+.mfwd > b { display: block; margin: 6px 0 2px; }
+.mfwd .msum { padding: 6px 8px; border-radius: 8px; background: var(--card); margin-bottom: 6px; }
+.msc { margin-top: 6px; padding: 6px 8px; border-radius: 8px; background: var(--card); border-left: 3px solid var(--tone-slate); }
+.msc .mt { display: block; font-weight: 800; font-size: 12px; margin-bottom: 1px; }
+.msc.up { border-left-color: var(--tone-rose); } .msc.up .mt { color: var(--tone-rose); }
+.msc.down { border-left-color: var(--tone-sky); } .msc.down .mt { color: var(--tone-sky); }
+.msc.flat { border-left-color: var(--tone-emerald); } .msc.flat .mt { color: var(--tone-emerald); }
+.msc.after { border-left-color: var(--tone-amber); } .msc.after .mt { color: var(--tone-amber); }

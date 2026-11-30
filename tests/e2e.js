@@ -723,6 +723,13 @@ function fixtures() {
           ok('매수 지정가 여유를 올리면 지정가 상한이 호가 단위로 올라가고 설정에 저장됨', p2 > p1 && (await page.evaluate(() => SM.app.getState().settings.todoLimit)) === 3, [p1, p2]);
           await page.click('#morningBody .mrow.buy input[type=checkbox]'); await page.waitForTimeout(300);
           ok('항목을 체크하면 완료 개수가 올라가고 줄이 흐려지며 이 기기에 기억됨', /^1 \/ \d+ 완료/.test((await page.textContent('#morningBody .mhead .chip')).trim()) && (await page.$('#morningBody .mrow.done')) !== null && /"done":\{/.test(await page.evaluate(() => localStorage.getItem('sm.morning') || '')));
+          // 내일 시나리오(과거 통계): 펼치면 요약·상승/보합/하락 대응이 나오고, 펼쳐도 체크 상태는 바뀌지 않음
+          const chkBefore = await page.evaluate(() => document.querySelectorAll('#morningBody .mrow.buy input:checked').length);
+          await page.click('#morningBody .mrow.buy:not(.done) summary'); await page.waitForTimeout(400);
+          ok('매수 항목의 “내일 시나리오·대응”을 펼쳐도 체크 상태는 바뀌지 않음', (await page.evaluate(() => document.querySelectorAll('#morningBody .mrow.buy input:checked').length)) === chkBefore);
+          await page.waitForFunction(() => /과거 신호 \d+건|표본 부족|통계를 내지 않습니다/.test((document.querySelector('#morningBody details.mfore[open]') || {}).textContent || ''), null, { timeout: 40000 }).catch(() => {});
+          const fw = await page.textContent('#morningBody details.mfore[open]');
+          ok('시나리오: 갭 상승·보합·갭 하락별 대응과 체결 뒤 안내가 나옴(과거 통계 기반)', /갭 상승/.test(fw) && /보합/.test(fw) && /갭 하락/.test(fw) && /체결 뒤/.test(fw), fw.slice(0, 160));
         } else ok('이 시험 데이터에는 오늘 매수 후보가 없어 지정가 계산 시험은 건너뜀', true);
         await page.evaluate(() => { SM.app.getState().settings.todoLimit = 1; SM.app.save(); try { localStorage.setItem('sm.morning', '{}'); } catch (e) { /* 무시 */ } }); await page.click('#mform [data-act=closeModal]');
         await page.evaluate(() => { SM.app.ui.view = 'backtest'; SM.app.ui.bt.simTab = 'bt'; SM.app.render(); });
