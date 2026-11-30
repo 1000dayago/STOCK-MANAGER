@@ -428,10 +428,10 @@
   }
   /* ---------- 기본 제공 전략: 물타기 기본값과 한국전력 탐색 예시 5가지를 ‘저장된 전략’에 한 번만 넣어 둠(지워도 다시 들어오지 않음) ---------- */
   const SEED_FOLDER_OLD = { 'k-bb': '볼린저 하단', 'k-bb-merge': '볼린저 하단', 'up-stoch': '상승장', 'up-gc': '상승장', minervini: '상승장', 'down-stoch': '하락장', 'down-streak': '하락장', 'k-dip5': '급락·저점 매수', 'k-rsi': '급락·저점 매수', 'k-ma20': '급락·저점 매수', 'k-ma60': '급락·저점 매수', mg: '물타기' }; // 예전 기본 폴더(사용자가 옮기지 않았다면 새 폴더로 정리)
-  const SEED_FOLDER = { 'k-bb': '과매도 반등 매매', 'k-bb-merge': '과매도 반등 매매', 'k-dip5': '과매도 반등 매매', 'k-rsi': '과매도 반등 매매', 'rsi2-a': '과매도 반등 매매', 'rsi2-b': '과매도 반등 매매', 'down-streak': '과매도 반등 매매', 'll-oops': SM.CAUTION_FOLDER, 'sw-rsi': SM.CAUTION_FOLDER, 'sw-stoch': SM.CAUTION_FOLDER, 'sw-low10': SM.CAUTION_FOLDER, minervini: '돌파 매매', 'll-vb': SM.CAUTION_FOLDER, 'up-stoch': '상승장 매매', 'up-pull': '상승장 매매', 'up-gc': '상승장 매매', 'down-stoch': '하락장 매매', 'down-ret': '하락장 매매', 'k-ma20': '이격도 매매', 'k-ma60': '이격도 매매', mg: '물타기(분할 매수)', 'mg-hi': '물타기(분할 매수)' }; // 매매법별 폴더
+  const SEED_FOLDER = { 'k-bb': '과매도 반등 매매', 'k-bb-merge': '과매도 반등 매매', 'k-dip5': '과매도 반등 매매', 'k-rsi': '과매도 반등 매매', 'rsi2-a': '과매도 반등 매매', 'rsi2-b': '과매도 반등 매매', 'down-streak': '과매도 반등 매매', 'll-oops': SM.CAUTION_FOLDER, 'sw-rsi': SM.CAUTION_FOLDER, 'sw-stoch': SM.CAUTION_FOLDER, 'sw-low10': SM.CAUTION_FOLDER, minervini: '돌파 매매', 'bo-20': '돌파 매매', 'tr-ens': '추세장 눌림 매매', 'tr-rsi4': '추세장 눌림 매매', 'tr-bb10': '추세장 눌림 매매', 'tr-ret7': '추세장 눌림 매매', 'll-vb': SM.CAUTION_FOLDER, 'up-stoch': '상승장 매매', 'up-pull': '상승장 매매', 'up-gc': '상승장 매매', 'down-stoch': '하락장 매매', 'down-ret': '하락장 매매', 'k-ma20': '이격도 매매', 'k-ma60': '이격도 매매', mg: '물타기(분할 매수)', 'mg-hi': '물타기(분할 매수)' }; // 매매법별 폴더
   const REMOVED_SEEDS = ['sw-pull']; // 재검증에서 뒤 구간 이익 조합이 6%뿐이라 뺀 기본 제공 전략(이미 가진 사용자는 목록에서 사라짐)
   const SEED_FOLDER_PREV = { 'down-streak': ['하락장 매매'], 'll-oops': ['과매도 반등 매매'], 'sw-rsi': ['스윙 매매(1주)'], 'sw-stoch': ['스윙 매매(1주)'], 'sw-low10': ['스윙 매매(1주)'], 'll-vb': ['돌파 매매'] }; // 폴더가 바뀐 전략의 예전 기본 폴더(사용자가 옮기지 않았다면 새 폴더로)
-  const SEED_VER = 13; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로 · 6: 폴더(상승장·하락장·볼린저 하단·급락·저점 매수·물타기) · 7: 마크 미너비니 전략 추가 · 8: 래리 윌리엄스 전략 2개, 매매법별 폴더 · 9: 스윙(1주) 전략 3개 · 10: 전 종목 재최적화, 새 전략 4개 · 11: 14종목 재검증(전략 값 개선, 새 전략 2개, 스윙 눌림목 삭제) · 12: 슬리피지 민감도 주의 문구 · 13: 37종목 재순위, 비용 민감 전략 5개를 별도 폴더로
+  const SEED_VER = 14; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로 · 6: 폴더(상승장·하락장·볼린저 하단·급락·저점 매수·물타기) · 7: 마크 미너비니 전략 추가 · 8: 래리 윌리엄스 전략 2개, 매매법별 폴더 · 9: 스윙(1주) 전략 3개 · 10: 전 종목 재최적화, 새 전략 4개 · 11: 14종목 재검증(전략 값 개선, 새 전략 2개, 스윙 눌림목 삭제) · 12: 슬리피지 민감도 주의 문구 · 13: 37종목 재순위, 비용 민감 전략 5개를 별도 폴더로 · 14: 2026-11 전 종목 재탐색(시장 국면 필터 도입, 추세장 눌림·돌파 전략 5개 추가, 기존 10개에 필터 적용, 연환산 수익률 표기)
   function seedStrategies() {
     const stt = A.getState(); if (!stt || !Array.isArray(stt.strategies)) return;
     if (!Array.isArray(stt.seeded)) stt.seeded = [];
@@ -449,20 +449,19 @@
     { const used = new Set(stt.strategies.map((x) => x.folder).filter(Boolean)), oldNames = new Set(Object.values(SEED_FOLDER_OLD)); const keep = stt.stratFolders.filter((f) => used.has(f) || (!oldNames.has(f) && f !== '스윙 매매(1주)')); if (keep.length !== stt.stratFolders.length) { stt.stratFolders = keep; changed = true; } } // 더 이상 안 쓰는 예전 기본 폴더 정리
     if (changed) A.save();
   }
-  const SEED_ORDER = ['seed-k-bb', 'seed-k-bb-merge', 'seed-k-dip5', 'seed-k-rsi', 'seed-rsi2-a', 'seed-rsi2-b', 'seed-down-streak', 'seed-ll-oops', 'seed-sw-rsi', 'seed-sw-stoch', 'seed-sw-low10', 'seed-minervini', 'seed-ll-vb', 'seed-up-stoch', 'seed-up-pull', 'seed-up-gc', 'seed-down-stoch', 'seed-down-ret', 'seed-k-ma20', 'seed-k-ma60', 'seed-mg', 'seed-mg-hi']; // 기본 제공 전략의 목록 순서(볼린저 하단이 맨 위)
+  const SEED_ORDER = ['seed-tr-ens', 'seed-tr-rsi4', 'seed-tr-bb10', 'seed-tr-ret7', 'seed-bo-20', 'seed-k-bb', 'seed-k-bb-merge', 'seed-k-dip5', 'seed-k-rsi', 'seed-rsi2-a', 'seed-rsi2-b', 'seed-down-streak', 'seed-ll-oops', 'seed-sw-rsi', 'seed-sw-stoch', 'seed-sw-low10', 'seed-minervini', 'seed-ll-vb', 'seed-up-stoch', 'seed-up-pull', 'seed-up-gc', 'seed-down-stoch', 'seed-down-ret', 'seed-k-ma20', 'seed-k-ma60', 'seed-mg', 'seed-mg-hi']; // 기본 제공 전략의 목록 순서(볼린저 하단이 맨 위)
   /* 정렬: 기본 제공 전략의 37종목(슬리피지 0.2%) 시험값 기준. [전체 평균 이익, 이익 종목 수, 뒤 30% 평균 이익, 뒤 30% 이익 종목 수, 평균 최대 손실폭] — 시험값이 없는 전략(내 전략 등)은 맨 뒤 */
-  const SORTS_ST = [['base', '기본순'], ['recent', '최근 수익순'], ['avg', '평균 수익순'], ['wins', '이익 종목순'], ['mdd', '손실폭순'], ['name', '이름순']];
+  const SORTS_ST = [['base', '기본순'], ['avg', '수익률순'], ['recent', '최근 수익률순'], ['wins', '이익 종목순'], ['mdd', '손실폭순'], ['name', '이름순']];
   const statOf = (x) => (SM.EX_STATS && SM.EX_STATS[String(x.id).replace(/^seed-/, '')]) || null;
-  const sortKey = { recent: (s) => s[2], avg: (s) => s[0], wins: (s) => s[1] + s[3] / 100, mdd: (s) => s[4] };
+  const sortKey = { recent: (s) => s[6], avg: (s) => s[5], wins: (s) => s[1] + s[3] / 100, mdd: (s) => s[4] };
   const orderedStrats = (list) => {
     const rank = (x) => { const i = SEED_ORDER.indexOf(x.id); return i < 0 ? 1e6 : i; }, base = list.map((x, i) => [x, i]).sort((a, b) => (rank(a[0]) - rank(b[0])) || (a[1] - b[1])).map((q) => q[0]), m = bt.stratSort || 'base';
     if (m === 'base') return base; if (m === 'name') return base.slice().sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     return base.map((x, i) => [x, i]).sort((a, b) => { const sa = statOf(a[0]), sb = statOf(b[0]); if (!sa !== !sb) return sa ? -1 : 1; if (!sa) return a[1] - b[1]; return (sortKey[m](sb) - sortKey[m](sa)) || (a[1] - b[1]); }).map((q) => q[0]);
   };
-  const statLabel = (x) => { const s = statOf(x), m = bt.stratSort || 'base'; if (!s || m === 'base' || m === 'name') return ''; const f = (v) => (v >= 0 ? '+' : '') + v; return m === 'recent' ? ` · ${f(s[2])}만 (${s[3]}/37)` : m === 'avg' ? ` · ${f(s[0])}만 (${s[1]}/37)` : m === 'wins' ? ` · ${s[1]}/37 · 최근 ${s[3]}/37` : ` · 손실폭 ${s[4]}만`; }; // 기본 제공이 먼저, 내 전략은 저장한 순서대로
   /* ---------- 전략 폴더(한 단계): 전략의 folder 필드, 빈 폴더는 state.stratFolders 에 보관. bt.folder: '*' 전체 · '' 폴더 없음 · 이름 ---------- */
   const cleanFolder = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20);
-  const FOLDER_ORDER = ['과매도 반등 매매', '스윙 매매(1주)', '돌파 매매', '상승장 매매', '하락장 매매', '이격도 매매', '물타기(분할 매수)', SM.CAUTION_FOLDER]; // 기본 폴더의 표시 순서(내가 만든 폴더는 그 뒤에 만든 순서대로)
+  const FOLDER_ORDER = ['추세장 눌림 매매', '과매도 반등 매매', '스윙 매매(1주)', '돌파 매매', '상승장 매매', '하락장 매매', '이격도 매매', '물타기(분할 매수)', SM.CAUTION_FOLDER]; // 기본 폴더의 표시 순서(내가 만든 폴더는 그 뒤에 만든 순서대로)
   const foldersOf = () => { const stt = A.getState(), all = [...new Set([].concat(stt.stratFolders || [], stt.strategies.map((x) => x.folder).filter(Boolean)))], rk = (f) => { const i = FOLDER_ORDER.indexOf(f); return i < 0 ? 1e6 : i; }; return all.map((f, i) => [f, i]).sort((a, b) => (rk(a[0]) - rk(b[0])) || (a[1] - b[1])).map((q) => q[0]); };
   const inFolder = (x) => bt.folder === '*' || (x.folder || '') === bt.folder;
   const folderChips = (list) => {
@@ -473,31 +472,24 @@
   const folderMgr = (list) => `<div class="fmgr"><p class="hint">폴더는 한 단계입니다. 이름을 고치거나 지울 수 있고, 지워도 안의 전략은 남아 “폴더 없음”으로 갑니다. 전략을 다른 폴더로 옮기려면 전략을 불러온 뒤 아래 “이동·이름 변경”을 쓰세요.</p>
     <ul class="dslist">${foldersOf().map((f) => `<li><input class="inp" data-fold-old="${esc(f)}" value="${esc(f)}" maxlength="20" aria-label="폴더 이름"><small class="muted">${list.filter((x) => (x.folder || '') === f).length}개</small><button type="button" class="btn sm" data-act="btFolderRename" data-f="${esc(f)}">이름 변경</button><button type="button" class="btn sm danger" data-act="btFolderDel" data-f="${esc(f)}">삭제</button></li>`).join('') || '<li class="muted">폴더가 아직 없습니다.</li>'}</ul>
     <div class="row gap wrap"><input id="newFolder" class="inp" placeholder="새 폴더 이름" maxlength="20"><button type="button" class="btn sm primary" data-act="btFolderAdd">폴더 추가</button></div></div>`;
-  const stratOptions = (list) => { // 선택한 폴더 안의 전략만(전체일 때는 폴더별로 묶음)
-    const short = (x) => String(x.name).replace(/ : .*$/, '').replace(/^예시 · /, ''); // 목록에는 제목만(‘: 언제 쓰나’는 전략 설명에서 봄)
-    const opt = (x) => `<option value="${x.id}" ${bt.strategyId === x.id ? 'selected' : ''}>${esc(short(x))}${esc(statLabel(x))}</option>`;
-    if (bt.folder !== '*') return orderedStrats(list.filter(inFolder)).map(opt).join('');
-    const groups = foldersOf().concat(['']), ord = orderedStrats(list);
-    return groups.map((f) => { const m = ord.filter((x) => (x.folder || '') === f); return m.length ? (f || foldersOf().length ? `<optgroup label="${esc(f || '폴더 없음')}">${m.map(opt).join('')}</optgroup>` : m.map(opt).join('')) : ''; }).join('');
-  };
   /* ---------- 전략 고르기 창: 이름(굵게)·부제(작게)·맨 오른쪽에 평균 수익 강조 ---------- */
   const shortName = (x) => String(x.name).replace(/ : .*$/, '').replace(/^예시 · /, '');
-  const fmtAvg = (v) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1) + '만';
+  const fmtAvg = (v) => '연 ' + (v >= 0 ? '+' : '−') + Math.abs(Math.round(v)) + '%';
   const pickBtn = (list) => {
     const x = list.find((q) => q.id === bt.strategyId), s = x && statOf(x);
-    return `<button type="button" class="spick" data-act="btStratOpen" aria-haspopup="dialog" aria-label="전략 고르기"><span class="spn">${x ? esc(shortName(x)) : '전략 불러오기…'}</span>${s ? `<span class="spa ${s[0] >= 0 ? 'up' : 'dn'}">${fmtAvg(s[0])}</span>` : ''}<span class="spc" aria-hidden="true">▾</span></button>`;
+    return `<button type="button" class="spick" data-act="btStratOpen" aria-haspopup="dialog" aria-label="전략 고르기"><span class="spn">${x ? esc(shortName(x)) : '전략 불러오기…'}</span>${s ? `<span class="spa ${s[5] >= 0 ? 'up' : 'dn'}">${fmtAvg(s[5])}</span>` : ''}<span class="spc" aria-hidden="true">▾</span></button>`;
   };
   const sheetHtml = () => {
     const list = strategies(), ord = orderedStrats(list.filter(inFolder));
     const row = (x) => {
       const s = statOf(x), on = bt.strategyId === x.id;
-      const sub = s ? `이익 종목 <b>${s[1]}</b>/37 · 최근 <b>${s[3]}</b>/37 · 최대 손실 ${s[4]}만` : '시험값 없음';
-      return `<li><button type="button" class="spi ${on ? 'on' : ''}" data-act="btStratChoose" data-id="${esc(x.id)}"><span class="spl"><span class="spt">${esc(shortName(x))}</span><span class="sps">${x.folder && bt.folder === '*' ? esc(x.folder) + ' · ' : ''}${sub}</span></span><span class="spr ${s ? (s[0] >= 0 ? 'up' : 'dn') : 'na'}"><b>${s ? fmtAvg(s[0]) : '—'}</b><small>${s ? '종목당 평균' : ''}</small></span></button></li>`;
+      const sub = s ? `이익 종목 <b>${s[1]}</b>/37 · 최근 <b>${s[3]}</b>/37 · 최근 연 ${s[6] >= 0 ? '+' : '−'}${Math.abs(Math.round(s[6]))}% · 최대 손실 ${s[4]}만` : '시험값 없음';
+      return `<li><button type="button" class="spi ${on ? 'on' : ''}" data-act="btStratChoose" data-id="${esc(x.id)}"><span class="spl"><span class="spt">${esc(shortName(x))}</span><span class="sps">${x.folder && bt.folder === '*' ? esc(x.folder) + ' · ' : ''}${sub}</span></span><span class="spr ${s ? (s[5] >= 0 ? 'up' : 'dn') : 'na'}"><b>${s ? fmtAvg(s[5]) : '—'}</b><small>${s ? '연환산 수익률' : ''}</small></span></button></li>`;
     };
     return `<div class="spsheet"><div class="sphead"><h3>전략 고르기</h3><button type="button" class="btn sm" data-act="closeModal">닫기</button></div>
       <div class="spsort" role="group" aria-label="정렬">${SORTS_ST.map(([v, l]) => `<button type="button" class="chip ${(bt.stratSort || 'base') === v ? 'on' : ''}" data-act="btSortSet" data-v="${v}">${l}</button>`).join('')}</div>
       ${foldersOf().length ? `<div class="spsort fold" role="group" aria-label="폴더">${[['*', '전체'], ...foldersOf().map((f) => [f, f])].map(([v, l]) => `<button type="button" class="chip ${bt.folder === v ? 'on' : ''}" data-act="btSheetFolder" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>` : ''}
-      <p class="hint spnote">오른쪽 숫자는 37종목·슬리피지 0.2% 시험에서 <b>종목당 평균 이익(만 원)</b>입니다. 과거 값이라 앞으로를 보장하지 않습니다.</p>
+      <p class="hint spnote">오른쪽 숫자는 37종목·최근 10년·슬리피지 0.2% 시험의 <b>연환산 수익률</b>(투입한 돈이 묶여 있던 기간 기준)입니다. 과거 값이라 앞으로를 보장하지 않습니다.</p>
       <ul class="splist">${ord.map(row).join('') || '<li class="muted">이 폴더에는 전략이 없습니다.</li>'}</ul></div>`;
   };
   const sheetRefresh = () => { const b = document.querySelector('.spsheet'); if (b) { const top = b.querySelector('.splist') ? b.querySelector('.splist').scrollTop : 0; b.outerHTML = sheetHtml(); const l = document.querySelector('.spsheet .splist'); if (l) l.scrollTop = top; } };
