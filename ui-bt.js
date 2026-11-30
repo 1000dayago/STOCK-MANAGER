@@ -480,6 +480,27 @@
     const groups = foldersOf().concat(['']), ord = orderedStrats(list);
     return groups.map((f) => { const m = ord.filter((x) => (x.folder || '') === f); return m.length ? (f || foldersOf().length ? `<optgroup label="${esc(f || '폴더 없음')}">${m.map(opt).join('')}</optgroup>` : m.map(opt).join('')) : ''; }).join('');
   };
+  /* ---------- 전략 고르기 창: 이름(굵게)·부제(작게)·맨 오른쪽에 평균 수익 강조 ---------- */
+  const shortName = (x) => String(x.name).replace(/ : .*$/, '').replace(/^예시 · /, '');
+  const fmtAvg = (v) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1) + '만';
+  const pickBtn = (list) => {
+    const x = list.find((q) => q.id === bt.strategyId), s = x && statOf(x);
+    return `<button type="button" class="spick" data-act="btStratOpen" aria-haspopup="dialog" aria-label="전략 고르기"><span class="spn">${x ? esc(shortName(x)) : '전략 불러오기…'}</span>${s ? `<span class="spa ${s[0] >= 0 ? 'up' : 'dn'}">${fmtAvg(s[0])}</span>` : ''}<span class="spc" aria-hidden="true">▾</span></button>`;
+  };
+  const sheetHtml = () => {
+    const list = strategies(), ord = orderedStrats(list.filter(inFolder));
+    const row = (x) => {
+      const s = statOf(x), on = bt.strategyId === x.id;
+      const sub = s ? `이익 종목 <b>${s[1]}</b>/37 · 최근 <b>${s[3]}</b>/37 · 최대 손실 ${s[4]}만` : '시험값 없음';
+      return `<li><button type="button" class="spi ${on ? 'on' : ''}" data-act="btStratChoose" data-id="${esc(x.id)}"><span class="spl"><span class="spt">${esc(shortName(x))}</span><span class="sps">${x.folder && bt.folder === '*' ? esc(x.folder) + ' · ' : ''}${sub}</span></span><span class="spr ${s ? (s[0] >= 0 ? 'up' : 'dn') : 'na'}"><b>${s ? fmtAvg(s[0]) : '—'}</b><small>${s ? '종목당 평균' : ''}</small></span></button></li>`;
+    };
+    return `<div class="spsheet"><div class="sphead"><h3>전략 고르기</h3><button type="button" class="btn sm" data-act="closeModal">닫기</button></div>
+      <div class="spsort" role="group" aria-label="정렬">${SORTS_ST.map(([v, l]) => `<button type="button" class="chip ${(bt.stratSort || 'base') === v ? 'on' : ''}" data-act="btSortSet" data-v="${v}">${l}</button>`).join('')}</div>
+      ${foldersOf().length ? `<div class="spsort fold" role="group" aria-label="폴더">${[['*', '전체'], ...foldersOf().map((f) => [f, f])].map(([v, l]) => `<button type="button" class="chip ${bt.folder === v ? 'on' : ''}" data-act="btSheetFolder" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>` : ''}
+      <p class="hint spnote">오른쪽 숫자는 37종목·슬리피지 0.2% 시험에서 <b>종목당 평균 이익(만 원)</b>입니다. 과거 값이라 앞으로를 보장하지 않습니다.</p>
+      <ul class="splist">${ord.map(row).join('') || '<li class="muted">이 폴더에는 전략이 없습니다.</li>'}</ul></div>`;
+  };
+  const sheetRefresh = () => { const b = document.querySelector('.spsheet'); if (b) { const top = b.querySelector('.splist') ? b.querySelector('.splist').scrollTop : 0; b.outerHTML = sheetHtml(); const l = document.querySelector('.spsheet .splist'); if (l) l.scrollTop = top; } };
   const folderSelect = (cur) => `<select id="stratFolder" class="inp" data-change="btFolderPick" aria-label="저장할 폴더"><option value="" ${!cur ? 'selected' : ''}>폴더 없음</option>${foldersOf().map((f) => `<option value="${esc(f)}" ${cur === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}<option value="__new">＋ 새 폴더…</option></select>`;
   const stratNote = (list) => { const x = list.find((q) => q.id === bt.strategyId); return x && x.note ? `<details class="stratnote"><summary>전략 설명 · 시험값</summary><p class="hint">${esc(x.note)}</p></details>` : ''; }; // 길어서 기본은 접어 둠
   A.renderers.btMain = function () {
@@ -518,7 +539,7 @@
     <section class="card">
       <div class="stratsave" aria-label="전략 저장·불러오기">
         ${folderChips(st)}
-        <div class="stratbar stratpick"><select class="inp" data-change="btStratPick" aria-label="저장된 전략 불러오기"><option value="">${bt.folder === '*' ? '저장된 전략 불러오기…' : `“${esc(bt.folder || '폴더 없음')}” 전략 불러오기…`}</option>${stratOptions(st)}</select><select class="inp sortsel" data-change="btStratSort" aria-label="전략 정렬" title="정렬 기준: 기본 제공 전략의 37종목·슬리피지 0.2% 시험값(시험값이 없는 전략은 맨 뒤)">${SORTS_ST.map(([v, l]) => `<option value="${v}" ${(bt.stratSort || 'base') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="stratbar stratpick">${pickBtn(st)}</div>
         <div class="stratbar stratname"><input id="stratName" class="inp" placeholder="전략 이름" aria-label="전략 이름" value="${esc((st.find((x) => x.id === bt.strategyId) || {}).name || '')}">${folderSelect(((st.find((x) => x.id === bt.strategyId) || {}).folder) != null ? (st.find((x) => x.id === bt.strategyId) || {}).folder : (bt.folder === '*' ? '' : bt.folder))}<button class="btn sm primary" data-act="btStratSave">저장</button></div>
         <div class="stratbar stratmore"><button class="btn sm" data-act="btStratNew">＋ 새로 만들기</button>${bt.strategyId ? '<button class="btn sm" data-act="btStratMove" title="전략 내용은 그대로 두고 이름과 폴더만 바꿉니다">이동·이름 변경</button><button class="btn sm danger" data-act="btStratDel">삭제</button>' : ''}</div>
       </div>
@@ -1577,7 +1598,7 @@
       if (!s) { bt.strategyId = ''; return A.render(); }
       const keep = { from: bt.cfg.from, to: bt.cfg.to };
       bt.cfg = Object.assign(clone(s.cfg), keep); bt.condOpen = ''; bt.wrap = null; bt.strategyId = s.id; bt.result = null; bt.val = null;
-      A.render(); toast(`“${s.name}” 전략을 불러왔습니다`);
+      A.render(); toast(`“${shortName(s)}” 전략을 불러왔습니다`);
     },
   });
   /* ---------- 시뮬레이션 메뉴: 종목 선택 · 데이터 연결 · 가상 매매 현황 · 비교 ---------- */
@@ -1732,6 +1753,10 @@
 
   // 가상 매매 vs 백테스트 비교
   Object.assign(A.handlers, {
+    btStratOpen: () => A.openModal(sheetHtml(), () => A.closeModal(), true),
+    btStratChoose: (el) => { A.closeModal(); C.btStratPick({ value: el.dataset.id }); },
+    btSortSet: (el) => { bt.stratSort = el.dataset.v; sheetRefresh(); },
+    btSheetFolder: (el) => { bt.folder = el.dataset.v; sheetRefresh(); A.render(); },
     simTab: (el) => { bt.simTab = el.dataset.v; A.render(); window.scrollTo(0, 0); },
     btStockRepo: async () => {
       const st = A.getState().stocks.find((x) => x.id === bt.stockId);

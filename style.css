@@ -1432,3 +1432,32 @@ table.cmp .pos, .cards4 .pos { color: var(--up); } table.cmp .neg { color: var(-
 .mrow .k.livek { background: color-mix(in srgb, var(--tone-emerald) 16%, transparent); color: var(--tone-emerald); }
 #quoteCard .steps { margin: 6px 0 0 18px; padding: 0; font-size: 13px; line-height: 1.6; }
 #quoteCard code { font-size: 12px; }
+
+/* ---------- 전략 고르기 창 ---------- */
+.spick { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: 600 13.5px/1.3 inherit; text-align: left; cursor: pointer; }
+.spick:hover, .spick:focus-visible { border-color: var(--tone-teal); outline: none; }
+.spick .spn { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spick .spa { flex: none; padding: 2px 8px; border-radius: 999px; font: 800 12px/1.4 inherit; font-variant-numeric: tabular-nums; }
+.spick .spc { flex: none; color: var(--muted); font-size: 11px; }
+.spa.up, .spr.up { --c: var(--up, #d32f2f); } .spa.dn, .spr.dn { --c: var(--down, #1565c0); }
+.spick .spa { background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--c); }
+.spsheet { display: flex; flex-direction: column; gap: 8px; max-height: min(78vh, 640px); }
+.sphead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sphead h3 { margin: 0; font: 800 16px/1.3 inherit; }
+.spsort { flex: none; display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.spsort::-webkit-scrollbar { display: none; }
+.spsort .chip { flex: none; padding: 4px 11px; font-size: 12px; font-weight: 600; }
+.spsort.fold .chip { font-weight: 500; }
+.spnote { margin: 0; font-size: 11.5px; color: var(--muted); }
+.splist { list-style: none; margin: 0; padding: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.spi { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--line) 85%, transparent); background: var(--card); color: var(--fg); text-align: left; cursor: pointer; }
+.spi:hover, .spi:focus-visible { border-color: var(--tone-teal); outline: none; }
+.spi.on { border-color: var(--tone-teal); background: color-mix(in srgb, var(--tone-teal) 8%, var(--card)); box-shadow: inset 3px 0 0 var(--tone-teal); }
+.spl { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.spt { font: 700 13.5px/1.3 inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sps { font: 400 11px/1.35 inherit; color: var(--muted); }
+.sps b { font-weight: 700; color: var(--fg); }
+.spr { flex: none; display: flex; flex-direction: column; align-items: flex-end; min-width: 64px; }
+.spr b { font: 800 17px/1.15 inherit; font-variant-numeric: tabular-nums; color: var(--c, var(--muted)); letter-spacing: -.2px; }
+.spr small { font: 500 10px/1.3 inherit; color: var(--muted); }
+.spr.na b { font-weight: 500; }
