@@ -104,6 +104,12 @@
     const url = `${r.base}/issues/new?title=${encodeURIComponent(now ? '수집 대상 반영 · 지금 수집' : '수집 대상 반영')}&body=${encodeURIComponent(body)}`;
     return url.length > 7500 ? { tooLong: true } : url;
   };
+  // 지금 시각 기준으로 저장소에 이미 있어야 하는 가장 최근 종가 날짜(한국시간): 평일 20:30 이후면 그날, 아니면 직전 평일. 휴일은 알 수 없어 평일만 구분
+  D.expectedClose = (nowMs) => {
+    const now = nowMs == null ? Date.now() : nowMs, H = 3600000; let day = Date.UTC(new Date(now + 9 * H).getUTCFullYear(), new Date(now + 9 * H).getUTCMonth(), new Date(now + 9 * H).getUTCDate());
+    for (let k = 0; k < 8; k++, day -= 24 * H) { const dow = new Date(day).getUTCDay(); if (dow === 0 || dow === 6) continue; if (day + 20.5 * H - 9 * H > now) continue; return new Date(day).toISOString().slice(0, 10); }
+    return '';
+  };
   // 자동 수집이 늦어졌는지: 평일 저녁 7시(한국시간) 수집이 20:30까지는 끝났어야 하는데 마지막 수집 시각(status.updatedAt)이 그보다 이전이면 지연.
   // 휴일에도 수집은 실행되어 updatedAt이 갱신되므로 휴일 때문에 잘못 경고하지 않음. 주말은 기대하지 않음.
   D.collectLate = (updatedAt, nowMs) => {

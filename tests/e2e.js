@@ -763,11 +763,18 @@ function fixtures() {
         await page.click('#quoteCard [data-act=quoteTest]'); await page.waitForFunction(() => /연결 성공/.test(document.body.textContent), null, { timeout: 8000 });
         ok('연결 시험이 삼성전자 시세를 받아 성공 메시지를 보여 줌', true);
         await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); window.scrollTo(0, 0); });
-        ok('주소가 있으면 홈에 “⟳ 실시간” 버튼이 보임', (await page.$('[data-act=quoteRefresh]')) !== null);
-        await page.click('[data-act=quoteRefresh]'); await page.waitForFunction(() => /현재가 \d+종목 확인/.test(document.body.textContent), null, { timeout: 8000 });
+        ok('홈에 “⟳ 현재가 새로고침” 버튼이 보임', (await page.$('[data-act=priceRefresh]')) !== null);
+        await page.click('[data-act=priceRefresh]'); await page.waitForFunction(() => /실시간 \d+종목/.test(document.body.textContent), null, { timeout: 15000 });
         const lp = await page.evaluate(() => { const st = SM.app.getState().stocks.find((x) => x.code === '003490'); return { price: st.price, src: st.priceSrc, time: st.priceTime, note: SM.priceNote(st).text }; });
-        ok('⟳ 실시간: 보유·관심 국내 종목의 현재가가 시세로 갱신되고 ‘실시간 시각’이 기록됨', lp.src === 'live' && lp.price >= 31000 && lp.time === '10:15' && /실시간/.test(lp.note), lp);
+        ok('⟳ 현재가 새로고침: 자동 수집 자료를 읽은 뒤 시세 서버가 있으면 현재가가 시세로 갱신되고 ‘실시간 시각’이 기록됨', lp.src === 'live' && lp.price >= 31000 && lp.time === '10:15' && /실시간/.test(lp.note), lp);
         await page.evaluate(() => { const A = SM.app, S = A.getState(); S.settings.quoteUrl = ''; A.save(); A.ui.view = 'backtest'; A.render(); });
+      }
+      { // 현재가 새로고침: 주소가 없어도 자동 수집 자료를 새로 읽어 종가 기준일을 알려 줌
+        await page.evaluate(() => { SM.app.getState().settings.quoteUrl = ''; SM.app.ui.view = 'home'; SM.app.render(); window.scrollTo(0, 0); });
+        await page.waitForSelector('[data-act=priceRefresh]'); await page.click('[data-act=priceRefresh]');
+        await page.waitForFunction(() => /자동 수집 \d+종목 확인|자동 수집 종목이 없습니다|읽지 못했습니다/.test(document.body.textContent), null, { timeout: 15000 });
+        ok('시세 서버 없이도 새로고침하면 자동 수집 자료를 다시 읽고 종가 기준일(또는 안내)을 알려 줌', /자동 수집 \d+종목 확인 · 종가 기준일|자동 수집 종목이 없습니다|읽지 못했습니다/.test(await page.textContent('body')));
+        await page.evaluate(() => { SM.app.ui.view = 'backtest'; SM.app.render(); });
       }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');

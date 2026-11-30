@@ -551,6 +551,14 @@ t('실시간 현재가: 주소 정리(https만), 응답 한 건 반영·더 최�
   assert.ok(SM.applyAutoPrice(st, 191100, '2026-11-30')); assert.equal(st.priceSrc, 'auto'); // 같은 날 공식 종가가 오면 실시간 값을 대체
   SM.setPrice(st, 123); assert.equal(st.priceSrc, 'manual'); assert.equal(st.priceTime, '');
 });
+t('오늘 종가가 저장소에 있어야 하는 날짜: 평일 20:30 이후면 그날, 이전·주말은 직전 평일', () => {
+  const kst = (y, mo, d, h, mi) => Date.UTC(y, mo - 1, d, h, mi) - 9 * 3600000;
+  assert.equal(SM.data.expectedClose(kst(2026, 11, 30, 21, 0)), '2026-11-30'); // 월 저녁
+  assert.equal(SM.data.expectedClose(kst(2026, 11, 30, 20, 0)), '2026-11-27'); // 월 20:30 전 → 직전 금
+  assert.equal(SM.data.expectedClose(kst(2026, 11, 30, 9, 0)), '2026-11-27');
+  assert.equal(SM.data.expectedClose(kst(2026, 11, 28, 15, 0)), '2026-11-27'); // 토
+  assert.equal(SM.data.expectedClose(kst(2026, 11, 29, 23, 0)), '2026-11-27'); // 일
+});
 t('종목에 전략 기록: 새 종목은 strats 빈 배열, 매수에 strat 저장, addStrat는 같은 전략이면 갱신·사이클 누적', () => {
   const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); assert.deepEqual(st.strats, []);
   const lot = SM.addLot(st, { date: '2025-03-03', qty: 3, price: 100, strat: { id: 's1', name: '전략A', cycle: '2-1' } }, S); assert.deepEqual(lot.strat, { id: 's1', name: '전략A', cycle: '2-1' });

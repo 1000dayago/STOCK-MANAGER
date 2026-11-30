@@ -95,21 +95,41 @@
   // 보유·관심 국내 종목(또는 지정한 한 종목)의 현재가를 지금 시세로 갱신
   A.refreshQuotes = async (opt) => {
     const S = A.getState(), base = S.settings.quoteUrl;
-    if (!base) { A.toast('설정 › 자동 수집에서 실시간 현재가 주소를 먼저 등록하세요', true); return null; }
+    if (!base) { if (!(opt && opt.quiet)) A.toast('설정 › 자동 수집에서 실시간 현재가 주소를 먼저 등록하세요', true); return null; }
     if (A.quotes.busy) return null;
     const stocks = S.stocks.filter((s) => s.market === 'KR' && /^[0-9A-Z]{6}$/.test(String(s.code || '').trim()) && (!opt || !opt.id || s.id === opt.id));
     const codes = [...new Set(stocks.map((s) => String(s.code).trim().toUpperCase()))];
     if (!codes.length) { A.toast('시세를 받을 국내 종목이 없습니다', true); return null; }
-    A.quotes.busy = true; A.toast('현재가를 받는 중…');
+    A.quotes.busy = true; if (!(opt && opt.quiet)) A.toast('현재가를 받는 중…');
     try {
       const r = await D.fetchQuotes(base, codes); let n = 0;
       for (const s of stocks) { const q = r.quotes[String(s.code).trim().toUpperCase()]; if (q) { A.quotes.map[q.code] = q; if (SM.applyLivePrice(s, q)) n++; } }
       A.quotes.at = new Date().toISOString(); A.save(); A.render();
       const got = Object.keys(r.quotes).length;
-      A.toast(`현재가 ${got}종목 확인 · ${n}종목 갱신 (${hhmm(new Date())})${r.failed.length ? ` · 못 받음 ${r.failed.length}` : ''}`, got === 0);
+      if (!(opt && opt.quiet)) A.toast(`현재가 ${got}종목 확인 · ${n}종목 갱신 (${hhmm(new Date())})${r.failed.length ? ` · 못 받음 ${r.failed.length}` : ''}`, got === 0);
       return r;
-    } catch (e) { A.toast(e.message, true); return null; }
+    } catch (e) { A.toast((opt && opt.quiet ? '실시간 시세 실패: ' : '') + e.message, true); return null; }
     finally { A.quotes.busy = false; }
+  };
+  /* ---------- 현재가 새로고침: ① 저장소의 자동 수집 자료를 새로 읽어 최신 종가 반영 ② (중계 서버가 있으면) 지금 시세 ---------- */
+  A.refreshPrices = async (opt) => {
+    const S = A.getState(), id = opt && opt.id, before = new Map(S.stocks.map((s) => [s.id, s.price + '|' + s.priceAt + '|' + s.priceSrc]));
+    if (A.pxBusy) return; A.pxBusy = true; A.toast('현재가를 새로 읽는 중…');
+    try {
+      D.clear(); await A.collectInit(true);
+      if (A.collect.err) { A.toast('저장소의 자동 수집 자료를 읽지 못했습니다. 인터넷 연결과 설정 › 자동 수집을 확인하세요', true); return; }
+      const st = A.collect.status, auto = S.stocks.filter((s) => s.market === 'KR' && s.collect !== false && (!id || s.id === id) && st && st.stocks && st.stocks[String(s.code || '').trim()] && st.stocks[String(s.code || '').trim()].prices && st.stocks[String(s.code || '').trim()].prices.ok);
+      const lasts = auto.map((s) => st.stocks[String(s.code).trim()].prices.last).filter(Boolean).sort(), last = lasts[lasts.length - 1] || '';
+      const changed = S.stocks.filter((s) => (!id || s.id === id) && before.get(s.id) !== (s.price + '|' + s.priceAt + '|' + s.priceSrc)).length;
+      const exp = D.expectedClose(); let msg = auto.length ? `자동 수집 ${auto.length}종목 확인 · 종가 기준일 ${last.slice(5)}${changed ? ` · ${changed}종목 갱신` : ' · 변경 없음'}` : '자동 수집 종목이 없습니다';
+      let warn = false; if (auto.length && last && exp && last < exp) { msg += ` — 저장소에는 아직 ${exp.slice(5)} 종가가 없습니다(수집 전). 홈의 “지금 수집”을 눌러 주세요`; warn = true; }
+      if (S.settings.quoteUrl) {
+        const r = await A.refreshQuotes(id ? { id, quiet: true } : { quiet: true });
+        if (r) { const got = Object.keys(r.quotes).length; msg += ` · 실시간 ${got}종목${r.failed.length ? `(못 받음 ${r.failed.length})` : ''} (${hhmm(new Date())})`; warn = warn && got === 0; }
+      }
+      A.render(); A.toast(msg, warn);
+    } catch (e) { A.toast(e.message || '현재가를 새로 읽지 못했습니다', true); }
+    finally { A.pxBusy = false; }
   };
   A.changeHandlers.quoteUrl = (el) => { const v = SM.cleanQuoteUrl(el.value); if (el.value.trim() && !v) { A.toast('https:// 로 시작하는 주소를 넣어 주세요', true); return; } A.getState().settings.quoteUrl = v; A.save(); A.toast(v ? '시세 서버 주소를 저장했습니다' : '시세 서버 주소를 지웠습니다'); A.render(); };
   A.autoCard = () => {
@@ -173,6 +193,7 @@
 
   Object.assign(A.handlers, {
     quoteRefresh: (el) => A.refreshQuotes(el && el.dataset && el.dataset.id ? { id: el.dataset.id } : null),
+    priceRefresh: (el) => A.refreshPrices(el && el.dataset && el.dataset.id ? { id: el.dataset.id } : null),
     quoteTest: async () => {
       const base = A.getState().settings.quoteUrl; if (!base) return;
       try { const r = await D.fetchQuotes(base, ['005930']); const q = r.quotes['005930']; if (!q) throw new Error('응답은 왔지만 시세가 없습니다'); A.toast(`연결 성공: ${q.name || '삼성전자'} ${Number(q.price).toLocaleString('en-US')}원 (${q.pct >= 0 ? '+' : ''}${q.pct}%) · ${String(q.time).slice(11, 16)}`); }
