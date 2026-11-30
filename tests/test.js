@@ -302,9 +302,9 @@ t('기본 제공 예시: 금액 단위·한도 200만, 볼린저 합친 고정�
   assert.equal(ex.op, 'OR'); assert.equal(ex.items.length, 2); assert(ex.items.every((g) => g.op === 'AND' && g.items.length === 6)); assert.equal(m.rules.length, 0); // 두 묶음 모두 (조건 2개 + 종목·코스피 120일선 + 헤드앤숄더 제외 + 싼 자리) 포함
   assert.equal(SM.EXAMPLES.find((e) => e.id === 'k-bb').mk().rules[0].qty, 600000);
   const c = [100, 98, 90, 91, 80, 81, 82, 83, 84, 85, 86], d = { d: [], o: c.slice(), h: c.slice(), l: c.slice(), c: c.slice(), v: c.map(() => 100), hasVol: true, hasHL: true }, dt = new Date('2025-03-03'); c.forEach(() => { d.d.push(dt.toISOString().slice(0, 10)); dt.setDate(dt.getDate() + 1); });
-  const keepMkt = SM.market.KOSPI; SM.market.KOSPI = { d: d.d.slice(), c: c.slice() }; // 시장 국면 필터가 있는 전략은 지수 자료가 필요
+  const keepMkt = SM.market.KOSPI, keepKq = SM.market.KOSDAQ; SM.market.KOSPI = { d: d.d.slice(), c: c.slice() }; SM.market.KOSDAQ = { d: d.d.slice(), c: c.slice() }; // 시장 국면 필터가 있는 전략은 지수 자료가 필요
   for (const e of SM.EXAMPLES) { const cfg = e.mk(); if (SM.needsFlow(cfg)) { assert(/수급/.test(SM.runBacktest(d, cfg, S).error || ''), e.id + ' 수급 자료 없음 안내'); continue; } assert(!SM.runBacktest(d, cfg, S).error, e.id); } // 수급 조건이 있는 전략은 수급 자료가 있어야 실행됨
-  SM.market.KOSPI = keepMkt;
+  SM.market.KOSPI = keepMkt; SM.market.KOSDAQ = keepKq;
 });
 t('희망 사이클 수익: 금액 단위에서는 수량·한도를 k배 하면 사이클 평균 손익도 거의 k배(조건·매수 시점 그대로)', () => {
   const c = [], dt = new Date('2025-01-02'); let v = 100; const d = { d: [], o: [], h: [], l: [], c: [], v: [], hasVol: true, hasHL: true };
