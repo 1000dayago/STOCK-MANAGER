@@ -83,6 +83,55 @@
   function nowBtn() { const u = nowUrl(); return u ? `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${ic('download')}지금 수집 (Create 한 번)${ic('ext')}</a>` : ''; }
   /* ---------- 실시간 현재가(선택): 중계 서버 주소 등록, 현재가 새로고침 ---------- */
   A.quotes = { at: '', map: {}, busy: false }; // 마지막으로 받은 시세(아침 체크리스트의 갭 확인에도 씀)
+  /* ---------- ⚡ 지금 수집(원버튼): 시세 서버(Worker)가 GitHub ‘자료 수집’을 바로 실행 → 끝날 때까지 지켜보다가 자동으로 새로고침 ---------- */
+  A.cn = { busy: false, msg: '' };
+  A.cnPollMs = 15000; // 진행 확인 간격(테스트에서 줄임)
+  const cnBase = () => String(A.getState().settings.quoteUrl || '').trim().replace(/\/+$/, '');
+  async function cnJson(url, init) {
+    let r; try { r = await fetch(url, Object.assign({ cache: 'no-store' }, init || {})); } catch (e) { throw new Error('시세 서버에 연결하지 못했습니다'); }
+    let j; try { j = await r.json(); } catch (e) { throw new Error(r.status === 404 ? '시세 서버 코드가 예전 버전입니다. 설정 › 자동 수집에서 Worker 코드를 다시 복사해 붙여 넣으세요' : `시세 서버 응답을 읽지 못했습니다(HTTP ${r.status})`); }
+    return j;
+  }
+  const cnWait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  A.collectNow = async () => {
+    const base = cnBase();
+    if (!base) { const u = nowUrl(); if (u) { window.open(u, '_blank', 'noopener'); A.toast('GitHub 화면에서 초록색 Create 를 누르면 수집이 시작됩니다'); } else A.toast('저장소 주소를 알 수 없습니다', true); return; }
+    if (A.cn.busy) { A.toast(A.cn.msg || '수집 진행 상황을 확인하는 중입니다'); return; }
+    const set = (msg) => { A.cn.msg = msg; A.render(); };
+    A.cn.busy = true; set('수집을 요청하는 중…');
+    try {
+      const t0 = Date.now(), j = await cnJson(`${base}/collect`, { method: 'POST' });
+      if (!j.ok) { if (j.setup) { const u = nowUrl(); A.toast('시세 서버에 GitHub 연결(GH_TOKEN·GH_REPO)이 아직 없습니다. 설정 › 자동 수집 › “⚡ 지금 수집 설정”을 따라 하세요' + (u ? ' (이번에는 GitHub 화면으로 엽니다)' : ''), true); if (u) window.open(u, '_blank', 'noopener'); return; } throw new Error(j.error || '수집을 시작하지 못했습니다'); }
+      A.toast(j.started ? '수집을 시작했습니다. 보통 2~4분 — 끝나면 자동으로 반영합니다' : `${j.reason} — 끝나면 자동으로 반영합니다`);
+      const since = j.started ? t0 - 60000 : Date.parse((j.run && j.run.created) || '') || t0 - 600000;
+      let run = null;
+      for (let k = 0; k < 48; k++) { // 최대 약 12분
+        await cnWait(A.cnPollMs);
+        const s = await cnJson(`${base}/collect/status`).catch(() => null);
+        run = s && s.ok && s.run && Date.parse(s.run.created) >= since ? s.run : run;
+        if (!run) { set('수집 대기 중…'); continue; }
+        if (run.status !== 'completed') { set(`수집 중… (${Math.max(1, Math.round((Date.now() - Date.parse(run.created)) / 60000))}분째)`); continue; }
+        break;
+      }
+      if (!run || run.status !== 'completed') { A.toast('수집이 아직 끝나지 않았습니다. 몇 분 뒤 ⟳ 현재가 새로고침을 눌러 주세요', true); return; }
+      if (run.conclusion !== 'success') { A.toast(`수집이 실패했습니다(${run.conclusion || '알 수 없음'}). 설정 › 자동 수집에서 이유를 확인하세요`, true); return; }
+      set('수집 완료 · 앱 주소에 올라오기를 기다리는 중…'); // GitHub Pages 반영까지 보통 1분 안팎
+      for (let k = 0; k < 16; k++) {
+        const rec = await D.recent(true);
+        if (rec && Date.parse(rec.at) >= Date.parse(run.created)) break;
+        await cnWait(Math.min(A.cnPollMs, 15000));
+      }
+      A.cn.busy = false; A.cn.msg = '';
+      await A.refreshPrices();
+    } catch (e) { A.toast(e.message || '지금 수집에 실패했습니다', true); }
+    finally { A.cn.busy = false; A.cn.msg = ''; A.render(); }
+  };
+  A.collectBtn = (cls) => cnBase() ? `<button class="btn ${cls || 'sm'}" type="button" data-act="collectNow" ${A.cn.busy ? 'aria-busy="true"' : ''} title="GitHub 자료 수집을 지금 실행하고, 끝나면 자동으로 반영">${A.cn.busy ? esc(A.cn.msg || '수집 중…') : '⚡ 지금 수집'}</button>` : '';
+  A.storeLine = async () => {
+    const el = document.getElementById('storeInfo'); if (!el) return;
+    const i = await D.store.info().catch(() => null), s = D.stats;
+    el.textContent = i ? `이 기기에 표 ${i.count}개 저장(약 ${(i.bytes / 1048576).toFixed(1)}MB) · 이번 실행: 저장본 사용 ${s.local} · 전체 받기 ${s.full}${s.bars ? ` · 시세 서버로 오늘 일봉 ${s.bars}` : ''}${s.offline ? ` · 오프라인 ${s.offline}` : ''}` : '이 브라우저는 기기 저장을 지원하지 않습니다';
+  };
   const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   A.quoteCard = () => {
     const url = A.getState().settings.quoteUrl || '';
@@ -90,7 +139,20 @@
       <p class="hint">브라우저 앱은 네이버 시세를 직접 받을 수 없어서, 내 무료 중계 서버(Cloudflare Worker)를 한 번 만들어 주소를 넣으면 홈·종목 화면의 <b>⟳ 실시간</b> 버튼으로 보유·관심 종목의 현재가를 갱신할 수 있습니다. 키·로그인은 필요 없고 시세 조회만 합니다. 비공식 주소를 쓰므로 바뀌면 동작하지 않을 수 있고, 주문 전에는 증권사 화면으로 확인하세요.</p>
       <label class="sg"><span>중계 서버 주소 (https://…workers.dev)</span><input class="inp" data-change="quoteUrl" value="${esc(url)}" placeholder="https://quote.내계정.workers.dev" inputmode="url" autocapitalize="off"></label>
       <div class="btns"><button class="btn primary" type="button" data-act="quoteTest" ${url ? '' : 'disabled'}>연결 시험 (삼성전자)</button><button class="btn" type="button" data-act="quoteCopyCode">${ic('note')}Worker 코드 복사</button></div>
-      <details class="box"><summary>설치 방법 (처음 한 번, 약 5분)</summary><ol class="steps"><li>cloudflare.com 에서 무료 가입 → <b>Workers &amp; Pages</b> → <b>Create</b> → <b>Hello World</b> 로 Worker 만들기(이름 예: quote).</li><li><b>Edit code</b> 를 열고 안의 코드를 모두 지운 뒤, 위 <b>Worker 코드 복사</b>로 복사한 내용을 붙여 넣고 <b>Deploy</b>.</li><li>(권장) Worker 설정 › Variables 에 <code>ALLOW_ORIGIN</code> = 이 앱 주소(예: https://내계정.github.io)를 넣으면 내 앱에서만 응답합니다.</li><li>Worker 주소(…workers.dev)를 위 칸에 붙여 넣고 <b>연결 시험</b>을 눌러 삼성전자 현재가가 나오면 완료입니다.</li></ol></details></section>`;
+      <details class="box"><summary>설치 방법 (처음 한 번, 약 5분)</summary><ol class="steps"><li>cloudflare.com 에서 무료 가입 → <b>Workers &amp; Pages</b> → <b>Create</b> → <b>Hello World</b> 로 Worker 만들기(이름 예: quote).</li><li><b>Edit code</b> 를 열고 안의 코드를 모두 지운 뒤, 위 <b>Worker 코드 복사</b>로 복사한 내용을 붙여 넣고 <b>Deploy</b>.</li><li>(권장) Worker 설정 › Variables 에 <code>ALLOW_ORIGIN</code> = 이 앱 주소(예: https://내계정.github.io)를 넣으면 내 앱에서만 응답합니다.</li><li>Worker 주소(…workers.dev)를 위 칸에 붙여 넣고 <b>연결 시험</b>을 눌러 삼성전자 현재가가 나오면 완료입니다.</li></ol></details>
+      <h3>⚡ 지금 수집 · 오늘 종가</h3>
+      <p class="hint">이 주소가 있으면 장 마감(15:40) 뒤에는 저녁 수집 전이라도 오늘 일봉을 시세 서버에서 채워 시뮬·신호에 씁니다. 아래 설정까지 하면 <b>⚡ 지금 수집</b> 한 번으로 GitHub 수집을 바로 실행하고, 끝나면 자동으로 반영합니다.</p>
+      <div class="btns">${A.collectBtn('') || '<button class="btn" type="button" disabled>⚡ 지금 수집 (주소 먼저)</button>'}<button class="btn" type="button" data-act="collectStatus" ${url ? '' : 'disabled'}>최근 수집 상태</button></div>
+      <details class="box"><summary>⚡ 지금 수집 설정 (처음 한 번, 약 5분)</summary><ol class="steps">
+        <li>위 <b>Worker 코드 복사</b> → Cloudflare 의 Worker <b>Edit code</b>에 다시 붙여 넣고 <b>Deploy</b> (새 기능이 들어간 코드).</li>
+        <li>GitHub › 오른쪽 위 프로필 › <b>Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token</b>: Repository access 는 <b>Only select repositories</b> 로 이 저장소만, Permissions 의 <b>Actions</b> 를 <b>Read and write</b> 로. 만료일은 1년 정도.</li>
+        <li>Cloudflare Worker › <b>Settings › Variables and Secrets › Add</b>: 종류 <b>Secret</b>, 이름 <code>GH_TOKEN</code>, 값에 방금 만든 토큰. 한 번 더 <b>Add</b>: 종류 <b>Text</b>, 이름 <code>GH_REPO</code>, 값 <code>${esc((D.repo() && D.repo().full) || '계정/저장소이름')}</code>. <b>토큰은 이 Secret 칸에만</b> 넣고 앱·채팅·메모에는 넣지 마세요.</li>
+        <li>(권장) Worker › <b>Settings › Trigger Events › Add › Cron Triggers</b>: <code>5 10 * * 1-5</code> 와 <code>5 11 * * 1-5</code> 두 개(한국시간 평일 19:05·20:05). GitHub 예약이 밀리거나 빠져도 수집이 확실히 시작되고, 이미 끝났으면 건너뜁니다.</li>
+        <li>여기서 <b>최근 수집 상태</b>를 눌러 마지막 수집이 보이면 완료입니다.</li></ol></details>
+      <h3>내 기기 저장</h3>
+      <p class="hint">한 번 받은 시세·수급 표는 이 기기에 저장하고, 다음부터는 최근 10거래일 묶음(약 10KB)만 받아 붙입니다. 과거 값이 바뀌면(액면분할 등) 그 종목만 다시 받습니다.</p>
+      <p class="muted" id="storeInfo">확인 중…</p>
+      <div class="btns"><button class="btn" type="button" data-act="storeClear">기기 저장 자료 지우기</button></div></section>`;
   };
   // 보유·관심 국내 종목(또는 지정한 한 종목)의 현재가를 지금 시세로 갱신
   A.refreshQuotes = async (opt) => {
@@ -193,6 +255,21 @@
 
   Object.assign(A.handlers, {
     quoteRefresh: (el) => A.refreshQuotes(el && el.dataset && el.dataset.id ? { id: el.dataset.id } : null),
+    collectNow: () => A.collectNow(),
+    collectStatus: async () => {
+      const base = cnBase(); if (!base) return;
+      try {
+        const j = await cnJson(`${base}/collect/status`);
+        if (!j.ok) throw new Error(j.setup ? 'GH_TOKEN·GH_REPO 설정이 아직 없습니다(아래 ⚡ 지금 수집 설정 참고)' : j.error || '상태를 읽지 못했습니다');
+        const r = j.run; if (!r) return A.toast('아직 수집 기록이 없습니다');
+        const st = r.status === 'completed' ? (r.conclusion === 'success' ? '성공' : `실패(${r.conclusion})`) : '진행 중';
+        A.toast(`연결 성공 · 최근 수집 ${new Date(r.created).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} ${st} (${r.event === 'workflow_dispatch' ? '수동·버튼' : r.event === 'schedule' ? '예약' : r.event})`, r.status === 'completed' && r.conclusion !== 'success');
+      } catch (e) { A.toast('확인 실패: ' + e.message, true); }
+    },
+    storeClear: async () => {
+      if (!confirm('이 기기에 저장한 시세·수급 표를 지울까요? 다음에 열 때 전체를 다시 받습니다.')) return;
+      await D.store.clear(); D.clear(); A.toast('기기 저장 자료를 지웠습니다'); A.storeLine();
+    },
     priceRefresh: (el) => A.refreshPrices(el && el.dataset && el.dataset.id ? { id: el.dataset.id } : null),
     quoteTest: async () => {
       const base = A.getState().settings.quoteUrl; if (!base) return;
@@ -320,7 +397,7 @@
       }
       if (bad.length) out.push(`자동 수집 실패: ${bad.slice(0, 4).join(', ')}${bad.length > 4 ? ' 외' : ''}. <a href="#" data-act="goSettings" data-tab="auto">설정 › 자동 수집</a>에서 이유를 확인하세요. (네이버 주소가 바뀌었을 수 있습니다)`);
       const late = D.collectLate(st.updatedAt);
-      if (late.late) { const u = nowUrl(); out.push(`자동 수집이 늦어졌습니다(마지막 수집 ${late.hours}시간 전).${u ? ` <a href="${esc(u)}" target="_blank" rel="noopener noreferrer">지금 수집 ↗</a> 을 누르고 GitHub에서 초록색 <b>Create</b> 한 번이면 바로 수집됩니다.` : ' 저장소 Actions에서 “자료 수집”을 한 번 실행하세요.'}`); }
+      if (late.late) { const u = nowUrl(); out.push(`자동 수집이 늦어졌습니다(마지막 수집 ${late.hours}시간 전).${cnBase() ? ` ${A.collectBtn()} 을 누르면 바로 수집하고 끝나면 자동으로 반영합니다.` : u ? ` <a href="${esc(u)}" target="_blank" rel="noopener noreferrer">지금 수집 ↗</a> 을 누르고 GitHub에서 초록색 <b>Create</b> 한 번이면 바로 수집됩니다.` : ' 저장소 Actions에서 “자료 수집”을 한 번 실행하세요.'}`); }
       const age = st.updatedAt ? Math.floor((Date.now() - Date.parse(st.updatedAt)) / 86400000) : null;
       if (age != null && age > 5) out.push(`마지막 자동 수집이 ${age}일 전입니다. 저장소 Actions에서 “자료 수집”이 멈췄는지 확인하세요.`);
     }

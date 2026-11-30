@@ -1,5 +1,5 @@
 import assert from 'assert';
-import worker, { parseNaverBasic, cleanCodes } from '../tools/quote-worker.mjs';
+import worker, { parseNaverBasic, cleanCodes, priceRows, flowRows, startCollect } from '../tools/quote-worker.mjs';
 let ok = 0; const t = async (n, f) => { try { await f(); ok++; console.log('✓', n); } catch (e) { console.log('✗', n, e.message); process.exitCode = 1; } };
 const basic = (o) => Object.assign({ itemCode: '005930', stockName: '삼성전자', closePrice: '191,100', compareToPreviousClosePrice: '12,000', compareToPreviousPrice: { code: '2' }, fluctuationsRatio: '6.70', marketStatus: 'CLOSE', marketSessionType: 'afterMarket', localTradedAt: '2026-11-30T20:20:23+09:00', delayTimeName: '실시간' }, o);
 await t('네이버 basic 응답 변환: 상승·하락·보합 부호, 전일 종가, 쉼표 숫자', () => {
@@ -23,6 +23,44 @@ await t('Worker: CORS 헤더, 코드 없으면 400, 일부 실패는 failed에, 
     r = await worker.fetch(new Request('https://w.dev/', { method: 'OPTIONS' }), {}); assert.equal(r.status, 204);
     r = await worker.fetch(req('?codes=005930', { Origin: 'https://evil.example' }), { ALLOW_ORIGIN: 'https://me.github.io' }); assert.equal(r.status, 403);
     r = await worker.fetch(req('?codes=005930', { Origin: 'https://me.github.io' }), { ALLOW_ORIGIN: 'https://me.github.io' }); assert.equal(r.status, 200); assert.equal(r.headers.get('Access-Control-Allow-Origin'), 'https://me.github.io');
+  } finally { globalThis.fetch = orig; }
+});
+const kst = (y, m, d, h, mi) => Date.UTC(y, m - 1, d, h - 9, mi);
+await t('일봉 변환: 저장소 CSV 줄과 같은 모양, 오늘 값은 마감 뒤에만 확정', () => {
+  const list = [{ localTradedAt: '2026-11-30', openPrice: '182,600', highPrice: '191,700', lowPrice: '181,000', closePrice: '191,100', accumulatedTradingVolume: '34290920' }, { localTradedAt: '2026-11-27T00:00:00', closePrice: '179,500' }];
+  let r = priceRows(list, kst(2026, 11, 30, 14, 0)); assert.equal(r[0].line, '2026-11-27,179500,179500,179500,179500,0'); assert.equal(r[0].final, true); assert.equal(r[1].line, '2026-11-30,182600,191700,181000,191100,34290920'); assert.equal(r[1].final, false);
+  assert.equal(priceRows(list, kst(2026, 11, 30, 15, 40))[1].final, true);
+  const fl = [{ bizdate: '20261130', foreignerPureBuyQuant: '+5,140,224', organPureBuyQuant: '-1,067,230', individualPureBuyQuant: '-4,001,612' }, { bizdate: 'x' }];
+  assert.deepEqual(flowRows(fl, kst(2026, 11, 30, 16, 0)), [{ d: '2026-11-30', line: '2026-11-30,5140224,-1067230,-4001612', final: false }]);
+  assert.equal(flowRows(fl, kst(2026, 11, 30, 18, 0))[0].final, true);
+});
+const ghMock = (runs, log) => async (u, init) => { const m = (init && init.method) || 'GET'; log.push(m + ' ' + String(u).replace('https://api.github.com/repos/', '')); if (/dispatches$/.test(u)) return { status: 204, ok: true, json: async () => ({}) }; return { ok: true, status: 200, json: async () => ({ workflow_runs: runs }) }; };
+await t('지금 수집: 설정 없으면 안내, 진행 중·10분 안이면 건너뜀, 아니면 GitHub 실행', async () => {
+  const orig = globalThis.fetch, env = { GH_TOKEN: 't', GH_REPO: 'o/r' }, now = kst(2026, 11, 30, 19, 5), log = [];
+  try {
+    assert.equal((await startCollect({}, now)).setup, true);
+    globalThis.fetch = ghMock([{ id: 1, status: 'in_progress', created_at: new Date(now - 3600000).toISOString() }], log); let r = await startCollect(env, now); assert.equal(r.started, false); assert(/진행 중/.test(r.reason));
+    globalThis.fetch = ghMock([{ id: 1, status: 'completed', conclusion: 'success', created_at: new Date(now - 5 * 60000).toISOString() }], log); r = await startCollect(env, now); assert.equal(r.started, false);
+    log.length = 0; globalThis.fetch = ghMock([{ id: 1, status: 'completed', conclusion: 'success', created_at: new Date(kst(2026, 11, 30, 16, 0)).toISOString() }], log);
+    r = await startCollect(env, now); assert.equal(r.started, true); assert.deepEqual(log, ['GET o/r/actions/workflows/collect.yml/runs?per_page=1', 'POST o/r/actions/workflows/collect.yml/dispatches']);
+    r = await startCollect(env, now, { cron: true }); assert.equal(r.started, false, '예약: 오늘 마감 뒤 성공했으면 건너뜀');
+    globalThis.fetch = ghMock([{ id: 1, status: 'completed', conclusion: 'success', created_at: new Date(kst(2026, 11, 27, 19, 0)).toISOString() }], log); assert.equal((await startCollect(env, now, { cron: true })).started, true);
+    globalThis.fetch = async () => ({ ok: false, status: 401, json: async () => ({}) }); await assert.rejects(startCollect(env, now), /GH_TOKEN/);
+  } finally { globalThis.fetch = orig; }
+});
+await t('Worker 경로: /bars, /collect(POST만), /collect/status, 예약 실행', async () => {
+  const orig = globalThis.fetch, log = [];
+  try {
+    globalThis.fetch = async (u) => { u = String(u); log.push(u); if (u.includes('/price')) return { ok: true, status: 200, json: async () => [{ localTradedAt: '2026-11-27', closePrice: '100' }] }; if (u.includes('/trend')) return { ok: true, status: 200, json: async () => [{ bizdate: '20261127', foreignerPureBuyQuant: '1', organPureBuyQuant: '2', individualPureBuyQuant: '-3' }] }; return ghMock([{ id: 9, status: 'completed', conclusion: 'success', created_at: '2026-11-27T10:00:00Z', html_url: 'h' }], [])(u); };
+    let r = await worker.fetch(new Request('https://w.dev/bars?codes=005930&idx=KOSPI,EVIL&n=3'), {}); let j = await r.json();
+    assert.equal(j.ok, true); assert.equal(j.bars.length, 2); const s = j.bars.find((b) => b.code === '005930'); assert.equal(s.p[0].line, '2026-11-27,100,100,100,100,0'); assert.equal(s.f[0].line, '2026-11-27,1,2,-3');
+    assert(log.some((u) => u.endsWith('/api/index/KOSPI/price?pageSize=3&page=1'))); assert(!log.some((u) => u.includes('EVIL')));
+    assert.equal((await worker.fetch(new Request('https://w.dev/bars'), {})).status, 400);
+    assert.equal((await worker.fetch(new Request('https://w.dev/collect'), { GH_TOKEN: 't', GH_REPO: 'o/r' })).status, 405);
+    j = await (await worker.fetch(new Request('https://w.dev/collect', { method: 'POST' }), {})).json(); assert.equal(j.setup, true);
+    j = await (await worker.fetch(new Request('https://w.dev/collect/status'), { GH_TOKEN: 't', GH_REPO: 'o/r' })).json(); assert.equal(j.run.id, 9); assert.equal(j.run.url, 'h');
+    const r2 = await worker.fetch(new Request('https://w.dev/collect', { method: 'POST' }), { GH_TOKEN: 't', GH_REPO: 'o/r' }); assert.equal(r2.headers.get('Access-Control-Allow-Methods'), 'GET, POST, OPTIONS'); assert.equal((await r2.json()).started, true);
+    let waited = null; await worker.scheduled({}, { GH_TOKEN: 't', GH_REPO: 'o/r' }, { waitUntil: (p) => { waited = p; } }); assert.equal((await waited).ok, true);
   } finally { globalThis.fetch = orig; }
 });
 console.log(ok + ' passed');

@@ -414,6 +414,25 @@ function readWatchlist(dir) {
   return { stocks: ok, skipped, years, from: gfrom, to: gto };
 }
 
+/* ---------- 최근분 묶음(data/recent.json): 앱이 휴대폰에 저장해 둔 표에 최근 N거래일만 덧붙이도록 ----------
+ * 파일마다 { from: 최근분 첫 날짜, n: from 이전 줄 수, h: from 이전 줄들의 지문(FNV-1a), rows: from 이후 CSV 줄 }.
+ * 앱은 내 기기 사본의 from 이전 부분 지문이 같으면 최근분만 바꿔 끼우고, 다르면(액면분할·과거 수정 등) 파일 전체를 다시 받습니다. */
+const RECENT_N = 10;
+function fnv(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); }
+function recentPart(text, n = RECENT_N) {
+  const lines = String(text || '').split('\n').map((l) => l.trim()).filter((l) => /^\d{4}-\d{2}-\d{2},/.test(l));
+  if (!lines.length) return null;
+  const k = Math.max(0, lines.length - n), head = lines.slice(0, k);
+  return { from: lines[k].slice(0, 10), n: head.length, h: fnv(head.join('\n')), rows: lines.slice(k) };
+}
+function buildRecent(dir, codes, n = RECENT_N) {
+  const files = {};
+  const add = (rel) => { let t; try { t = fs.readFileSync(path.join(dir, rel), 'utf8'); } catch (e) { return; } const p = recentPart(t, n); if (p) files[rel] = p; };
+  for (const c of codes) { add(`prices/${c}.csv`); add(`flow/${c}.csv`); }
+  for (const [sym] of INDEXES) add(`index/${sym}.csv`);
+  return { v: 1, at: new Date().toISOString(), n, files };
+}
+
 async function run(opt = {}) {
   const env = opt.env || process.env;
   const dir = opt.dataDir || path.join(__dirname, '..', 'data');
@@ -567,6 +586,7 @@ async function run(opt = {}) {
     }
   }
   writeJSON(path.join(dir, 'status.json'), status);
+  if (wl.stocks.length) fs.writeFileSync(path.join(dir, 'recent.json'), JSON.stringify(buildRecent(dir, wl.stocks.map((s) => s.code))) + '\n'); // 앱의 빠른 갱신용(매번 새로 씀)
   const summary = `수집 완료: 종목 ${wl.stocks.length}개, 변경된 파일 ${changed}개, 실패 ${failures}건`;
   log(summary);
   return { status, changed, attempts, failures, summary };
@@ -575,4 +595,4 @@ async function run(opt = {}) {
 if (require.main === module) {
   run().then((r) => { if (r.attempts > 0 && r.failures === r.attempts) process.exitCode = 2; }).catch((e) => { console.error('수집 중 예기치 않은 오류:', e.message); process.exitCode = 1; });
 }
-module.exports = { classifyEvent, buildEvents, fetchEventList, buildQuarters, filingDates, parseFilingName, parseFinancials, run, isYmd, fetchNaverPrices, clampYears, fetchFlow, mergeFlowRows, parseFlowCsv, fetchPrices, mergePrices, parseCsvRows, fetchNews, cleanText, unzipFirst, parseCorpXml, fetchDisclosures, fetchFinancials, parseFinancials, readWatchlist, encKey, makeMask, mergeList, apiErrorFromText };
+module.exports = { fnv, recentPart, buildRecent, RECENT_N, classifyEvent, buildEvents, fetchEventList, buildQuarters, filingDates, parseFilingName, parseFinancials, run, isYmd, fetchNaverPrices, clampYears, fetchFlow, mergeFlowRows, parseFlowCsv, fetchPrices, mergePrices, parseCsvRows, fetchNews, cleanText, unzipFirst, parseCorpXml, fetchDisclosures, fetchFinancials, parseFinancials, readWatchlist, encKey, makeMask, mergeList, apiErrorFromText };

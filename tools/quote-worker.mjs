@@ -9,10 +9,22 @@
  *
  * 사용: GET <주소>/?codes=005930,000660  (최대 40개)
  * 응답: { ok, at, quotes: [{ code, name, price, prev, change, pct, status, session, time, delay }], failed: [코드…] }
+ *
+ * 오늘 일봉: GET <주소>/bars?codes=…(최대 24개)&idx=KOSPI,KOSDAQ&n=10
+ *   → { ok, at, bars: [{ code, p: [{ d, line, final }], f: [{ d, line, final }] }] }  (line 은 저장소 CSV 와 같은 한 줄)
+ *   오늘 값은 장 마감(15:40) 뒤에만 final(수급은 18:00 뒤). 앱은 final 만 표에 덧붙입니다.
+ *
+ * 지금 수집(선택): POST <주소>/collect → GitHub의 “자료 수집”(collect.yml)을 바로 실행. GET <주소>/collect/status → 최근 실행 상태.
+ *   필요한 설정(Worker › Settings › Variables and Secrets):
+ *     GH_REPO  (Text)   = 계정/저장소이름  예) myname/STOCK-MANAGER
+ *     GH_TOKEN (Secret) = GitHub fine-grained 토큰(이 저장소만, Actions: Read and write). 토큰은 이 Secret 칸에만 넣고 앱·채팅·코드에는 절대 넣지 마세요.
+ *   이미 수집이 진행 중이거나 10분 안에 시작된 수집이 있으면 새로 시작하지 않습니다(연타·남용 방지).
+ * 예약 수집(선택): Worker › Settings › Trigger Events › Cron Triggers 에 “5 10 * * 1-5”, “5 11 * * 1-5”(UTC, 한국시간 19:05·20:05)
+ *   → 오늘 장 마감 뒤 성공한 수집이 이미 있으면 건너뜁니다. GitHub 예약 실행이 밀리거나 빠질 때 대신 확실히 시작합니다.
  * 주의: 네이버 모바일 증권의 비공식 주소를 씁니다. 주소·형식이 바뀌면 동작하지 않을 수 있고, 투자 판단·주문의 근거로 쓰기 전에 증권사 화면으로 확인하세요.
  */
 const SRC = 'https://m.stock.naver.com/api/stock/';
-const toNum = (v) => { const n = Number(String(v == null ? '' : v).replace(/,/g, '')); return Number.isFinite(n) ? n : null; };
+const toNum = (v) => { const t = String(v == null ? '' : v).replace(/,/g, '').trim(); if (!t) return null; const n = Number(t); return Number.isFinite(n) ? n : null; };
 
 // 네이버 모바일 증권 /basic 응답 한 건 → 앱이 쓰는 모양. 형식이 다르면 null.
 export function parseNaverBasic(j, code) {
@@ -24,16 +36,100 @@ export function parseNaverBasic(j, code) {
   return { code: String(j.itemCode || code || ''), name: String(j.stockName || ''), price, prev: price - change, change, pct, status: String(j.marketStatus || ''), session: String(j.marketSessionType || ''), time: String(j.localTradedAt || ''), delay: String(j.delayTimeName || '') };
 }
 
+const IDX = 'https://m.stock.naver.com/api/index/';
+const H = 3600000;
+const kstParts = (ms) => { const d = new Date(ms + 9 * H); return { ymd: d.toISOString().slice(0, 10), min: d.getUTCHours() * 60 + d.getUTCMinutes() }; };
+const dash = (b) => `${b.slice(0, 4)}-${b.slice(4, 6)}-${b.slice(6, 8)}`;
+// 네이버 일봉 목록 → 저장소 시세 CSV 와 같은 줄(date,open,high,low,close,volume). 오늘 값은 15:40 이후에만 final
+export function priceRows(list, nowMs) {
+  const k = kstParts(nowMs == null ? Date.now() : nowMs), out = [];
+  for (const x of Array.isArray(list) ? list : []) {
+    const d = String((x && x.localTradedAt) || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+    const c = toNum(x.closePrice); if (c == null) continue;
+    const o = toNum(x.openPrice), h = toNum(x.highPrice), l = toNum(x.lowPrice), v = toNum(x.accumulatedTradingVolume);
+    out.push({ d, line: `${d},${o == null ? c : o},${h == null ? c : h},${l == null ? c : l},${c},${v == null ? 0 : v}`, final: d < k.ymd || (d === k.ymd && k.min >= 15 * 60 + 40) });
+  }
+  return out.sort((a, b) => (a.d < b.d ? -1 : 1));
+}
+// 네이버 투자자별 순매수 → date,frgn,inst,indiv. 오늘 값은 18:00 이후에만 final(장 마감 직후엔 잠정치)
+export function flowRows(list, nowMs) {
+  const k = kstParts(nowMs == null ? Date.now() : nowMs), out = [], cell = (v) => { const n = toNum(v); return n == null ? '' : n; };
+  for (const x of Array.isArray(list) ? list : []) {
+    const b = String((x && x.bizdate) || ''); if (!/^\d{8}$/.test(b)) continue;
+    const d = dash(b), f = cell(x.foreignerPureBuyQuant), i = cell(x.organPureBuyQuant), p = cell(x.individualPureBuyQuant);
+    if (f === '' && i === '' && p === '') continue;
+    out.push({ d, line: `${d},${f},${i},${p}`, final: d < k.ymd || (d === k.ymd && k.min >= 18 * 60) });
+  }
+  return out.sort((a, b) => (a.d < b.d ? -1 : 1));
+}
+
+/* ---------- GitHub 수집 실행 ---------- */
+function ghHeaders(env) { return { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'stock-manager-worker' }; }
+const ghBase = (env) => `https://api.github.com/repos/${env.GH_REPO}/actions/workflows/collect.yml`;
+const ghReady = (env) => !!(env && env.GH_TOKEN && /^[\w.-]+\/[\w.-]+$/.test(String(env.GH_REPO || '')));
+export async function latestRun(env) {
+  const r = await fetch(`${ghBase(env)}/runs?per_page=1`, { headers: ghHeaders(env) });
+  if (!r.ok) throw new Error(`GitHub 응답 HTTP ${r.status}${r.status === 401 || r.status === 403 || r.status === 404 ? ' (GH_TOKEN 권한·GH_REPO 이름 확인)' : ''}`);
+  const x = ((await r.json()).workflow_runs || [])[0];
+  return x ? { id: x.id, status: x.status, conclusion: x.conclusion, event: x.event, created: x.created_at, updated: x.updated_at, url: x.html_url } : null;
+}
+// opt.cron: 예약 실행이면 오늘 장 마감 뒤 성공한 수집이 있으면 건너뜀
+export async function startCollect(env, nowMs, opt) {
+  if (!ghReady(env)) return { ok: false, setup: true, error: 'Worker에 GH_TOKEN(Secret)과 GH_REPO(계정/저장소) 설정이 없습니다' };
+  const now = nowMs == null ? Date.now() : nowMs, last = await latestRun(env);
+  if (last && (last.status === 'queued' || last.status === 'in_progress' || last.status === 'waiting' || last.status === 'requested' || last.status === 'pending')) return { ok: true, started: false, reason: '이미 수집이 진행 중입니다', run: last };
+  if (last && now - Date.parse(last.created) < 10 * 60000) return { ok: true, started: false, reason: '10분 안에 시작된 수집이 있습니다', run: last };
+  if (opt && opt.cron && last && last.conclusion === 'success') {
+    const k = kstParts(now), close = Date.parse(k.ymd + 'T15:40:00+09:00');
+    if (Date.parse(last.created) >= close) return { ok: true, started: false, reason: '오늘 장 마감 뒤 수집을 이미 마쳤습니다', run: last };
+  }
+  const r = await fetch(`${ghBase(env)}/dispatches`, { method: 'POST', headers: { ...ghHeaders(env), 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: env.GH_REF || 'main' }) });
+  if (r.status !== 204) throw new Error(`수집을 시작하지 못했습니다(GitHub HTTP ${r.status}${r.status === 401 || r.status === 403 || r.status === 404 ? ', GH_TOKEN 권한·GH_REPO 이름 확인' : ''})`);
+  return { ok: true, started: true, at: new Date(now).toISOString(), run: last };
+}
+
 export function cleanCodes(q) { return [...new Set(String(q || '').split(',').map((s) => s.trim().toUpperCase()).filter((c) => /^[0-9A-Z]{6}$/.test(c)))].slice(0, 40); }
 
+const NAVER_H = { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' };
+async function naverJson(url) { const r = await fetch(url, { headers: NAVER_H, cf: { cacheTtl: 30, cacheEverything: true } }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }
+
 export default {
+  async scheduled(event, env, ctx) {
+    const job = startCollect(env, Date.now(), { cron: true }).catch((e) => ({ ok: false, error: e.message }));
+    if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
+  },
   async fetch(request, env) {
     const origin = (env && env.ALLOW_ORIGIN) || '*';
-    const cors = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', Vary: 'Origin' };
+    const cors = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', Vary: 'Origin' };
+    const json = (o, status = 200, extra) => new Response(JSON.stringify(o), { status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...(extra || {}) } });
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const reqOrigin = request.headers.get('Origin');
-    if (env && env.ALLOW_ORIGIN && reqOrigin && reqOrigin !== env.ALLOW_ORIGIN) return new Response(JSON.stringify({ ok: false, error: '허용되지 않은 주소입니다' }), { status: 403, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' } });
-    const codes = cleanCodes(new URL(request.url).searchParams.get('codes'));
+    if (env && env.ALLOW_ORIGIN && reqOrigin && reqOrigin !== env.ALLOW_ORIGIN) return json({ ok: false, error: '허용되지 않은 주소입니다' }, 403);
+    const url = new URL(request.url), route = url.pathname.replace(/\/+$/, '') || '/';
+    if (route === '/collect') {
+      if (request.method !== 'POST') return json({ ok: false, error: 'POST 로 요청하세요' }, 405);
+      try { return json(await startCollect(env)); } catch (e) { return json({ ok: false, error: e.message }, 502); }
+    }
+    if (route === '/collect/status') {
+      if (!ghReady(env)) return json({ ok: false, setup: true, error: 'Worker에 GH_TOKEN(Secret)과 GH_REPO 설정이 없습니다' });
+      try { return json({ ok: true, at: new Date().toISOString(), run: await latestRun(env) }); } catch (e) { return json({ ok: false, error: e.message }, 502); }
+    }
+    if (route === '/bars') {
+      const codes = cleanCodes(url.searchParams.get('codes')).slice(0, 24), idx = String(url.searchParams.get('idx') || '').split(',').filter((s) => s === 'KOSPI' || s === 'KOSDAQ');
+      const n = Math.max(1, Math.min(20, Number(url.searchParams.get('n')) || 10)), now = Date.now(), bars = [], failed = [];
+      if (!codes.length && !idx.length) return json({ ok: false, error: 'codes 가 필요합니다 (예: /bars?codes=005930)' }, 400);
+      await Promise.all([
+        ...codes.map(async (c) => {
+          try {
+            const [p, f] = await Promise.all([naverJson(`${SRC}${c}/price?pageSize=${n}&page=1`), naverJson(`${SRC}${c}/trend?pageSize=${n}`).catch(() => [])]);
+            bars.push({ code: c, p: priceRows(p, now), f: flowRows(f, now) });
+          } catch (e) { failed.push(c); }
+        }),
+        ...idx.map(async (s) => { try { bars.push({ code: s, p: priceRows(await naverJson(`${IDX}${s}/price?pageSize=${n}&page=1`), now), f: [] }); } catch (e) { failed.push(s); } }),
+      ]);
+      return json({ ok: bars.length > 0, at: new Date(now).toISOString(), bars, failed });
+    }
+    const codes = cleanCodes(url.searchParams.get('codes'));
     if (!codes.length) return new Response(JSON.stringify({ ok: false, error: 'codes 가 필요합니다 (예: ?codes=005930,000660)' }), { status: 400, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' } });
     const quotes = [], failed = [];
     await Promise.all(codes.map(async (c) => {

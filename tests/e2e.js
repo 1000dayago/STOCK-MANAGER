@@ -767,6 +767,18 @@ function fixtures() {
         await page.click('[data-act=priceRefresh]'); await page.waitForFunction(() => /실시간 \d+종목/.test(document.body.textContent), null, { timeout: 15000 });
         const lp = await page.evaluate(() => { const st = SM.app.getState().stocks.find((x) => x.code === '003490'); return { price: st.price, src: st.priceSrc, time: st.priceTime, note: SM.priceNote(st).text }; });
         ok('⟳ 현재가 새로고침: 자동 수집 자료를 읽은 뒤 시세 서버가 있으면 현재가가 시세로 갱신되고 ‘실시간 시각’이 기록됨', lp.src === 'live' && lp.price >= 31000 && lp.time === '10:15' && /실시간/.test(lp.note), lp);
+        { // ⚡ 지금 수집: Worker 에 수집을 요청 → 끝날 때까지 확인 → 자동으로 새로고침
+          let posts = 0; const created = new Date().toISOString(), H = { 'Access-Control-Allow-Origin': '*' };
+          await page.route('https://q.example.dev/collect**', async (r) => { const u = new URL(r.request().url()); if (u.pathname === '/collect') { posts++; return r.fulfill({ status: 200, contentType: 'application/json', headers: H, body: JSON.stringify({ ok: true, started: true }) }); } return r.fulfill({ status: 200, contentType: 'application/json', headers: H, body: JSON.stringify({ ok: true, run: { id: 1, status: 'completed', conclusion: 'success', created, event: 'workflow_dispatch' } }) }); });
+          await page.evaluate(() => { SM.app.cnPollMs = 50; SM.app.render(); });
+          ok('시세 서버 주소가 있으면 홈에 “⚡ 지금 수집” 버튼이 보임', (await page.$('[data-act=collectNow]')) !== null);
+          await page.click('[data-act=collectNow]'); await page.waitForFunction(() => !SM.app.cn.busy && /자동 수집 \d+종목 확인|자동 수집 종목이 없습니다/.test(document.body.textContent), null, { timeout: 20000 });
+          ok('⚡ 지금 수집: 수집 요청 한 번 → 완료 확인 → 현재가 새로고침까지 자동', posts === 1, posts);
+          await page.evaluate(() => { SM.app.ui.view = 'settings'; SM.app.ui.setTab = 'auto'; SM.app.render(); });
+          await page.waitForFunction(() => /이 기기에 표 \d+개 저장/.test((document.getElementById('storeInfo') || {}).textContent || ''), null, { timeout: 8000 });
+          ok('설정 › 자동 수집에 ⚡ 지금 수집 설정 안내·최근 수집 상태·기기 저장 현황이 있음', (await page.$('#quoteCard [data-act=collectStatus]')) !== null && (await page.$('#quoteCard [data-act=storeClear]')) !== null && /GH_TOKEN/.test(await page.textContent('#quoteCard')));
+          await page.unroute('https://q.example.dev/collect**');
+        }
         await page.evaluate(() => { const A = SM.app, S = A.getState(); S.settings.quoteUrl = ''; A.save(); A.ui.view = 'backtest'; A.render(); });
       }
       { // 현재가 새로고침: 주소가 없어도 자동 수집 자료를 새로 읽어 종가 기준일을 알려 줌

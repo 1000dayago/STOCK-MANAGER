@@ -1132,4 +1132,39 @@ t('버전 비교', () => {
     assert.equal(url, 'https://q.dev/?codes=005930%2C000660');
     console.log('✓ 실시간 현재가: 중계 서버 응답 정리·오류 메시지·요청 주소');
   } catch (e) { console.log('✗ 실시간 현재가 서버 호출', e.message); process.exitCode = 1; }
+  try {
+    const D = SM.data, C = require('../tools/collect.js');
+    const head = 'date,open,high,low,close,volume', mk = (n, start = 1) => Array.from({ length: n }, (_, i) => `2026-10-${String(start + i).padStart(2, '0')},${100 + i},${110 + i},${90 + i},${105 + i},${1000 + i}`);
+    const repoText = head + '\n' + mk(25).join('\n') + '\n';
+    // 수집기와 앱의 지문이 같아야 함
+    assert.equal(D.fnv('2026-10-01,1,2'), C.fnv('2026-10-01,1,2'));
+    const part = C.recentPart(repoText, 10); assert.equal(part.from, '2026-10-16'); assert.equal(part.n, 15); assert.equal(part.rows.length, 10);
+    // 저장본(앞부분 같음, 끝 2일 옛값·하루 모자람) + 최근분 → 저장소와 똑같은 표
+    const local = head + '\n' + mk(22).map((l, i) => (i >= 20 ? l.replace(/,1\d{3}$/, ',1') : l)).join('\n') + '\n';
+    assert.equal(D.applyRecent(local, part), repoText);
+    // 과거 값이 바뀌었으면(분할·수정) null → 전체 다시 받기
+    assert.equal(D.applyRecent(local.replace('2026-10-03,102', '2026-10-03,51'), part), null);
+    assert.equal(D.applyRecent(head + '\n' + mk(5).join('\n'), part), null); // 너무 짧음
+    // 내려받기 흐름: 처음 전체 → 저장 → 다음엔 recent.json 만
+    const calls = []; const files = { 'data/recent.json': { v: 1, at: 'x', files: { 'prices/005930.csv': part } }, 'data/prices/005930.csv': repoText };
+    const of = global.fetch; global.fetch = async (u) => { const p = String(u).split('?')[0]; calls.push(p); const b = files[p]; return b == null ? { ok: false, status: 404 } : { ok: true, status: 200, json: async () => b, text: async () => b }; };
+    try {
+      D.clear(); D.store._mem.clear();
+      assert.equal(await D.pricesCsv('005930'), repoText); assert.deepEqual(calls, ['data/recent.json', 'data/prices/005930.csv']);
+      D.clear(); calls.length = 0; assert.equal(await D.pricesCsv('005930'), repoText); assert.deepEqual(calls, ['data/recent.json'], '두 번째는 최근분만');
+      // 저장소가 하루 늘어남
+      const repo2 = head + '\n' + mk(26).join('\n') + '\n'; files['data/recent.json'] = { v: 1, at: 'y', files: { 'prices/005930.csv': C.recentPart(repo2, 10) } };
+      D.clear(); calls.length = 0; assert.equal(await D.pricesCsv('005930'), repo2); assert.deepEqual(calls, ['data/recent.json']);
+      // 인터넷 끊김 → 저장본으로
+      delete files['data/recent.json']; D.clear(); calls.length = 0; assert.equal(await D.pricesCsv('005930'), repo2);
+    } finally { global.fetch = of; D.clear(); }
+    // 장 마감이 지난 가장 최근 평일, 시세 서버 일봉 덧붙이기(확정만, 마지막 날짜 이후만)
+    const kst = (y, m, d, h, mi) => Date.UTC(y, m - 1, d, h - 9, mi);
+    assert.equal(D.closedDay(kst(2026, 11, 30, 15, 0)), '2026-11-27'); assert.equal(D.closedDay(kst(2026, 11, 30, 15, 45)), '2026-11-30'); assert.equal(D.closedDay(kst(2026, 11, 29, 12, 0)), '2026-11-27');
+    const t2 = D.appendBars('h\n2026-11-27,1\n', [{ d: '2026-11-27', line: '2026-11-27,9', final: true }, { d: '2026-11-30', line: '2026-11-30,2', final: true }, { d: '2026-12-01', line: '2026-12-01,3', final: false }, { d: '2026-12-02', line: 'bad', final: true }]);
+    assert.equal(t2, 'h\n2026-11-27,1\n2026-11-30,2\n');
+    let bu = []; const bars = await D.fetchBars('https://q.dev/', Array.from({ length: 25 }, (_, i) => String(100000 + i)), { fetch: async (u) => { bu.push(u); return { ok: true, json: async () => ({ bars: [{ code: u.includes('100000') ? '100000' : '100020', p: [] }] }) }; } });
+    assert.equal(bu.length, 2); assert(bu[0].startsWith('https://q.dev/bars?codes=100000,') && bu[0].includes('&idx=KOSPI,KOSDAQ')); assert(!bu[1].includes('idx=')); assert.deepEqual(Object.keys(bars).sort(), ['100000', '100020']);
+    console.log('✓ 기기 저장 + 최근 10일만 받기(지문 확인·전체 다시 받기·오프라인), 오늘 일봉 덧붙이기');
+  } catch (e) { console.log('✗ 기기 저장·최근분', e.stack); process.exitCode = 1; }
 })();

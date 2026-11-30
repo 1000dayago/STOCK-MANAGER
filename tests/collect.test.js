@@ -143,6 +143,8 @@ const KEYS = { DATA_GO_KR_KEY: 'pub+key/with=chars', DART_API_KEY: 'dartSecret12
     const st = JSON.parse(fs.readFileSync(path.join(dir, 'status.json'), 'utf8'));
     assert.equal(st.stocks['015760'].prices.ok, true); assert.equal(st.stocks['015760'].prices.last, '2026-01-07'); assert.equal(st.stocks['015760'].prices.close, 20200); // 마지막 종가를 상태에 기록(앱이 현재가로 사용) assert.equal(st.skipped.length, 1);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'dart-corp-map.json'), 'utf8')), { '015760': '00159193' });
+    const rec = JSON.parse(fs.readFileSync(path.join(dir, 'recent.json'), 'utf8')), rp = rec.files['prices/015760.csv']; // 앱의 최근분 묶음
+    assert.equal(rp.n, 0); assert.equal(rp.from, '2026-01-05'); assert.equal(rp.rows[0], '2026-01-05,19900,20500,19800,20000,1000000'); assert.equal(rp.h, C.fnv(''));
     assert(f.calls.some((u) => u.includes('corpCode.xml')));
     // 두 번째 실행: 새 거래일만 이어받고, 고유번호/재무는 다시 받지 않음
     const f2 = mockFetch({ days: ['20260105', '20260106', '20260107', '20260108'] });
