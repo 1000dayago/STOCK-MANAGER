@@ -1468,8 +1468,9 @@ table.cmp .pos, .cards4 .pos { color: var(--up); } table.cmp .neg { color: var(-
 /* 좁은 화면: 차트가 카드 안쪽 여백 때문에 좁아지지 않게 가장자리까지 넓힘 */
 @media (max-width: 560px) {
   body .card.chartfirst { padding-left: 0; padding-right: 0; padding-top: 6px; padding-bottom: 8px; }
+  body #chartCard { margin-left: -4px; margin-right: -4px; }
   body .card.chartfirst #chartCard { margin-left: 0; margin-right: 0; }
-  body .card.chartfirst #chartCard .sec-b { margin-left: 0; margin-right: 0; padding-left: 2px; padding-right: 2px; }
-  body .card.chartfirst #chartCard > summary { padding-left: 10px; padding-right: 10px; }
-  body .card.chartfirst .chartbar, body .card.chartfirst .chartinfo { margin-left: 6px; margin-right: 6px; }
+  body #chartCard .sec-b { margin-left: 0; margin-right: 0; padding-left: 2px; padding-right: 2px; }
+  body #chartCard > summary { padding-left: 10px; padding-right: 10px; }
+  body #chartCard .chartbar, body #chartCard .chartinfo { margin-left: 6px; margin-right: 6px; }
 }
