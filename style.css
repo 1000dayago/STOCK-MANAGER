@@ -1461,3 +1461,6 @@ table.cmp .pos, .cards4 .pos { color: var(--up); } table.cmp .neg { color: var(-
 .spr b { font: 800 17px/1.15 inherit; font-variant-numeric: tabular-nums; color: var(--c, var(--muted)); letter-spacing: -.2px; }
 .spr small { font: 500 10px/1.3 inherit; color: var(--muted); }
 .spr.na b { font-weight: 500; }
+.chip.lnk { cursor: pointer; border: 0; font: inherit; font-size: 11.5px; text-align: left; }
+.chip.lnk:hover { text-decoration: underline; }
+.s3.sgl { display: flex; flex-wrap: wrap; gap: 4px; }

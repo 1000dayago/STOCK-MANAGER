@@ -789,6 +789,22 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('시세 서버 없이도 새로고침하면 자동 수집 자료를 다시 읽고 종가 기준일(또는 안내)을 알려 줌', /자동 수집 \d+종목 확인 · 종가 기준일|자동 수집 종목이 없습니다|읽지 못했습니다/.test(await page.textContent('body')));
         await page.evaluate(() => { SM.app.ui.view = 'backtest'; SM.app.render(); });
       }
+      { // 숫자 입력칸 쉼표 자동 + 홈 매수 후보 → 시뮬레이션
+        await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); window.scrollTo(0, 0); });
+        await page.waitForSelector('[data-change=todoBudget]');
+        await page.click('[data-change=todoBudget]'); await page.keyboard.type('12345678'); await page.waitForTimeout(100);
+        ok('금액 입력칸은 입력하는 동안 세 자리마다 쉼표가 들어감(12,345,678)', (await page.inputValue('[data-change=todoBudget]')) === '12,345,678');
+        await page.dispatchEvent('[data-change=todoBudget]', 'change'); await page.waitForTimeout(150);
+        ok('앱에는 쉼표 없는 숫자로 저장되고 화면에는 쉼표가 유지됨', (await page.evaluate(() => SM.app.getState().settings.todoBudget)) === 12345678 && (await page.inputValue('[data-change=todoBudget]')) === '12,345,678');
+        await page.evaluate(() => { const A = SM.app, S = A.getState(); S.settings.todoBudget = 0; A.save(); });
+        ok('쉼표 변환 규칙: 소수점·마이너스·목록은 그대로', await page.evaluate(() => SM.commaFmt('1234567.5') === '1,234,567.5' && SM.commaFmt('-1234') === '-1,234' && SM.commaFmt('5, 20, 60') === '5, 20, 60' && SM.commaFmt('1234.') === '1,234.' && SM.commaRaw('1,234,567') === '1234567'));
+        await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); });
+        const keepBt = await page.evaluate(() => { const b = SM.app.ui.bt; return JSON.stringify({ ds: b.datasetId, sid: b.strategyId, cfg: b.cfg }); });
+        await page.evaluate(() => SM.app.handlers.sgOpenSim({ dataset: { code: '003490', sid: 'seed-k-bb' } }));
+        await page.waitForSelector('#chartHost canvas.stockchart', { timeout: 20000 });
+        ok('홈의 매수 후보(종목·전략)를 누르면 시뮬레이션으로 이동해 그 종목·전략의 차트를 보여 줌', await page.evaluate(() => SM.app.ui.view === 'backtest' && SM.app.ui.bt.strategyId === 'seed-k-bb' && /003490/.test(SM.app.ui.bt.datasetId)));
+        await page.evaluate((k) => { const b = SM.app.ui.bt, o = JSON.parse(k); b.datasetId = o.ds; b.strategyId = o.sid; b.cfg = o.cfg; b.result = null; SM.app.ui.view = 'backtest'; SM.app.render(); }, keepBt);
+      }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');
         await page.evaluate(() => { const o = SM.app.ui.bt.cfg, r = SM.app.ui.bt.repo && SM.app.ui.bt.repo.cache['003490']; const d = JSON.parse(JSON.stringify(r.data)); const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); ds.extra1 = { name: '추가 종목(테스트)', market: 'KR', added: Date.now(), data: d }; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); SM.app.render(); void o; });
