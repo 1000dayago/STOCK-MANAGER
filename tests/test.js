@@ -321,7 +321,7 @@ t('고점 근처(nearHigh): N일 고점 대비 X% 이내일 때 참, 마크 미�
   assert.equal(SM.signalStats(d, { expr: { op: 'AND', items: [{ type: 'nearHigh', n: 5, pct: 10 }] } }).leaves[0].days, 3);
   const m = SM.EXAMPLES.find((e) => e.id === 'minervini'); assert(m && /\(마크 미너비니\)/.test(m.name));
   const c = m.mk(), types = SM.exprLeaves(SM.exprOf(c.entries)).map((x) => x.type); assert(['priceMa', 'maAlign', 'maSlope', 'fromLow', 'nearHigh', 'breakout', 'volMa'].every((t) => types.includes(t)), types.join());
-  assert.deepEqual(SM.exprLeaves(SM.exprOf(c.exits)).map((x) => x.type), ['avgPct', 'priceMa', 'trail']); assert(!SM.runBacktest(d, c, S).error || /기간|데이터/.test(SM.runBacktest(d, c, S).error));
+  assert.deepEqual(SM.exprLeaves(SM.exprOf(c.exits)).map((x) => x.type), ['avgPct', 'priceMa', 'trail', 'holdDays']); assert(!SM.runBacktest(d, c, S).error || /기간|데이터/.test(SM.runBacktest(d, c, S).error));
 });
 t('래리 윌리엄스 조건: 변동성 돌파는 돌파 가격에 체결·다음 날 시가 청산, Oops는 전일 저가에 체결, 요일 조건', () => {
   const rows = [ // 날짜, 시가, 고가, 저가, 종가

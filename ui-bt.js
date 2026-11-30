@@ -391,8 +391,8 @@
     const c = SM.blankCfg(); c.qtyMode = 'amount'; c.qty = 200000; c.growth = 2; c.maxLots = 5; c.maxInvest = 2000000; c.cooldown = 0; c.minGap = 0; c.fill = 'nextOpen';
     const tr = newCond('maSlope'); tr.ma = 'sma'; tr.n = 30; tr.k = 5; tr.dir = 'up';
     const dl = newCond('dropLast'); dl.pct = 10; dl.basis = 'last'; dl.first = 'yes';
-    const tp = newCond('avgPct'); tp.dir = 'up'; tp.pct = 5; const sl = newCond('avgPct'); sl.dir = 'down'; sl.pct = 20;
-    c.entries = { mode: 'AND', conds: [tr, dl], expr: { op: 'AND', items: [tr, dl] } }; c.exits = { mode: 'OR', conds: [tp, sl], expr: { op: 'OR', items: [tp, sl] } };
+    const tp = newCond('avgPct'); tp.dir = 'up'; tp.pct = 5; const sl = newCond('avgPct'); sl.dir = 'down'; sl.pct = 20; const hd = newCond('holdDays'); hd.n = 30; // 보유 기간 상한 30거래일(약 1.4달)
+    c.entries = { mode: 'AND', conds: [tr, dl], expr: { op: 'AND', items: [tr, dl] } }; c.exits = { mode: 'OR', conds: [tp, sl, hd], expr: { op: 'OR', items: [tp, sl, hd] } };
     return c;
   }
   /* ---------- 전략 버전 기록: 내용을 바꿔 덮어저장하면 이전 설정과 그때 시험값을 남김 ---------- */
@@ -431,11 +431,11 @@
   const SEED_FOLDER = { 'k-bb': '과매도 반등 매매', 'k-bb-merge': '과매도 반등 매매', 'k-dip5': '과매도 반등 매매', 'k-rsi': '과매도 반등 매매', 'rsi2-a': '과매도 반등 매매', 'rsi2-b': '과매도 반등 매매', 'down-streak': '과매도 반등 매매', 'll-oops': SM.CAUTION_FOLDER, 'sw-rsi': SM.CAUTION_FOLDER, 'sw-stoch': SM.CAUTION_FOLDER, 'sw-low10': SM.CAUTION_FOLDER, minervini: '돌파 매매', 'bo-20': '돌파 매매', 'tr-ens': '추세장 눌림 매매', 'tr-rsi4': '추세장 눌림 매매', 'tr-bb10': '추세장 눌림 매매', 'tr-ret7': '추세장 눌림 매매', 'll-vb': SM.CAUTION_FOLDER, 'up-stoch': '상승장 매매', 'up-pull': '상승장 매매', 'up-gc': '상승장 매매', 'down-stoch': '하락장 매매', 'down-ret': '하락장 매매', 'k-ma20': '이격도 매매', 'k-ma60': '이격도 매매', mg: '물타기(분할 매수)', 'mg-hi': '물타기(분할 매수)' }; // 매매법별 폴더
   const REMOVED_SEEDS = ['sw-pull']; // 재검증에서 뒤 구간 이익 조합이 6%뿐이라 뺀 기본 제공 전략(이미 가진 사용자는 목록에서 사라짐)
   const SEED_FOLDER_PREV = { 'down-streak': ['하락장 매매'], 'll-oops': ['과매도 반등 매매'], 'sw-rsi': ['스윙 매매(1주)'], 'sw-stoch': ['스윙 매매(1주)'], 'sw-low10': ['스윙 매매(1주)'], 'll-vb': ['돌파 매매'] }; // 폴더가 바뀐 전략의 예전 기본 폴더(사용자가 옮기지 않았다면 새 폴더로)
-  const SEED_VER = 14; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로 · 6: 폴더(상승장·하락장·볼린저 하단·급락·저점 매수·물타기) · 7: 마크 미너비니 전략 추가 · 8: 래리 윌리엄스 전략 2개, 매매법별 폴더 · 9: 스윙(1주) 전략 3개 · 10: 전 종목 재최적화, 새 전략 4개 · 11: 14종목 재검증(전략 값 개선, 새 전략 2개, 스윙 눌림목 삭제) · 12: 슬리피지 민감도 주의 문구 · 13: 37종목 재순위, 비용 민감 전략 5개를 별도 폴더로 · 14: 2026-11 전 종목 재탐색(시장 국면 필터 도입, 추세장 눌림·돌파 전략 5개 추가, 기존 10개에 필터 적용, 연환산 수익률 표기)
+  const SEED_VER = 15; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로 · 6: 폴더(상승장·하락장·볼린저 하단·급락·저점 매수·물타기) · 7: 마크 미너비니 전략 추가 · 8: 래리 윌리엄스 전략 2개, 매매법별 폴더 · 9: 스윙(1주) 전략 3개 · 10: 전 종목 재최적화, 새 전략 4개 · 11: 14종목 재검증(전략 값 개선, 새 전략 2개, 스윙 눌림목 삭제) · 12: 슬리피지 민감도 주의 문구 · 13: 37종목 재순위, 비용 민감 전략 5개를 별도 폴더로 · 14: 2026-11 전 종목 재탐색(시장 국면 필터 도입, 추세장 눌림·돌파 전략 5개 추가, 기존 10개에 필터 적용, 연환산 수익률 표기) · 15: 모든 전략 보유 기간 상한(최대 약 2달, 10~40거래일)
   function seedStrategies() {
     const stt = A.getState(); if (!stt || !Array.isArray(stt.strategies)) return;
     if (!Array.isArray(stt.seeded)) stt.seeded = [];
-    const defs = [{ id: 'mg', name: '물타기 기본값 : 상승 추세(30일선 상승) 종목이 잠깐 빠질 때 나눠 살 때', note: '안전형: 30일선 상승 중일 때 직전 매수가보다 10% 하락하면 2배씩 추가 매수(20만 → 40만 → 80만 원…, 최대 5회, 최대 투입금 200만 원). 평단 +5%에서 전량 매도, −20%면 손절. 손절과 추세 필터 때문에 6종목 앞 70% 구간은 거의 0%, 뒤 30% 구간은 +32%로 구간에 따라 결과가 크게 달랐음. 수익을 더 높인 “물타기 · 5% 하락마다 2배(손절 없음)” 전략은 위험이 큼', cfg: presetCfg() }]
+    const defs = [{ id: 'mg', name: '물타기 기본값 : 상승 추세(30일선 상승) 종목이 잠깐 빠질 때 나눠 살 때', note: '안전형: 30일선 상승 중일 때 직전 매수가보다 10% 하락하면 2배씩 추가 매수(20만 → 40만 → 80만 원…, 최대 5회, 최대 투입금 200만 원). 평단 +5%에서 전량 매도, −20%면 손절, 매수한 지 30거래일(약 1.4달)이 지나면 매도(2026-11 보유 기간 상한: 37종목 재시험에서 가장 오래 보유 882일 → 79일, 연환산 17% → 20%). 손절과 추세 필터 때문에 6종목 앞 70% 구간은 거의 0%, 뒤 30% 구간은 +32%로 구간에 따라 결과가 크게 달랐음. 수익을 더 높인 “물타기 · 5% 하락마다 2배(손절 없음)” 전략은 위험이 큼', cfg: presetCfg() }]
       .concat(SM.EXAMPLES.map((e) => ({ id: e.id, name: '예시 · ' + e.name + (e.when ? ' : ' + e.when : ''), note: e.note + (e.res ? ' ｜ 시험값(최대 투입금 대비): ' + e.res : '') + ' ｜ 과거 시험값이며 앞으로를 보장하지 않습니다.', cfg: e.mk() })));
     let changed = false;
     for (const id of REMOVED_SEEDS) { const i = stt.strategies.findIndex((x) => x.id === 'seed-' + id); if (i >= 0) { if (bt.strategyId === 'seed-' + id) bt.strategyId = ''; stt.strategies.splice(i, 1); changed = true; } }
