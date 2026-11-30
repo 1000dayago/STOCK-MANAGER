@@ -961,7 +961,7 @@
   const todo = (A.todo = { res: null, at: 0, busy: false });
   const todoHtml = () => {
     const S = A.getState(), set = S.settings, r = todo.res, pf = SM.portfolio(S);
-    let h = `<section class="card todo"><div class="row between wrap"><h2>오늘 할 일 <small class="muted">${r ? esc(r.date) + ' 종가 기준' : ''}</small></h2><button class="btn sm" data-act="todoRefresh" ${todo.busy ? 'disabled' : ''}>${todo.busy ? '계산 중…' : '다시 계산'}</button></div>
+    let h = `<section class="card todo"><div class="row between wrap"><h2>오늘 할 일 <small class="muted">${r ? esc(r.date) + ' 종가 기준' : ''}</small></h2><span class="row gap"><button class="btn sm primary" data-act="morningOpen" ${r ? '' : 'disabled'} title="내일 아침 증권사 앱에 넣을 주문을 가격과 함께 정리">☀ 아침 체크리스트</button><button class="btn sm" data-act="todoRefresh" ${todo.busy ? 'disabled' : ''}>${todo.busy ? '계산 중…' : '다시 계산'}</button></span></div>
       <div class="sgrid sgrid2"><label class="sg"><span>총 투자 한도</span><span class="sgi"><input class="inp" type="number" min="0" step="100000" inputmode="numeric" data-change="todoBudget" value="${set.todoBudget || ''}" placeholder="제한 없음"><i>원</i></span></label><label class="sg"><span>종목당 한도</span><span class="sgi"><input class="inp" type="number" min="0" step="100000" inputmode="numeric" data-change="todoPer" value="${set.todoPer || ''}" placeholder="제한 없음"><i>원</i></span></label></div>
       <p class="hint keep">보유 매입금 ${fmtNum(pf.costKRW, 0)}원${set.todoBudget ? ` · 남은 한도 ${fmtNum(Math.max(0, set.todoBudget - pf.costKRW), 0)}원` : ''}</p>`;
     if (!r) return h + `<p class="muted">${todo.busy ? '수집된 시세로 신호를 계산하는 중…' : '자동 수집 데이터가 없거나 아직 읽지 못했습니다.'}</p></section>`;
@@ -1012,6 +1012,47 @@
     }
     for (const el of cells) { const a = agg[el.dataset.lbt]; if (el.isConnected) el.innerHTML = a ? `백테스트(같은 종목·기간) ${a.n}순번 · 승률 ${(a.w / a.n * 100).toFixed(0)}% · 평균 ${(a.ret / a.n * 100).toFixed(1)}% · ${(a.days / a.n).toFixed(0)}일` : '백테스트 비교: 데이터 없음'; }
   };
+  /* ---------- ☀ 아침 체크리스트: 다음 거래일 장 시작 전에 증권사 앱에 넣을 주문(가격·갭 보류 기준·미리 걸 목표가/손절가) ---------- */
+  const MK = 'sm.morning'; // 체크 표시는 날짜별로 이 기기에만 기억
+  const mDone = (date) => { try { const o = JSON.parse(localStorage.getItem(MK) || '{}'); return o.date === date ? (o.done || {}) : {}; } catch (e) { return {}; } };
+  const mSet = (date, done) => { try { localStorage.setItem(MK, JSON.stringify({ date, done })); } catch (e) { /* 저장 불가여도 이번 화면에서는 동작 */ } };
+  let mData = null;
+  async function morningCompute() {
+    if (!todo.res) await A.fillTodo(true); const r = todo.res; if (!r) return null;
+    const S = A.getState(), stand = [];
+    for (const st of S.stocks) {
+      if (st.watch || !(st.strats || []).length || SM.stockSummary(st, S.settings).qty <= 0 || st.market === 'US') continue;
+      for (const q of st.strats) { let x; try { x = await A.stratSignal(st, q); } catch (e) { x = null; } if (!x || !x.r) continue; const lv = x.r.levels; if (lv.target == null && lv.stop == null) continue; stand.push({ id: st.id, name: st.name, sname: q.name, qty: x.r.qty, avg: x.r.avg, close: x.r.close, target: lv.target, stop: lv.stop, hasSignal: x.r.signals.length > 0 }); }
+    }
+    return { date: r.date, sells: r.sells, buys: r.sheet.buys, blockedN: r.blockedN || 0, remaining: r.sheet.remaining, stand };
+  }
+  function morningHtml() {
+    const S = A.getState(), set = S.settings, d = mData; if (!d) return '<p class="muted">계산할 신호가 없습니다. 자동 수집 데이터가 필요합니다.</p>';
+    const lim = num(set.todoLimit, 1) / 100, gap = num(set.todoGap, 3) / 100, done = mDone(d.date), px = (v) => fmtNum(v, 0);
+    const rows = [], keys = new Set();
+    const row = (key, head, qtyTxt, lines, tone) => keys.add(key) && `<label class="mrow ${done[key] ? 'done' : ''} ${tone}"><input type="checkbox" data-change="morningCheck" data-k="${esc(key)}" ${done[key] ? 'checked' : ''}><div class="mb"><div class="s1"><b>${head}</b><span class="amt">${qtyTxt}</span></div>${lines.map((l) => `<div class="ml">${l}</div>`).join('')}</div></label>`;
+    d.buys.forEach((b) => { const cap = SM.roundTick(b.close * (1 + lim), 'down'), skip = SM.roundTick(b.close * (1 + gap), 'up'); rows.push(['b', row('b:' + b.code, esc(b.name), `${fmtNum(b.qty, 0)}주`, [`<span class="k">매수</span> 지정가 <b>${px(cap)}원 이하</b> <small class="muted">(종가 ${px(b.close)} +${(lim * 100).toFixed(1)}%)</small>`, `<span class="k warnk">보류</span> 시초가가 <b>${px(skip)}원 이상</b>이면 오늘은 사지 않기 <small class="muted">(갭 +${(gap * 100).toFixed(1)}%)</small>`, `<small class="muted">예상 ${px(b.qty * Math.min(cap, b.close))}원 · 전략 ${b.hits.length}개</small>`], 'buy')]); });
+    d.sells.forEach((x) => { const floor = SM.roundTick(x.close * (1 - lim), 'up'); rows.push(['s', row('s:' + x.id + ':' + x.sname, esc(x.name), `${fmtNum(x.qty, 0)}주`, [`<span class="k sellk">매도</span> 지정가 <b>${px(floor)}원 이상</b> <small class="muted">(종가 ${px(x.close)} −${(lim * 100).toFixed(1)}%) 시장가 대신 지정가</small>`, `<small class="muted">${esc(x.text)} · ${esc(x.sname)}</small>`], 'sell')]); });
+    d.stand.forEach((x) => rows.push(['t', row('t:' + x.id + ':' + x.sname, esc(x.name), `${fmtNum(x.qty, 0)}주`, [x.target != null ? `<span class="k sellk">목표가</span> 지정가 매도 <b>${px(SM.roundTick(x.target, 'up'))}원</b> <small class="muted">(평단 ${px(x.avg)} 대비 +${((x.target / x.avg - 1) * 100).toFixed(1)}%)</small>` : '', x.stop != null ? `<span class="k stopk">손절가</span> <b>${px(SM.roundTick(x.stop, 'down'))}원</b> 이하 <small class="muted">(평단 대비 ${((x.stop / x.avg - 1) * 100).toFixed(1)}%) 자동 손절·스톱 주문</small>` : '', `<small class="muted">${esc(x.sname)}${x.hasSignal ? ' · 이미 매도 신호 있음' : ''}</small>`].filter(Boolean), 'stand')]));
+    const grp = (k, title, tone) => { const list = rows.filter((r) => r[0] === k); return list.length ? `<h4 class="tsub ${tone}">${title} <small class="muted">${list.length}건</small></h4><div class="mlist">${list.map((r) => r[1]).join('')}</div>` : ''; };
+    const total = keys.size, nDone = [...keys].filter((k) => done[k]).length;
+    return `<div class="mhead"><div><b>${esc(d.date)} 종가 기준</b> <small class="muted">· 체결은 다음 거래일 시가</small></div><span class="chip ${nDone === total && total ? 'hit' : 'neu'}">${nDone} / ${total} 완료</span></div>
+      <div class="sgrid sgrid2"><label class="sg"><span>매수 지정가 여유 (종가 +%)</span><span class="sgi"><input class="inp" type="number" min="0" max="10" step="0.1" inputmode="decimal" data-change="morningLimit" value="${set.todoLimit}"><i>%</i></span></label><label class="sg"><span>갭 상승 보류 (시초가 +%)</span><span class="sgi"><input class="inp" type="number" min="0" max="30" step="0.5" inputmode="decimal" data-change="morningGap" value="${set.todoGap}"><i>%</i></span></label></div>
+      ${total ? '' : '<p class="muted">오늘은 새로 낼 주문이 없습니다.</p>'}${grp('b', '매수 (장 시작 전 예약·시간외 주문)', 'buy')}${grp('s', '매도 신호 (지정가 매도)', 'sell')}${grp('t', '미리 걸어 둘 주문 (목표가·손절가)', 'sell')}
+      ${d.blockedN ? `<p class="hint keep">한도에 막힌 신호 ${d.blockedN}건은 제외했습니다.${d.remaining != null ? ` 주문 후 남는 한도 ${px(d.remaining)}원.` : ''}</p>` : ''}
+      <p class="hint">지정가보다 비싸게 시작하면 체결되지 않을 수 있고, 그날은 놓치는 대신 비싼 추격 매수를 피합니다. 호가 단위에 맞춰 반올림했습니다. 시초가는 실제 개장 후에만 알 수 있어서 ‘보류’ 기준은 장 시작 직전 예상체결가(8시 30분~9시)와 비교해 보세요. 신호는 과거 데이터 기반이며 수익을 보장하지 않습니다.</p>`;
+  }
+  function morningRender() { const el = document.getElementById('morningBody'); if (el) { el.innerHTML = morningHtml(); if (A.compactHints) A.compactHints(el); } }
+  A.handlers.morningOpen = async () => {
+    A.openModal(`<h3>☀ 아침 체크리스트</h3><div id="morningBody"><p class="muted">주문을 정리하는 중…</p></div><div class="btns"><button class="btn primary" type="button" data-act="closeModal">닫기</button></div>`, () => A.closeModal(), true);
+    try { mData = await morningCompute(); } catch (e) { mData = null; }
+    morningRender();
+  };
+  Object.assign(A.changeHandlers, {
+    morningCheck: (el) => { const d = mData && mData.date; if (!d) return; const done = mDone(d); if (el.checked) done[el.dataset.k] = 1; else delete done[el.dataset.k]; mSet(d, done); morningRender(); },
+    morningLimit: (el) => { A.getState().settings.todoLimit = Math.max(0, Math.min(10, Number(el.value) || 0)); A.save(); setTimeout(morningRender, 0); },
+    morningGap: (el) => { A.getState().settings.todoGap = Math.max(0, Math.min(30, Number(el.value) || 0)); A.save(); setTimeout(morningRender, 0); },
+  });
   Object.assign(A.handlers, { todoRefresh: () => A.fillTodo(true) });
   const setNum = (k) => (el) => { const S = A.getState(), v = Math.max(0, Math.round(Number(el.value) || 0)); S.settings[k] = v; A.save(); setTimeout(() => A.fillTodo(false), 0); }; // 입력 칸이 포커스를 잃는 중에 다시 그리면 오류가 나므로 한 박자 늦춤
   Object.assign(A.changeHandlers, { todoBudget: setNum('todoBudget'), todoPer: setNum('todoPer') });
@@ -1586,6 +1627,7 @@
   }
   // 고른 날짜(비우면 최신)의 매수·매도 신호를 모아 돌려줌. 날짜별 신호 탭과 홈의 “오늘 할 일”이 같이 씀
   A.planData = async (dateIn, stratId, opt) => {
+    seedStrategies(); // 시뮬레이션 화면을 열어 본 적이 없어도 기본 제공 전략이 있도록(처음 쓰는 사람의 오늘 할 일)
     await A.btRepoInit(); const list = repo.list || [], all = strategies().filter((x) => (!stratId || stratId === '*' || x.id === stratId) && !(opt && opt.skipCaution && x.folder === SM.CAUTION_FOLDER)), stocks = A.getState().stocks;
     const data = {}; for (const w of list) { const c = await A.btRepoLoad(w.code); if (c && c.data) data[w.code] = c.data; }
     const date = dateIn || Object.values(data).map((d) => d.d[d.d.length - 1]).sort().pop() || '';

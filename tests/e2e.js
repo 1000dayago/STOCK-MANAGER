@@ -708,6 +708,25 @@ function fixtures() {
         ok('사용자가 메뉴에서 고른 직후의 다시 그리기는 바로 반영됨(전략이 불러와짐)', await page.evaluate(() => !!SM.app.ui.bt.strategyId));
         await page.evaluate(() => { document.activeElement && document.activeElement.blur(); SM.app.ui.bt.strategyId = ''; });
       }
+      { // ☀ 아침 체크리스트
+        await page.evaluate(() => { try { localStorage.setItem('sm.morning', '{}'); } catch (e) { /* 무시 */ } SM.app.ui.view = 'home'; SM.app.render(); });
+        await page.waitForFunction(() => { const e = document.getElementById('todoCard'); return e && /매수 후보/.test(e.textContent); }, null, { timeout: 15000 });
+        ok('오늘 할 일 카드에 “아침 체크리스트” 버튼이 있음', (await page.$('#todoCard [data-act=morningOpen]')) !== null);
+        await page.click('#todoCard [data-act=morningOpen]'); await page.waitForSelector('#morningBody .mhead', { timeout: 20000 });
+        const mt = await page.textContent('#morningBody');
+        ok('체크리스트: 기준일·완료 개수·지정가 여유·갭 보류 설정이 보임', /종가 기준/.test(mt) && /\d+ \/ \d+ 완료/.test(mt) && (await page.$('#morningBody [data-change=morningLimit]')) !== null && (await page.$('#morningBody [data-change=morningGap]')) !== null, mt.slice(0, 120));
+        const nb = (await page.$$('#morningBody .mrow.buy')).length;
+        if (nb) {
+          const priceOf = async () => page.evaluate(() => { const m = document.querySelector('#morningBody .mrow.buy .ml').textContent.match(/지정가\s*([\d,]+)원 이하/); return m ? +m[1].replace(/,/g, '') : 0; });
+          const p1 = await priceOf(); await page.fill('#morningBody [data-change=morningLimit]', '3'); await page.dispatchEvent('#morningBody [data-change=morningLimit]', 'change'); await page.waitForTimeout(300);
+          const p2 = await priceOf();
+          ok('매수 지정가 여유를 올리면 지정가 상한이 호가 단위로 올라가고 설정에 저장됨', p2 > p1 && (await page.evaluate(() => SM.app.getState().settings.todoLimit)) === 3, [p1, p2]);
+          await page.click('#morningBody .mrow.buy input[type=checkbox]'); await page.waitForTimeout(300);
+          ok('항목을 체크하면 완료 개수가 올라가고 줄이 흐려지며 이 기기에 기억됨', /^1 \/ \d+ 완료/.test((await page.textContent('#morningBody .mhead .chip')).trim()) && (await page.$('#morningBody .mrow.done')) !== null && /"done":\{/.test(await page.evaluate(() => localStorage.getItem('sm.morning') || '')));
+        } else ok('이 시험 데이터에는 오늘 매수 후보가 없어 지정가 계산 시험은 건너뜀', true);
+        await page.evaluate(() => { SM.app.getState().settings.todoLimit = 1; SM.app.save(); try { localStorage.setItem('sm.morning', '{}'); } catch (e) { /* 무시 */ } }); await page.click('#mform [data-act=closeModal]');
+        await page.evaluate(() => { SM.app.ui.view = 'backtest'; SM.app.ui.bt.simTab = 'bt'; SM.app.render(); });
+      }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');
         await page.evaluate(() => { const o = SM.app.ui.bt.cfg, r = SM.app.ui.bt.repo && SM.app.ui.bt.repo.cache['003490']; const d = JSON.parse(JSON.stringify(r.data)); const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); ds.extra1 = { name: '추가 종목(테스트)', market: 'KR', added: Date.now(), data: d }; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); SM.app.render(); void o; });

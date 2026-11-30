@@ -503,6 +503,13 @@ t('실제 매수 가능 판정: 신호가 나도 보유 순번·한도(최대 �
   assert.equal(SM.entryStatusAt(data, cfg({}), 8, S).rules.length, 0); // 8일째는 신호 없음
   r = SM.entryStatusAt(data, cfg({ maxLots: 0 }), 4, S); assert.equal(r.held, 1); // 과거 날짜 기준
 });
+t('호가 단위 반올림: 가격대별 단위, 내림(매수 상한)·올림(매도 하한)·가까운 쪽, 설정 정규화', () => {
+  assert.deepEqual([1500, 3000, 15000, 30000, 120000, 300000, 700000].map(SM.krTick), [1, 5, 10, 50, 100, 500, 1000]);
+  assert.equal(SM.roundTick(100999, 'down'), 100900); assert.equal(SM.roundTick(100001, 'up'), 100100); assert.equal(SM.roundTick(100050, 'near'), 100100); assert.equal(SM.roundTick(100000, 'down'), 100000); assert.equal(SM.roundTick(100000, 'up'), 100000);
+  assert.equal(SM.roundTick(1234.5, 'down'), 1234); assert.equal(SM.roundTick(5003, 'up'), 5010);
+  const n = SM.normalizeState({ settings: { todoLimit: 50, todoGap: -3 } }).settings; assert.equal(n.todoLimit, 10); assert.equal(n.todoGap, 3);
+  assert.equal(SM.normalizeState({}).settings.todoLimit, 1); assert.equal(SM.normalizeState({}).settings.todoGap, 3);
+});
 t('종목에 전략 기록: 새 종목은 strats 빈 배열, 매수에 strat 저장, addStrat는 같은 전략이면 갱신·사이클 누적', () => {
   const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); assert.deepEqual(st.strats, []);
   const lot = SM.addLot(st, { date: '2025-03-03', qty: 3, price: 100, strat: { id: 's1', name: '전략A', cycle: '2-1' } }, S); assert.deepEqual(lot.strat, { id: 's1', name: '전략A', cycle: '2-1' });

@@ -10,6 +10,8 @@
     fxNow: 1400,
     todoBudget: 0, // 오늘 할 일: 총 투자 한도(원, 0이면 제한 없음)
     todoPer: 0, // 종목당 최대 투입금(원, 0이면 제한 없음)
+    todoLimit: 1, // 아침 체크리스트: 매수 지정가 여유 %(종가 대비)
+    todoGap: 3, // 아침 체크리스트: 시초가가 종가보다 이 % 이상 높게 시작하면 매수 보류
     upColor: 'red',
     collectYears: 3, // 자동 수집: 시세·수급을 몇 년치 받을지(1~15)
     collectFrom: '', // 자동 수집 시작일(YYYY-MM-DD). 비우면 최근 collectYears년
@@ -72,6 +74,8 @@
       fxNow: o.fxNow || d.fxNow,
       todoBudget: Number.isFinite(+o.todoBudget) && +o.todoBudget > 0 ? Math.round(+o.todoBudget) : 0,
       todoPer: Number.isFinite(+o.todoPer) && +o.todoPer > 0 ? Math.round(+o.todoPer) : 0,
+      todoLimit: Number.isFinite(+o.todoLimit) && +o.todoLimit >= 0 ? Math.min(10, +o.todoLimit) : 1,
+      todoGap: Number.isFinite(+o.todoGap) && +o.todoGap >= 0 ? Math.min(30, +o.todoGap) : 3,
       upColor: o.upColor || d.upColor,
       collectFrom: /^\d{4}-\d{2}-\d{2}$/.test(o.collectFrom || '') && Number.isFinite(Date.parse(o.collectFrom)) ? o.collectFrom : '',
       collectTo: /^\d{4}-\d{2}-\d{2}$/.test(o.collectTo || '') && Number.isFinite(Date.parse(o.collectTo)) ? o.collectTo : '',
@@ -381,6 +385,9 @@
   function layoutRename(state, kind, g, name) { const raw = layoutRaw(state, kind), e = raw.find((x) => typeof x === 'object' && x.g === g); if (!e) return false; e.name = String(name == null ? '' : name).trim().slice(0, 30); layoutStore(state, kind, raw); return true; }
   function layoutRemoveGroup(state, kind, g) { const raw = layoutRaw(state, kind), n = raw.filter((x) => !(typeof x === 'object' && x.g === g)); if (n.length === raw.length) return false; layoutStore(state, kind, n); return true; }
 
+  // 국내 주식 호가 단위(코스피·코스닥 공통). dir: 'down' 내림(매수 상한 등), 'up' 올림(매도 하한 등), 'near' 가까운 쪽
+  function krTick(p) { return p < 2000 ? 1 : p < 5000 ? 5 : p < 20000 ? 10 : p < 50000 ? 50 : p < 200000 ? 100 : p < 500000 ? 500 : 1000; }
+  function roundTick(p, dir) { if (!(p > 0)) return p; const t = krTick(p), q = p / t; return (dir === 'up' ? Math.ceil(q - 1e-9) : dir === 'near' ? Math.round(q) : Math.floor(q + 1e-9)) * t; }
   const SALE_REASONS = ['전략 매도 신호', '목표 도달', '손절', '보유기간 만료', '직접 판단', '자금 필요', '기타'];
   function recordSale(stock, calc, reason) {
     const sale = {
@@ -801,7 +808,7 @@
     DEFAULT_SETTINGS, uid, todayStr, num, isBlank, daysBetween, fmtNum, fmtMoney, fmtPct, curOf, ratesOf,
     newState, normalizeState, newStock, lotSold, lotRem, lotFeePerShare, addLot, addStrat, updateLot, deleteLot,
     mergeLots, unmergeLot, splitLot, stockSummary, lotView, computeSale, allocate, remainingAfter,
-    recordSale, SALE_REASONS, stratLedger, pnlReport, orderedList, layoutMove, layoutMoveBlock, layoutMoveGroupStep, layoutGroupSpan, layoutAddGroup, layoutRename, layoutRemoveGroup, avgCalc, qtyForTarget, breakEvenPrice, autoBuyFee,
+    recordSale, krTick, roundTick, SALE_REASONS, stratLedger, pnlReport, orderedList, layoutMove, layoutMoveBlock, layoutMoveGroupStep, layoutGroupSpan, layoutAddGroup, layoutRename, layoutRemoveGroup, avgCalc, qtyForTarget, breakEvenPrice, autoBuyFee,
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

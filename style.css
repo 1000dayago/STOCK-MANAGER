@@ -1385,3 +1385,23 @@ table.cmp .pos, .cards4 .pos { color: var(--up); } table.cmp .neg { color: var(-
 .basis .bw .btn { flex: none; }
 .isstale > section, .isstale > h3, .isstale > .card { opacity: .5; filter: grayscale(.4); transition: opacity .2s; }
 .isstale .basis { opacity: 1; filter: none; }
+
+/* 아침 체크리스트 */
+.mhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 8px; }
+.mlist { display: flex; flex-direction: column; gap: 8px; margin: 6px 0; }
+.mrow { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); background: var(--card); cursor: pointer; }
+.mrow.buy { border-left: 4px solid var(--tone-rose); } .mrow.sell { border-left: 4px solid var(--tone-sky); } .mrow.stand { border-left: 4px solid var(--tone-amber); }
+.mrow input[type=checkbox] { width: 22px; height: 22px; margin-top: 2px; flex: none; accent-color: var(--accent); }
+.mrow .mb { flex: 1; min-width: 0; }
+.mrow .s1 { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.mrow .s1 .amt { font-weight: 800; color: var(--tone-indigo); white-space: nowrap; }
+.mrow .ml { margin-top: 4px; font-size: 13px; line-height: 1.45; }
+.mrow.done { opacity: .5; } .mrow.done .s1 b { text-decoration: line-through; }
+.mrow .k { display: inline-block; min-width: 38px; text-align: center; padding: 0 6px; margin-right: 4px; border-radius: 999px; font-size: 11px; font-weight: 800; background: color-mix(in srgb, var(--tone-rose) 16%, transparent); color: var(--tone-rose); }
+.mrow .k.warnk { background: color-mix(in srgb, var(--tone-amber) 18%, transparent); color: var(--tone-amber); }
+.mrow .k.sellk { background: color-mix(in srgb, var(--tone-sky) 16%, transparent); color: var(--tone-sky); }
+.mrow .k.stopk { background: color-mix(in srgb, var(--tone-slate) 20%, transparent); color: var(--muted); }
+.modal .mrow, .mrow { color: var(--fg); font-weight: 400; font-size: 14px; }
+.modal .mrow input[type=checkbox] { width: 22px; height: 22px; min-width: 22px; padding: 0; margin: 2px 0 0; display: inline-block; flex: none; }
+.mrow .s1 b { color: var(--fg); font-size: 15px; }
+.modal label.mrow, label.mrow { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; }
