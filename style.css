@@ -1227,6 +1227,9 @@ tr.clk .go { margin-left: 4px; font-size: 11px; font-weight: 700; color: var(--a
 p.hint { font-size: 12.5px; line-height: 1.45; color: var(--muted); margin: 6px 0; }
 p.hint.hq { display: flex; align-items: flex-start; gap: 6px; }
 .qm { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 2px; padding: 0; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--tone-indigo) 55%, transparent); background: color-mix(in srgb, var(--tone-indigo) 10%, transparent); color: var(--tone-indigo); font: 700 12px/1 inherit; cursor: pointer; vertical-align: middle; }
+.qm.warn { border-color: var(--tone-rose); background: color-mix(in srgb, var(--tone-rose) 12%, transparent); color: var(--tone-rose); }
+.qm.warn:hover, .qm.warn:focus-visible { background: var(--tone-rose); color: #fff; }
+.tokexp .redq { margin-right: 4px; }
 .qm:hover, .qm:focus-visible { background: var(--tone-indigo); color: #fff; outline: none; }
 .qmpop { position: fixed; z-index: 400; padding: 12px 14px; border-radius: 14px; background: var(--fg); color: var(--bg); font-size: 13px; line-height: 1.55; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); white-space: pre-line; }
 .qmpop::before { content: '?'; display: inline-block; width: 16px; height: 16px; margin-right: 6px; border-radius: 50%; background: var(--tone-indigo); color: #fff; font: 700 11px/16px inherit; text-align: center; }
