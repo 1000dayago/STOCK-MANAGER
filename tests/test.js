@@ -1140,6 +1140,19 @@ t('검증용 종목군: 우선주·스팩·리츠·ETF 제외, 시장별 상위 
   const U = require('../tools/universe.js'), st = { updatedAt: 'x', stocks: [['005930', '삼성전자', 'P', 's'], ['005935', '삼성전자우', 'P', 's'], ['069500', 'KODEX 200', 'P', 'e'], ['123450', '하나스팩10호', 'Q', 's'], ['330590', '롯데리츠', 'P', 's'], ['000660', 'SK하이닉스', 'P', 's'], ['196170', '알테오젠', 'Q', 's']] };
   const u = U.buildUniverse(st, { kospi: 1, kosdaq: 5 }); assert.deepEqual(u.stocks.map((x) => x.code), ['005930', '196170']); assert.deepEqual(u.counts, { kospi: 1, kosdaq: 1 });
 });
+t('검증 도구: 채점·부트스트랩(같은 씨앗이면 같은 값)·워크포워드·포트폴리오', () => {
+  const RS = require('../tools/research.js');
+  const mkData = (seed) => { let x = 100, r = seed; const d = { d: [], o: [], h: [], l: [], c: [], v: [], hasVol: true, hasHL: true }, dt = new Date('2019-01-02'); for (let i = 0; i < 900; i++) { r = (r * 1103515245 + 12345) % 2147483648; x *= 1 + ((r / 2147483648) - 0.48) * 0.04; d.d.push(dt.toISOString().slice(0, 10)); d.o.push(x); d.h.push(x * 1.01); d.l.push(x * 0.99); d.c.push(x); d.v.push(1000); dt.setDate(dt.getDate() + (dt.getDay() === 5 ? 3 : 1)); } return d; };
+  const stocks = [1, 2, 3, 4, 5].map((k) => ({ code: '00000' + k, name: 'T' + k, data: mkData(k * 7) }));
+  const L = (t, o) => { const x = { type: t }; SM.COND_DEFS[t].params.forEach((q) => { x[q.k] = q.def; }); return Object.assign(x, o || {}); };
+  const mk = (pct) => { const c = SM.blankCfg(); Object.assign(c, { qtyMode: 'amount', qty: 200000, maxLots: 1, growth: 1, fill: 'nextOpen', maxInvest: 2000000 }); const e = [L('change', { op: 'lte', v: -pct })]; c.entries = { mode: 'AND', conds: e, expr: { op: 'AND', items: e } }; const x = [L('holdDays', { n: 5 })]; c.exits = { mode: 'OR', conds: x, expr: { op: 'OR', items: x } }; return c; };
+  const ev = RS.evaluate(mk(1), stocks); assert(ev.n > 20 && ev.per.length === 5 && isFinite(ev.y));
+  const b1 = RS.bootstrap(ev.per, { seed: 3, iters: 300 }), b2 = RS.bootstrap(ev.per, { seed: 3, iters: 300 }); assert.deepEqual(b1, b2); assert(b1.lo <= b1.mid && b1.mid <= b1.hi);
+  const w = RS.walkForward([{ id: 'a', cfg: mk(1) }, { id: 'b', cfg: mk(2) }], stocks, { train: 1, minTrades: 1 }); assert(w.rows.length >= 1 && w.rows.every((r) => ['a', 'b'].includes(r.pick) && r.year >= 2020));
+  const pf = RS.portfolio(mk(1), stocks, { capital: 1000000, max: 2, qty: 300000 }); assert(!pf.error && pf.accepted > 0 && pf.mddPct <= 0 && pf.rejected.count >= 0);
+  // 데이터 만들기: 시세 + 수급 열 합치기
+  const px = ['date,open,high,low,close,volume'].concat(Array.from({ length: 12 }, (_, i) => `2025-01-${String(i + 2).padStart(2, '0')},${10 + i},${11 + i},${9 + i},${10 + i},100`)).join('\n'), d = RS.buildData(px, 'date,frgn,inst,indiv\n2025-01-03,5,-3,-2'); assert(d && d.frgn && d.frgn[1] === 5, '수급 열');
+});
 t('버전 비교', () => {
   assert.equal(SM.compareVersions('1.10.0', '1.9.9'), 1);
   assert.equal(SM.compareVersions('1.2.0', '1.2.0'), 0);
