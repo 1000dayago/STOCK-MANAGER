@@ -149,10 +149,11 @@
 
   /* ---------- 화면 조각 ---------- */
   /* ---------- 조건 UI: 선택한 조건은 한 줄 요약으로 모아 보이고, 눌러서 펼쳐 값을 고침 · 추가는 아래에서 올라오는 선택창 ---------- */
-  const COND_SHORT = { hsFree: '헤드앤숄더 천장형 아님', vol: '거래량 N주 이상', volChange: '거래량 증가·감소 (전일 대비)', volMa: '거래량 이동평균 비교 (넘음·낮음)', dropVol: '하락 + 거래량 급증 (손절 신호)', volPrev: '거래량이 전일보다 높음', volRatio: '거래량이 평균 대비 급증', maCross: '이동평균 교차 (골든·데드)', maState: '단기·장기선 위치', maSlope: '이동평균선 방향 (상승·하락 중)', priceMa: '종가와 이동평균선 위치', bb: '볼린저밴드 터치', rsi: 'RSI', macd: 'MACD 시그널 교차', breakout: '신고가·신저가', change: '전일 대비 등락률', flow: '수급 (외국인·기관·개인)', flowSum: '수급 누적 순매수 (N일 합)', riseLast: '상승 시 추가 매수 (불타기)', maGap: '이동평균 이격도', maAlign: '이동평균 정배열·역배열', retN: 'N일 전 대비 등락률', streakDays: 'N일 연속 상승·하락', gapOpen: '갭 상승·하락', volBreak: '변동성 돌파 (K배)', oops: 'Oops 패턴', weekday: '요일', nextDay: '다음 날 청산', nearHigh: 'N일 고점 근처 (고점 대비 X% 이내)', mkt: '시장 지수가 이동평균 위·아래', mktDd: '시장 지수 급락(고점 대비 하락)', fromHigh: '고점 대비 낙폭', fromLow: '저점 대비 반등', candle: '양봉·음봉', stoch: '스토캐스틱', bbWidth: '볼린저 밴드폭', dropLast: '하락 시 추가 매수', tp: '목표수익 도달 (순번별)', sl: '손절 (순번별)', trail: '고점 대비 하락 (순번별)', holdDays: 'N일 보유 후 (순번별)', avgPct: '평단 대비 ±N% (전량)' };
+  const COND_SHORT = { rs: '상대강도 (지수 대비)', atrStop: '변동성(ATR) 손절', atrTrail: '변동성(ATR) 트레일링', atrTarget: '변동성(ATR) 목표', tpPart: '분할 익절', hsFree: '헤드앤숄더 천장형 아님', vol: '거래량 N주 이상', volChange: '거래량 증가·감소 (전일 대비)', volMa: '거래량 이동평균 비교 (넘음·낮음)', dropVol: '하락 + 거래량 급증 (손절 신호)', volPrev: '거래량이 전일보다 높음', volRatio: '거래량이 평균 대비 급증', maCross: '이동평균 교차 (골든·데드)', maState: '단기·장기선 위치', maSlope: '이동평균선 방향 (상승·하락 중)', priceMa: '종가와 이동평균선 위치', bb: '볼린저밴드 터치', rsi: 'RSI', macd: 'MACD 시그널 교차', breakout: '신고가·신저가', change: '전일 대비 등락률', flow: '수급 (외국인·기관·개인)', flowSum: '수급 누적 순매수 (N일 합)', riseLast: '상승 시 추가 매수 (불타기)', maGap: '이동평균 이격도', maAlign: '이동평균 정배열·역배열', retN: 'N일 전 대비 등락률', streakDays: 'N일 연속 상승·하락', gapOpen: '갭 상승·하락', volBreak: '변동성 돌파 (K배)', oops: 'Oops 패턴', weekday: '요일', nextDay: '다음 날 청산', nearHigh: 'N일 고점 근처 (고점 대비 X% 이내)', mkt: '시장 지수가 이동평균 위·아래', mktDd: '시장 지수 급락(고점 대비 하락)', fromHigh: '고점 대비 낙폭', fromLow: '저점 대비 반등', candle: '양봉·음봉', stoch: '스토캐스틱', bbWidth: '볼린저 밴드폭', dropLast: '하락 시 추가 매수', tp: '목표수익 도달 (순번별)', sl: '손절 (순번별)', trail: '고점 대비 하락 (순번별)', holdDays: 'N일 보유 후 (순번별)', avgPct: '평단 대비 ±N% (전량)' };
   const WHO_TXT = { frgn: '외국인', inst: '기관', indiv: '개인', both: '외국인·기관 동시', combo: '외국인+기관 합산' };
   function condSummary(c) {
-    const base = condSummaryCore(c), w = Math.floor(Number(c.within)); return w > 1 && !(SM.COND_DEFS[c.type] || {}).dyn ? `${base} · 최근 ${w}일 이내` : base;
+    const dynC = !!(SM.COND_DEFS[c.type] || {}).dyn, base = condSummaryCore(c), w = Math.floor(Number(c.within)), a = Math.floor(Number(c.ago));
+    return base + (w > 1 && !dynC ? ` · 최근 ${w}일 이내` : '') + (a > 0 && !dynC ? ` · ${a}일 전 기준` : '');
   }
   function condSummaryCore(c) {
     const n = (v) => esc(String(v == null ? '' : v)), ma = c.ma === 'ema' ? 'EMA' : '', up = c.dir !== 'down';
@@ -178,6 +179,11 @@
       case 'tp': return `순번 수익률 +${n(c.pct)}% 도달 시 그 순번 매도`;
       case 'sl': return `순번 손실 -${n(c.pct)}% 도달 시 그 순번 매도`;
       case 'trail': return `고점 대비 ${n(c.pct)}% 하락 시 그 순번 매도`;
+      case 'atrStop': return `매수가 − ATR(${n(c.n)})×${n(c.k)} 아래로 내리면 손절 (변동성 손절)`;
+      case 'atrTrail': return `보유 중 고점 − ATR(${n(c.n)})×${n(c.k)} 아래로 내리면 매도 (변동성 트레일링)`;
+      case 'atrTarget': return `매수가 + ATR(${n(c.n)})×${n(c.k)} 도달 시 매도 (변동성 목표)`;
+      case 'tpPart': return `+${n(c.pct)}% 도달 시 ${n(c.part)}%만 먼저 매도 (분할 익절)`;
+      case 'rs': return `${n(c.n)}일 수익률이 ${c.idx === 'KOSDAQ' ? '코스닥' : '코스피'}보다 ${n(c.v)}%p ${c.op === 'lte' ? '이하 (약함)' : '이상 (강함)'}`;
       case 'holdDays': return `${n(c.n)}일 보유 후 그 순번 매도`;
       case 'riseLast': return `${c.basis === 'avg' ? '전체 평단' : c.basis === 'low' ? '가장 낮은 매수가' : '직전 매수가'} 대비 ${n(c.pct)}% 상승 시 추가 매수`;
       case 'maGap': return `종가가 ${ma}${n(c.n)}일선보다 ${n(c.pct)}% 이상 ${c.dir === 'above' ? '위' : '아래'}`;
@@ -249,7 +255,7 @@
     const out = [];
     (function walk(node, path) { node.items.forEach((it, k) => { const p = pthOf(path, k); if (isLeaf(it)) { const def = SM.COND_DEFS[it.type]; if (!def) return;
       const fields = def.params.map((q) => q.opts ? `<label class="mini">${q.label}<select class="inp" data-change="btParam" data-g="${g}" data-path="${p}" data-k="${q.k}" data-seg>${opts(q.opts, it[q.k] != null ? it[q.k] : q.def)}</select></label>` : `<label class="mini">${q.label}<input class="inp" data-btp="${g}|${p}|${q.k}" value="${esc(it[q.k] != null ? it[q.k] : q.def)}" inputmode="decimal"></label>`).join('');
-      const within = def.dyn ? '' : `<label class="mini">N일 이내<input class="inp" data-btp="${g}|${p}|within" value="${esc(it.within != null ? it.within : 1)}" inputmode="numeric" placeholder="1"><small>1 = 당일만 · 3 = 최근 3일 중 하루라도</small></label>`;
+      const within = def.dyn ? '' : `<label class="mini">N일 이내<input class="inp" data-btp="${g}|${p}|within" value="${esc(it.within != null ? it.within : 1)}" inputmode="numeric" placeholder="1"><small>1 = 당일만 · 3 = 최근 3일 중 하루라도</small></label><label class="mini">며칠 전 기준<input class="inp" data-btp="${g}|${p}|ago" value="${esc(it.ago != null ? it.ago : 0)}" inputmode="numeric" placeholder="0"><small>0 = 오늘 · 1 = 어제 (예: 어제는 밴드 아래, 오늘은 위)</small></label>`;
       out.push(`<div class="tok-ed ${bt.condOpen === `${g}:${p}` ? 'show' : ''}" data-g="${g}" data-path="${p}"><div class="tok-edh"><b>${esc(COND_SHORT[it.type] || def.label)}</b><button type="button" class="btn sm danger" data-act="btDel" data-g="${g}" data-path="${p}">삭제</button></div><div class="tok-edb">${fields}${within}</div></div>`); } else walk(it, p); }); })(getSide(g).expr, '');
     return out.join('');
   }
@@ -453,12 +459,13 @@
   const SEED_ORDER = ['seed-bb-mid', 'seed-bb-sq', 'seed-wp-ret2', 'seed-wp-rsi2', 'seed-wp-bb10', 'seed-tr-ens', 'seed-fq-rsi3', 'seed-fq-ret2', 'seed-tr-rsi4', 'seed-tr-bb10', 'seed-tr-ret7', 'seed-bo-20', 'seed-k-bb', 'seed-k-bb-merge', 'seed-k-dip5', 'seed-k-rsi', 'seed-rsi2-a', 'seed-rsi2-b', 'seed-down-streak', 'seed-ll-oops', 'seed-sw-rsi', 'seed-sw-stoch', 'seed-sw-low10', 'seed-minervini', 'seed-ll-vb', 'seed-up-stoch', 'seed-up-pull', 'seed-up-gc', 'seed-down-stoch', 'seed-down-ret', 'seed-k-ma20', 'seed-k-ma60', 'seed-mg', 'seed-mg-hi']; // 기본 제공 전략의 목록 순서(볼린저 하단이 맨 위)
   /* 정렬: 기본 제공 전략의 37종목(슬리피지 0.2%) 시험값 기준. [전체 평균 이익, 이익 종목 수, 뒤 30% 평균 이익, 뒤 30% 이익 종목 수, 평균 최대 손실폭] — 시험값이 없는 전략(내 전략 등)은 맨 뒤 */
   const SORTS_ST = [['base', '기본순'], ['avg', '수익률순'], ['recent', '최근 수익률순'], ['wins', '이익 종목순'], ['mdd', '손실폭순'], ['name', '이름순']];
-  const statOf = (x) => (SM.EX_STATS && SM.EX_STATS[String(x.id).replace(/^seed-/, '')]) || null;
-  const sortKey = { recent: (s) => s[6], avg: (s) => s[5], wins: (s) => s[1] + s[3] / 100, mdd: (s) => s[4] };
+  const statOf = (x) => (SM.EX_STATS && SM.EX_STATS[String(x.id).replace(/^seed-/, '')]) || null, oosOf = (x) => (SM.EX_OOS && SM.EX_OOS[String(x.id).replace(/^seed-/, '')]) || null;
+  const headOf = (x) => { const o = oosOf(x), s = statOf(x); return o ? o[0] : s ? s[5] : null; }; // 맨 오른쪽 숫자: 처음 보는 310종목 연환산(없으면 37종목)
+  const sortKey = { recent: (s, x) => (oosOf(x) ? oosOf(x)[4] : s[6]), avg: (s, x) => headOf(x), wins: (s, x) => (oosOf(x) ? oosOf(x)[1] : s[1] / 37 * 100), mdd: (s) => s[4] };
   const orderedStrats = (list) => {
     const rank = (x) => { const i = SEED_ORDER.indexOf(x.id); return i < 0 ? 1e6 : i; }, base = list.map((x, i) => [x, i]).sort((a, b) => (rank(a[0]) - rank(b[0])) || (a[1] - b[1])).map((q) => q[0]), m = bt.stratSort || 'base';
     if (m === 'base') return base; if (m === 'name') return base.slice().sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    return base.map((x, i) => [x, i]).sort((a, b) => { const sa = statOf(a[0]), sb = statOf(b[0]); if (!sa !== !sb) return sa ? -1 : 1; if (!sa) return a[1] - b[1]; return (sortKey[m](sb) - sortKey[m](sa)) || (a[1] - b[1]); }).map((q) => q[0]);
+    return base.map((x, i) => [x, i]).sort((a, b) => { const sa = statOf(a[0]), sb = statOf(b[0]); if (!sa !== !sb) return sa ? -1 : 1; if (!sa) return a[1] - b[1]; return (sortKey[m](sb, b[0]) - sortKey[m](sa, a[0])) || (a[1] - b[1]); }).map((q) => q[0]);
   };
   /* ---------- 전략 폴더(한 단계): 전략의 folder 필드, 빈 폴더는 state.stratFolders 에 보관. bt.folder: '*' 전체 · '' 폴더 없음 · 이름 ---------- */
   const cleanFolder = (v) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20);
@@ -478,19 +485,19 @@
   const fmtAvg = (v) => '연 ' + (v >= 0 ? '+' : '−') + Math.abs(Math.round(v)) + '%';
   const pickBtn = (list) => {
     const x = list.find((q) => q.id === bt.strategyId), s = x && statOf(x);
-    return `<button type="button" class="spick" data-act="btStratOpen" aria-haspopup="dialog" aria-label="전략 고르기"><span class="spn">${x ? esc(shortName(x)) : '전략 불러오기…'}</span>${s ? `<span class="spa ${s[5] >= 0 ? 'up' : 'dn'}">${fmtAvg(s[5])}</span>` : ''}<span class="spc" aria-hidden="true">▾</span></button>`;
+    return `<button type="button" class="spick" data-act="btStratOpen" aria-haspopup="dialog" aria-label="전략 고르기"><span class="spn">${x ? esc(shortName(x)) : '전략 불러오기…'}</span>${s ? `<span class="spa ${headOf(x) >= 0 ? 'up' : 'dn'}">${fmtAvg(headOf(x))}</span>` : ''}<span class="spc" aria-hidden="true">▾</span></button>`;
   };
   const sheetHtml = () => {
     const list = strategies(), ord = orderedStrats(list.filter(inFolder));
     const row = (x) => {
       const s = statOf(x), on = bt.strategyId === x.id;
-      const sub = s ? `이익 종목 <b>${s[1]}</b>/37 · 최근 <b>${s[3]}</b>/37 · 최근 연 ${s[6] >= 0 ? '+' : '−'}${Math.abs(Math.round(s[6]))}% · 최대 손실 ${s[4]}만` : '시험값 없음';
-      return `<li><button type="button" class="spi ${on ? 'on' : ''}" data-act="btStratChoose" data-id="${esc(x.id)}"><span class="spl"><span class="spt">${esc(shortName(x))}</span><span class="sps">${x.folder && bt.folder === '*' ? esc(x.folder) + ' · ' : ''}${sub}</span></span><span class="spr ${s ? (s[5] >= 0 ? 'up' : 'dn') : 'na'}"><b>${s ? fmtAvg(s[5]) : '—'}</b><small>${s ? '연환산 수익률' : ''}</small></span></button></li>`;
+      const o = oosOf(x), f = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))}%`, sub = o ? `처음 보는 종목 이익 <b>${o[1]}%</b> · 뒤 30% 연 ${f(o[4])} · 내 37종목 연 ${f(s[5])} · 종목당 연 ${o[2]}회` : s ? `이익 종목 <b>${s[1]}</b>/37 · 최근 <b>${s[3]}</b>/37 · 최근 연 ${f(s[6])} · 최대 손실 ${s[4]}만` : '시험값 없음';
+      return `<li><button type="button" class="spi ${on ? 'on' : ''}" data-act="btStratChoose" data-id="${esc(x.id)}"><span class="spl"><span class="spt">${esc(shortName(x))}</span><span class="sps">${x.folder && bt.folder === '*' ? esc(x.folder) + ' · ' : ''}${sub}</span></span><span class="spr ${s ? (headOf(x) >= 0 ? 'up' : 'dn') : 'na'}"><b>${s ? fmtAvg(headOf(x)) : '—'}</b><small>${o ? '처음 보는 310종목' : s ? '37종목 연환산' : ''}</small></span></button></li>`;
     };
     return `<div class="spsheet"><div class="sphead"><h3>전략 고르기</h3><button type="button" class="btn sm" data-act="closeModal">닫기</button></div>
       <div class="spsort" role="group" aria-label="정렬">${SORTS_ST.map(([v, l]) => `<button type="button" class="chip ${(bt.stratSort || 'base') === v ? 'on' : ''}" data-act="btSortSet" data-v="${v}">${l}</button>`).join('')}</div>
       ${foldersOf().length ? `<div class="spsort fold" role="group" aria-label="폴더">${[['*', '전체'], ...foldersOf().map((f) => [f, f])].map(([v, l]) => `<button type="button" class="chip ${bt.folder === v ? 'on' : ''}" data-act="btSheetFolder" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>` : ''}
-      <p class="hint spnote">오른쪽 숫자는 37종목·최근 10년·슬리피지 0.2% 시험의 <b>연환산 수익률</b>(투입한 돈이 묶여 있던 기간 기준)입니다. 과거 값이라 앞으로를 보장하지 않습니다.</p>
+      <p class="hint spnote">오른쪽 숫자는 전략을 고를 때 쓰지 않은 <b>처음 보는 310종목</b>(코스피·코스닥 시가총액 상위)·10년·슬리피지 0.2% 시험의 <b>연환산 수익률</b>입니다. 내 37종목 값은 고를 때 써서 부풀려져 있어 부제로만 보여 줍니다. 과거 값이라 앞으로를 보장하지 않습니다.</p>
       <ul class="splist">${ord.map(row).join('') || '<li class="muted">이 폴더에는 전략이 없습니다.</li>'}</ul></div>`;
   };
   const sheetRefresh = () => { const b = document.querySelector('.spsheet'); if (b) { const top = b.querySelector('.splist') ? b.querySelector('.splist').scrollTop : 0; b.outerHTML = sheetHtml(); const l = document.querySelector('.spsheet .splist'); if (l) l.scrollTop = top; } };

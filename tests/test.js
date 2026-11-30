@@ -1115,6 +1115,31 @@ t('차트 실적: 전년 동기 대비·흑전/적전·공시일 추정·기준�
   // 날짜 위치 찾기
   const ds = ['2026-01-02', '2026-01-05', '2026-01-06']; assert.equal(SM.chartFirstIdx(ds, '2026-01-03'), 1); assert.equal(SM.chartFirstIdx(ds, '2026-01-02'), 0); assert.equal(SM.chartFirstIdx(ds, '2026-02-01'), -1); assert.equal(SM.chartFirstIdx(ds, '2025-12-01'), 0);
 });
+t('새 조건: N일 전 기준(ago), 상대강도(rs), ATR 손절·목표·트레일링, 분할 익절(tpPart)', () => {
+  const px = []; for (let i = 0; i < 80; i++) px.push(100 + i * 1.5 + (i % 5) * 2); for (let i = 0; i < 30; i++) px.push(px[px.length - 1] * 0.97);
+  const d = { d: [], o: px.slice(), h: px.map((x) => x * 1.01), l: px.map((x) => x * 0.99), c: px.slice(), v: px.map(() => 1000), hasVol: true, hasHL: true }, dt = new Date('2025-01-01'); px.forEach(() => { d.d.push(dt.toISOString().slice(0, 10)); dt.setDate(dt.getDate() + 1); });
+  const L = (t, o) => { const x = { type: t }; SM.COND_DEFS[t].params.forEach((q) => { x[q.k] = q.def; }); return Object.assign(x, o || {}); };
+  const mk = (exits) => { const c = SM.blankCfg(); Object.assign(c, { qtyMode: 'shares', qty: 10, maxLots: 1, growth: 1, fill: 'nextOpen' }); const e = [L('vol', { n: 1 })]; c.entries = { mode: 'AND', conds: e, expr: { op: 'AND', items: e } }; const x = exits.map(([t, o]) => L(t, o)); c.exits = { mode: 'OR', conds: x, expr: { op: 'OR', items: x } }; return c; };
+  // 분할 익절: 첫 매도는 절반(5주)·이유 ‘분할 익절’, 나머지 5주는 트레일링으로
+  let r = SM.runBacktest(d, mk([['tpPart', { pct: 10, part: 50 }], ['trail', { pct: 8 }]]), S);
+  assert.equal(r.trades[0].reason, '분할 익절'); assert.equal(r.trades[0].qty, 5); assert.equal(r.trades[1].qty, 5); assert.equal(r.trades[1].buyDate, r.trades[0].buyDate);
+  // ATR 목표·손절·트레일링
+  assert.equal(SM.runBacktest(d, mk([['atrTarget', { n: 14, k: 3 }]]), S).trades[0].reason, '변동성 목표');
+  assert.equal(SM.runBacktest(d, mk([['atrStop', { n: 14, k: 2 }]]), S).trades[0].reason, '변동성 손절');
+  assert.equal(SM.runBacktest(d, mk([['atrTrail', { n: 14, k: 3 }]]), S).trades[0].reason, '변동성 트레일링');
+  // N일 전: 어제 조건 = 오늘 조건을 하루 민 것
+  const today = SM.signalStats(d, { expr: { op: 'AND', items: [{ type: 'change', op: 'lte', v: -2 }] } }).leaves[0].days, yday = SM.signalStats(d, { expr: { op: 'AND', items: [{ type: 'change', op: 'lte', v: -2, ago: 1 }] } }).leaves[0].days;
+  assert(Math.abs(today - yday) <= 1, today + ' vs ' + yday);
+  // 상대강도: 지수보다 많이 오르면 참, 지수 자료가 없으면 실행 오류 안내
+  const keep = SM.market.KOSPI; SM.market.KOSPI = { d: d.d.slice(), c: px.map((_, i) => 100 + i * 0.2) };
+  assert(SM.signalStats(d, { expr: { op: 'AND', items: [{ type: 'rs', idx: 'KOSPI', n: 20, op: 'gte', v: 10 }] } }).leaves[0].days > 20);
+  SM.market.KOSPI = undefined; const c2 = mk([['holdDays', { n: 5 }]]); c2.entries.expr.items.push(L('rs')); c2.entries.conds = SM.exprLeaves(c2.entries.expr);
+  assert(/시장 지수 데이터가 없습니다/.test(SM.runBacktest(d, c2, S).error || '')); SM.market.KOSPI = keep;
+});
+t('검증용 종목군: 우선주·스팩·리츠·ETF 제외, 시장별 상위 N', () => {
+  const U = require('../tools/universe.js'), st = { updatedAt: 'x', stocks: [['005930', '삼성전자', 'P', 's'], ['005935', '삼성전자우', 'P', 's'], ['069500', 'KODEX 200', 'P', 'e'], ['123450', '하나스팩10호', 'Q', 's'], ['330590', '롯데리츠', 'P', 's'], ['000660', 'SK하이닉스', 'P', 's'], ['196170', '알테오젠', 'Q', 's']] };
+  const u = U.buildUniverse(st, { kospi: 1, kosdaq: 5 }); assert.deepEqual(u.stocks.map((x) => x.code), ['005930', '196170']); assert.deepEqual(u.counts, { kospi: 1, kosdaq: 1 });
+});
 t('버전 비교', () => {
   assert.equal(SM.compareVersions('1.10.0', '1.9.9'), 1);
   assert.equal(SM.compareVersions('1.2.0', '1.2.0'), 0);
