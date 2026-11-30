@@ -536,6 +536,7 @@ t('수집 지연 판정: 평일 19:00 수집이 20:30까지 안 됐으면 지연
   assert.equal(SM.data.collectLate('x', Date.now()).late, false);
   SM.data.repo = () => ({ base: 'https://github.com/o/r', editWatch: 'x' }); // 저장소 주소 지정
   const u = SM.data.issueUrl('{"stocks":[]}', { now: true }), u2 = SM.data.issueUrl('{"stocks":[]}');
+  assert.ok(u.length < 1500, String(u.length)); assert.ok(decodeURIComponent(u).includes('<!-- stock-manager:collect-now -->')); assert.ok(!decodeURIComponent(u).includes('```json')); // 목록 없이 짧게
   assert.ok(/title=.*%EC%A7%80%EA%B8%88/.test(u)); assert.ok(decodeURIComponent(u.split('title=')[1].split('&')[0]).startsWith('수집 대상 반영')); assert.equal(decodeURIComponent(u2.split('title=')[1].split('&')[0]), '수집 대상 반영');
 });
 t('실시간 현재가: 주소 정리(https만), 응답 한 건 반영·더 최신 값 유지·표시 문구', () => {

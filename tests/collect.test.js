@@ -269,6 +269,15 @@ const KEYS = { DATA_GO_KR_KEY: 'pub+key/with=chars', DART_API_KEY: 'dartSecret12
     const off = await C.run({ env: { COLLECT_PRICE_NAVER: '0', COLLECT_INDEX: '0' }, dataDir: tmp(), fetch: mockFetch({}), today: new Date('2026-11-27T19:00:00Z'), log: () => {}, pageDelayMs: 0 });
     assert.ok(!off.status.index || /끔|꺼|COLLECT_INDEX/.test(JSON.stringify(off.status.index)));
   });
+  await t('‘지금 수집’ 이슈: 목록 없이 표시만 있으면 목록은 그대로 두고 수집만(종목이 많아도 주소가 짧음), 표시가 없으면 거부', async () => {
+    const W = require('../tools/watchlist-issue.js');
+    const existing = { years: 10, stocks: Array.from({ length: 37 }, (_, i) => ({ code: String(100000 + i), name: '종목' + i })) };
+    const body = `${W.MARKER}\n${W.NOW_MARKER}\n요청`;
+    const r = W.applyWatchlist(body, existing); assert.equal(r.ok, true); assert.equal(r.now, true); assert.equal(r.list.stocks.length, 37); assert.deepEqual(r.added, []); assert.deepEqual(r.removed, []); assert.deepEqual(r.purge, []);
+    assert(/바로 실행/.test(W.commentFor(r)) && /37개는 그대로/.test(W.commentFor(r)));
+    assert.equal(W.applyWatchlist(`${W.NOW_MARKER}\n요청`, existing).ok, false); // 앱 표시(MARKER) 없으면 거부
+    assert.equal(W.applyWatchlist(body, { stocks: [] }).ok, false); // 빈 목록이면 수집할 종목 없음
+  });
   await t('시작일·종료일 지정: 시세·수급 모두 그 구간만, 이미 있으면 건너뜀, 종목별 지정, 잘못된 날짜', async () => {
     const all = weekdaysBack('2026-11-27', 1200).map((d) => d.replace(/-/g, ''));
     const dir = tmp();

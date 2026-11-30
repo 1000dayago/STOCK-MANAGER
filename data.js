@@ -100,6 +100,10 @@
     const r = D.repo();
     if (!r) return null;
     const now = !!(opt && opt.now);
+    if (now) { // 짧은 요청: 목록을 싣지 않아 종목이 많아도 주소가 길어지지 않음
+      const nb = `${D.MARKER}\n<!-- stock-manager:collect-now -->\n앱의 “지금 수집” 버튼으로 만든 요청입니다. 수집 대상 목록은 바꾸지 않고 자료 수집만 바로 실행합니다. 아래 초록색 **Create**(구버전 화면은 Submit new issue) 버튼만 누르세요. (내용은 고치지 마세요)`;
+      return `${r.base}/issues/new?title=${encodeURIComponent('수집 대상 반영 · 지금 수집')}&body=${encodeURIComponent(nb)}`;
+    }
     const body = `${D.MARKER}\n${now ? '앱의 “지금 수집” 버튼으로 만든 요청입니다. 수집 대상은 바꾸지 않고(저장소의 현재 목록 그대로) 자료 수집을 바로 실행합니다.' : '앱의 “수집 대상 반영” 버튼으로 만든 목록입니다.'} 아래 초록색 **Create**(구버전 화면은 Submit new issue) 버튼만 누르면 반영됩니다. (내용은 고치지 마세요)\n\n\`\`\`json\n${curJson}\n\`\`\`\n`;
     const url = `${r.base}/issues/new?title=${encodeURIComponent(now ? '수집 대상 반영 · 지금 수집' : '수집 대상 반영')}&body=${encodeURIComponent(body)}`;
     return url.length > 7500 ? { tooLong: true } : url;

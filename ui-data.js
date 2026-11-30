@@ -79,7 +79,7 @@
     return `<a class="btn primary" id="issueBtn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${ic('stocks')}수집 대상 반영 (GitHub에서 Create 한 번)${ic('ext')}</a>`;
   }
   // “지금 수집” 버튼: 저장소의 현재 수집 목록 그대로 이슈 화면을 열어 Create 한 번으로 수집을 바로 실행(토큰 없음)
-  function nowUrl() { const c = A.collect; if (!c || !c.raw) return null; const u = D.issueUrl(JSON.stringify(c.raw, null, 2), { now: true }); return u && !u.tooLong ? u : null; }
+  function nowUrl() { const u = D.issueUrl('', { now: true }); return u && !u.tooLong ? u : null; } // 목록 없이 짧은 요청: 저장소 주소만 알면 됨
   function nowBtn() { const u = nowUrl(); return u ? `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${ic('download')}지금 수집 (Create 한 번)${ic('ext')}</a>` : ''; }
   /* ---------- 실시간 현재가(선택): 중계 서버 주소 등록, 현재가 새로고침 ---------- */
   A.quotes = { at: '', map: {}, busy: false }; // 마지막으로 받은 시세(아침 체크리스트의 갭 확인에도 씀)
