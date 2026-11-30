@@ -131,7 +131,19 @@
   let segTimer = 0;
   new MutationObserver(() => { if (!segTimer) segTimer = requestAnimationFrame(() => { segTimer = 0; enhanceSelects(document); }); }).observe(document.body, { childList: true, subtree: true });
 
+  /* ---------- 깜박임 방지: 사용자가 선택 메뉴·입력칸을 만지는 중에는 백그라운드 다시 그리기를 미룸 ----------
+     저장소 목록·시세 읽기, 동기화 같은 비동기 작업이 끝나면 화면을 통째로 다시 그리는데, 그때 열려 있던 선택창이 닫히며 깜박였음.
+     사용자 동작(클릭·변경·입력)으로 일어난 그리기는 바로 하고, 그 외(백그라운드)는 선택창이 닫히거나 입력이 끝난 뒤로 미룸. */
+  let evUntil = 0, deferTimer = 0, deferSince = 0;
+  ['click', 'change', 'input', 'keydown', 'submit'].forEach((t) => document.addEventListener(t, () => { evUntil = Date.now() + 120; }, true));
+  const userBusy = () => { const a = document.activeElement; if (!a || !a.tagName || !document.getElementById('app') || !document.getElementById('app').contains(a)) return false; return a.tagName === 'SELECT' || a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|range|color)$/.test(a.type)); };
+  function flushDeferred() { deferTimer = 0; if (userBusy() && Date.now() - deferSince < 8000) { deferTimer = setTimeout(flushDeferred, 300); return; } deferSince = 0; render(); }
+  document.addEventListener('focusout', () => { if (deferSince && !deferTimer) deferTimer = setTimeout(flushDeferred, 250); });
   function render() {
+    if (Date.now() > evUntil && userBusy() && !(deferSince && Date.now() - deferSince >= 8000)) { // 백그라운드 그리기: 만지는 중이면 미룸(최대 8초)
+      if (!deferSince) deferSince = Date.now(); if (!deferTimer) deferTimer = setTimeout(flushDeferred, 300); return;
+    }
+    if (deferTimer) { clearTimeout(deferTimer); deferTimer = 0; } deferSince = 0;
     document.body.classList.toggle('up-green', state.settings.upColor === 'green');
     const fn = A.renderers[ui.view] || A.renderers.home;
     const keepScroll = window.scrollY;
@@ -144,6 +156,7 @@
     window.scrollTo(0, keepScroll);
   }
   A.render = render;
+  let soonT = 0; A.renderSoon = () => { clearTimeout(soonT); soonT = setTimeout(render, 150); }; // 비동기 작업이 연달아 끝날 때 한 번만 그림
 
   /* ---------- 매매 사유(노트) 연결 ---------- */
   const EVENT_KINDS = ['실적 발표', '배당', '주총', '공시', '기타'];

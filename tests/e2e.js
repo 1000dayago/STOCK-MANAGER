@@ -695,6 +695,19 @@ function fixtures() {
         ok('다시 실행하면 경고가 사라지고 (수정됨 없이) 현재 설정 기준으로 갱신됨', (await page.$('#btResultTop .basis.stale')) === null && (await page.$('#btResultTop.isstale')) === null);
         await page.evaluate(() => { SM.app.ui.bt.result = null; SM.app.render(); });
       }
+      { // 깜박임 방지: 선택 메뉴를 만지는 중에는 백그라운드 다시 그리기를 미루고, 닫히면 반영
+        await page.evaluate(() => { const b = SM.app.ui.bt; b.simTab = 'bt'; SM.app.ui.view = 'backtest'; SM.app.render(); window.scrollTo(0, 0); });
+        await page.waitForSelector('[data-change=btStratPick]');
+        await page.evaluate(() => { const s = document.querySelector('[data-change=btStratPick]'); window.__sel = s; s.focus(); });
+        await page.evaluate(() => { setTimeout(() => SM.app.render(), 400); }); await page.waitForTimeout(900);
+        ok('선택 메뉴가 열려(포커스) 있는 동안 백그라운드 다시 그리기는 메뉴를 바꿔 치우지 않음(깜박임 없음)', await page.evaluate(() => document.querySelector('[data-change=btStratPick]') === window.__sel && document.activeElement === window.__sel));
+        await page.evaluate(() => { document.activeElement.blur(); }); await page.waitForTimeout(900);
+        ok('메뉴를 닫으면(포커스 해제) 미뤄 둔 그리기가 반영됨', await page.evaluate(() => document.querySelector('[data-change=btStratPick]') !== window.__sel));
+        await page.evaluate(() => { const s = document.querySelector('[data-change=btStratPick]'); s.focus(); s.value = Array.from(s.options)[1].value; s.dispatchEvent(new Event('change', { bubbles: true })); });
+        await page.waitForTimeout(300);
+        ok('사용자가 메뉴에서 고른 직후의 다시 그리기는 바로 반영됨(전략이 불러와짐)', await page.evaluate(() => !!SM.app.ui.bt.strategyId));
+        await page.evaluate(() => { document.activeElement && document.activeElement.blur(); SM.app.ui.bt.strategyId = ''; });
+      }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');
         await page.evaluate(() => { const o = SM.app.ui.bt.cfg, r = SM.app.ui.bt.repo && SM.app.ui.bt.repo.cache['003490']; const d = JSON.parse(JSON.stringify(r.data)); const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); ds.extra1 = { name: '추가 종목(테스트)', market: 'KR', added: Date.now(), data: d }; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); SM.app.render(); void o; });

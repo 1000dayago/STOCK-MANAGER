@@ -85,7 +85,7 @@
         repo.updatedAt = st ? st.updatedAt : ''; repo.err = '';
       } catch (e) { repo.err = '저장소의 수집 목록을 읽지 못했습니다.'; }
       repo.loading = false; repo.loaded = true;
-      if (A.ui.view === 'backtest') A.render();
+      if (A.ui.view === 'backtest') A.renderSoon();
     })();
     return repo.initP;
   };
@@ -120,7 +120,7 @@
         repo.cache[code] = { data: r.data, loadedAt: Date.now(), names: rt.names };
       } catch (e) { toast(`자동 수집 데이터(${code})를 읽지 못했습니다: ${e.message}`, true); }
       delete repo.inflight[code];
-      if (A.ui.view === 'backtest') A.render();
+      if (A.ui.view === 'backtest') A.renderSoon();
       return repo.cache[code] || null;
     })();
     repo.inflight[code] = p;
