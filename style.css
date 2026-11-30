@@ -1464,3 +1464,12 @@ table.cmp .pos, .cards4 .pos { color: var(--up); } table.cmp .neg { color: var(-
 .chip.lnk { cursor: pointer; border: 0; font: inherit; font-size: 11.5px; text-align: left; }
 .chip.lnk:hover { text-decoration: underline; }
 .s3.sgl { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* 좁은 화면: 차트가 카드 안쪽 여백 때문에 좁아지지 않게 가장자리까지 넓힘 */
+@media (max-width: 560px) {
+  body .card.chartfirst { padding-left: 0; padding-right: 0; padding-top: 6px; padding-bottom: 8px; }
+  body .card.chartfirst #chartCard { margin-left: 0; margin-right: 0; }
+  body .card.chartfirst #chartCard .sec-b { margin-left: 0; margin-right: 0; padding-left: 2px; padding-right: 2px; }
+  body .card.chartfirst #chartCard > summary { padding-left: 10px; padding-right: 10px; }
+  body .card.chartfirst .chartbar, body .card.chartfirst .chartinfo { margin-left: 6px; margin-right: 6px; }
+}

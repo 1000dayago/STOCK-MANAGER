@@ -203,7 +203,7 @@
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); canvas.style.height = H + 'px'; canvas.style.width = W + 'px';
       const ctx = canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       const w = windowRange(n, S.count, S.end), from = w.from, to = w.to;
-      const PL = 6, PR = 72, pw = W - PL - PR, bw = pw / w.count;
+      const PL = 4, PR = W < 480 ? 56 : 72, pw = W - PL - PR, bw = pw / w.count;
       const g = (S.geom = { W, H, PL, PR, pw, bw, from, to, P });
       const X = (i) => idxToX(g, i);
       ctx.font = '11px -apple-system, "Noto Sans KR", sans-serif'; ctx.textBaseline = 'middle';
