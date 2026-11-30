@@ -147,7 +147,7 @@
         <li>위 <b>Worker 코드 복사</b> → Cloudflare 의 Worker <b>Edit code</b>에 다시 붙여 넣고 <b>Deploy</b> (새 기능이 들어간 코드).</li>
         <li>GitHub › 오른쪽 위 프로필 › <b>Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token</b>: Repository access 는 <b>Only select repositories</b> 로 이 저장소만, Permissions 의 <b>Actions</b> 를 <b>Read and write</b> 로. 만료일은 1년 정도.</li>
         <li>Cloudflare Worker › <b>Settings › Variables and Secrets › Add</b>: 종류 <b>Secret</b>, 이름 <code>GH_TOKEN</code>, 값에 방금 만든 토큰. 한 번 더 <b>Add</b>: 종류 <b>Text</b>, 이름 <code>GH_REPO</code>, 값 <code>${esc((D.repo() && D.repo().full) || '계정/저장소이름')}</code>. <b>토큰은 이 Secret 칸에만</b> 넣고 앱·채팅·메모에는 넣지 마세요.</li>
-        <li>(권장) Worker › <b>Settings › Trigger Events › Add › Cron Triggers</b>: <code>5 10 * * 1-5</code> 와 <code>5 11 * * 1-5</code> 두 개(한국시간 평일 19:05·20:05). GitHub 예약이 밀리거나 빠져도 수집이 확실히 시작되고, 이미 끝났으면 건너뜁니다.</li>
+        <li>(권장) Worker › <b>Settings › Trigger Events › Add › Cron Triggers</b>: <code>5 10 * * MON-FRI</code> 와 <code>5 11 * * MON-FRI</code> 두 개(한국시간 평일 19:05·20:05). GitHub 예약이 밀리거나 빠져도 수집이 확실히 시작되고, 이미 끝났으면 건너뜁니다.</li>
         <li>여기서 <b>최근 수집 상태</b>를 눌러 마지막 수집이 보이면 완료입니다.</li></ol></details>
       <h3>내 기기 저장</h3>
       <p class="hint">한 번 받은 시세·수급 표는 이 기기에 저장하고, 다음부터는 최근 10거래일 묶음(약 10KB)만 받아 붙입니다. 과거 값이 바뀌면(액면분할 등) 그 종목만 다시 받습니다.</p>

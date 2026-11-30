@@ -19,7 +19,7 @@
  *     GH_REPO  (Text)   = 계정/저장소이름  예) myname/STOCK-MANAGER
  *     GH_TOKEN (Secret) = GitHub fine-grained 토큰(이 저장소만, Actions: Read and write). 토큰은 이 Secret 칸에만 넣고 앱·채팅·코드에는 절대 넣지 마세요.
  *   이미 수집이 진행 중이거나 10분 안에 시작된 수집이 있으면 새로 시작하지 않습니다(연타·남용 방지).
- * 예약 수집(선택): Worker › Settings › Trigger Events › Cron Triggers 에 “5 10 * * 1-5”, “5 11 * * 1-5”(UTC, 한국시간 19:05·20:05)
+ * 예약 수집(선택): Worker › Settings › Trigger Events › Cron Triggers 에 “5 10 * * MON-FRI”, “5 11 * * MON-FRI”(UTC, 한국시간 19:05·20:05). Cloudflare는 일요일=1 이라 숫자 1-5 대신 MON-FRI 로 쓰세요
  *   → 오늘 장 마감 뒤 성공한 수집이 이미 있으면 건너뜁니다. GitHub 예약 실행이 밀리거나 빠질 때 대신 확실히 시작합니다.
  * 주의: 네이버 모바일 증권의 비공식 주소를 씁니다. 주소·형식이 바뀌면 동작하지 않을 수 있고, 투자 판단·주문의 근거로 쓰기 전에 증권사 화면으로 확인하세요.
  */

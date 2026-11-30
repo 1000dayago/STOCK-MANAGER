@@ -1,7 +1,14 @@
 {
-  "version": "1.102.0",
+  "version": "1.102.1",
   "date": "2026-11-30",
   "history": [
+    {
+      "version": "1.102.1",
+      "date": "2026-11-30",
+      "notes": [
+        "예약 수집 안내를 MON-FRI로(Cloudflare는 일요일=1)"
+      ]
+    },
     {
       "version": "1.102.0",
       "date": "2026-11-30",
