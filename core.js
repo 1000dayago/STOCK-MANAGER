@@ -10,6 +10,7 @@
     fxNow: 1400,
     todoBudget: 0, // 오늘 할 일: 총 투자 한도(원, 0이면 제한 없음)
     todoPer: 0, // 종목당 최대 투입금(원, 0이면 제한 없음)
+    quoteUrl: '', // 실시간 현재가 중계(Cloudflare Worker) 주소. 비밀이 아님(키 없음)
     todoLimit: 1, // 아침 체크리스트: 매수 지정가 여유 %(종가 대비)
     todoGap: 3, // 아침 체크리스트: 시초가가 종가보다 이 % 이상 높게 시작하면 매수 보류
     upColor: 'red',
@@ -74,6 +75,7 @@
       fxNow: o.fxNow || d.fxNow,
       todoBudget: Number.isFinite(+o.todoBudget) && +o.todoBudget > 0 ? Math.round(+o.todoBudget) : 0,
       todoPer: Number.isFinite(+o.todoPer) && +o.todoPer > 0 ? Math.round(+o.todoPer) : 0,
+      quoteUrl: cleanQuoteUrl(o.quoteUrl),
       todoLimit: Number.isFinite(+o.todoLimit) && +o.todoLimit >= 0 ? Math.min(10, +o.todoLimit) : 1,
       todoGap: Number.isFinite(+o.todoGap) && +o.todoGap >= 0 ? Math.min(30, +o.todoGap) : 3,
       upColor: o.upColor || d.upColor,
@@ -704,6 +706,20 @@
     stock.price = price === null || price === '' || price === undefined ? null : num(price);
     stock.priceAt = stock.price ? todayStr() : null;
     stock.priceSrc = stock.price ? 'manual' : '';
+    stock.priceTime = '';
+  }
+  // 실시간 현재가 중계 주소 정리: https 주소만, 끝의 / 제거. 아니면 ''
+  function cleanQuoteUrl(u) {
+    const t = String(u == null ? '' : u).trim(); if (!t) return '';
+    try { const x = new URL(t); if (x.protocol !== 'https:' || x.username || x.password) return ''; x.hash = ''; return x.href.replace(/\/+$/, ''); } catch (e) { return ''; }
+  }
+  // 실시간 현재가(중계 서버 응답 한 건 {price, time:'2026-11-30T14:32:10+09:00'})를 현재가로 반영. 더 최신 값이 이미 있으면 그대로. 바뀌었으면 true.
+  function applyLivePrice(stock, q) {
+    const p = Number(q && q.price); if (!(p > 0)) return false;
+    const m = String((q && q.time) || '').match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/), date = m ? m[1] : todayStr(), hm = m ? m[2] : '';
+    if (stock.price && stock.priceAt && stock.priceAt > date) return false;
+    if (stock.price === p && stock.priceAt === date && stock.priceSrc === 'live' && stock.priceTime === hm) return false;
+    stock.price = p; stock.priceAt = date; stock.priceSrc = 'live'; stock.priceTime = hm; return true;
   }
   // 자동 수집한 종가를 현재가로 반영합니다. 직접 입력한 값이 더 최신(종가 날짜보다 뒤)이면 그대로 둡니다. 바뀌었으면 true.
   function applyAutoPrice(stock, close, date) {
@@ -718,6 +734,7 @@
   function priceNote(stock, today) {
     if (!stock.price) return { text: '현재가를 입력하면 평가손익이 계산됩니다', stale: false, empty: true };
     const age = priceAge(stock, today);
+    if (stock.priceSrc === 'live' && stock.priceAt) return { text: `실시간 ${stock.priceAt.slice(5)}${stock.priceTime ? ' ' + stock.priceTime : ''}`, stale: age > 2, live: true };
     if (stock.priceSrc === 'auto' && stock.priceAt) return { text: `종가 ${stock.priceAt.slice(5)} (자동 수집)`, stale: age > 4, auto: true };
     return { text: age > 365 ? '입력일 불명' : age === 0 ? '오늘 입력' : age + '일 전 입력', stale: age > 3 };
   }
@@ -804,7 +821,7 @@
 
   Object.assign(SM, {
     paperStock, paperSettings, paperStats, tagPaper, isPre, watchGap, addPlan, removePlan, planPreview,
-    qtyForAmount, lotPreview, compareVersions, setPrice, applyAutoPrice, priceNote, addDividend, removeDividend, dividendTotals, DIV_TAX, priceAge, splitAdjust, addEvent, removeEvent, upcomingEvents, fillLink, linksFor, portfolio, noteKey, noteKeysOfStock,
+    qtyForAmount, lotPreview, compareVersions, setPrice, applyAutoPrice, applyLivePrice, cleanQuoteUrl, priceNote, addDividend, removeDividend, dividendTotals, DIV_TAX, priceAge, splitAdjust, addEvent, removeEvent, upcomingEvents, fillLink, linksFor, portfolio, noteKey, noteKeysOfStock,
     DEFAULT_SETTINGS, uid, todayStr, num, isBlank, daysBetween, fmtNum, fmtMoney, fmtPct, curOf, ratesOf,
     newState, normalizeState, newStock, lotSold, lotRem, lotFeePerShare, addLot, addStrat, updateLot, deleteLot,
     mergeLots, unmergeLot, splitLot, stockSummary, lotView, computeSale, allocate, remainingAfter,

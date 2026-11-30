@@ -1426,3 +1426,6 @@ table.cmp .pos, .cards4 .pos { color: var(--up); } table.cmp .neg { color: var(-
 .sfwd .btn.on { background: color-mix(in srgb, var(--tone-indigo) 16%, var(--card)); }
 .sfwdblk { margin: 0 0 4px; padding: 6px 8px; border-radius: 12px; background: color-mix(in srgb, var(--tone-indigo) 6%, var(--card)); }
 .sfwdblk .mfwd { padding: 0 2px 4px; }
+.mrow .k.livek { background: color-mix(in srgb, var(--tone-emerald) 16%, transparent); color: var(--tone-emerald); }
+#quoteCard .steps { margin: 6px 0 0 18px; padding: 0; font-size: 13px; line-height: 1.6; }
+#quoteCard code { font-size: 12px; }

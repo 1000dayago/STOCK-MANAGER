@@ -751,6 +751,24 @@ function fixtures() {
           c.status.updatedAt = keep.st; c.raw = keep.raw; SM.data.repo = keep.repo; c.loaded = keep.loaded; c.err = keep.err; return { out: out.join(' | '), url: decodeURIComponent((url || '').replace(/&amp;/g, '&')) }; });
         ok('마지막 수집이 오래되면 홈 경고에 “자동 수집이 늦어졌습니다”와 지금 수집(GitHub 이슈) 링크가 나옴', /자동 수집이 늦어졌습니다/.test(w.out) && /지금 수집/.test(w.out) && /github\.com\/o\/r\/issues\/new\?title=수집 대상 반영 · 지금 수집/.test(w.url), w);
       }
+      { // 실시간 현재가(중계 서버) 설정·새로고침
+        await page.route('https://q.example.dev/**', async (r) => { const u = new URL(r.request().url()); const codes = (u.searchParams.get('codes') || '').split(','); await r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ ok: true, at: new Date().toISOString(), quotes: codes.map((c, i) => ({ code: c, name: '시험' + c, price: 31000 + i * 10, prev: 30000, change: 1000, pct: 3.33, status: 'OPEN', session: 'regular', time: new Date().toISOString().slice(0, 10) + 'T10:15:00+09:00', delay: '실시간' })), failed: [] }) }); });
+        await page.evaluate(() => { SM.app.getState().settings.quoteUrl = ''; SM.app.ui.view = 'settings'; SM.app.ui.setTab = 'auto'; SM.app.render(); window.scrollTo(0, 0); });
+        await page.waitForSelector('#quoteCard [data-change=quoteUrl]');
+        ok('설정 › 자동 수집에 “실시간 현재가”(중계 서버 주소·연결 시험·코드 복사·설치 방법)가 있고, 주소가 없으면 시험 버튼은 꺼져 있음', (await page.$('#quoteCard [data-act=quoteCopyCode]')) !== null && (await page.$('#quoteCard details.box')) !== null && (await page.evaluate(() => document.querySelector('#quoteCard [data-act=quoteTest]').disabled)));
+        await page.fill('#quoteCard [data-change=quoteUrl]', 'http://insecure.example'); await page.dispatchEvent('#quoteCard [data-change=quoteUrl]', 'change'); await page.waitForTimeout(200);
+        ok('https 가 아닌 주소는 저장되지 않음', (await page.evaluate(() => SM.app.getState().settings.quoteUrl)) === '');
+        await page.fill('#quoteCard [data-change=quoteUrl]', 'https://q.example.dev/'); await page.dispatchEvent('#quoteCard [data-change=quoteUrl]', 'change'); await page.waitForTimeout(300);
+        ok('https 주소를 넣으면 슬래시를 정리해 저장하고 연결 시험 버튼이 켜짐', (await page.evaluate(() => SM.app.getState().settings.quoteUrl)) === 'https://q.example.dev' && !(await page.evaluate(() => document.querySelector('#quoteCard [data-act=quoteTest]').disabled)));
+        await page.click('#quoteCard [data-act=quoteTest]'); await page.waitForFunction(() => /연결 성공/.test(document.body.textContent), null, { timeout: 8000 });
+        ok('연결 시험이 삼성전자 시세를 받아 성공 메시지를 보여 줌', true);
+        await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); window.scrollTo(0, 0); });
+        ok('주소가 있으면 홈에 “⟳ 실시간” 버튼이 보임', (await page.$('[data-act=quoteRefresh]')) !== null);
+        await page.click('[data-act=quoteRefresh]'); await page.waitForFunction(() => /현재가 \d+종목 확인/.test(document.body.textContent), null, { timeout: 8000 });
+        const lp = await page.evaluate(() => { const st = SM.app.getState().stocks.find((x) => x.code === '003490'); return { price: st.price, src: st.priceSrc, time: st.priceTime, note: SM.priceNote(st).text }; });
+        ok('⟳ 실시간: 보유·관심 국내 종목의 현재가가 시세로 갱신되고 ‘실시간 시각’이 기록됨', lp.src === 'live' && lp.price >= 31000 && lp.time === '10:15' && /실시간/.test(lp.note), lp);
+        await page.evaluate(() => { const A = SM.app, S = A.getState(); S.settings.quoteUrl = ''; A.save(); A.ui.view = 'backtest'; A.render(); });
+      }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');
         await page.evaluate(() => { const o = SM.app.ui.bt.cfg, r = SM.app.ui.bt.repo && SM.app.ui.bt.repo.cache['003490']; const d = JSON.parse(JSON.stringify(r.data)); const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); ds.extra1 = { name: '추가 종목(테스트)', market: 'KR', added: Date.now(), data: d }; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); SM.app.render(); void o; });

@@ -215,7 +215,7 @@
     if (!state.stocks.length) return `<section class="card empty"><h2>시작하기</h2><p>종목을 추가하면 종목마다 탭이 만들어지고, 매수할 때마다 <b>순번(1번, 2번…)</b>이 따로 기록됩니다. 매수·매도할 때마다 <b>사유와 사진</b>을 남길 수 있어 나중에 복기하기 좋습니다.</p><p><button class="btn primary" data-act="addStock">첫 종목 추가</button></p><p class="muted">여러 기기에서 쓰려면 <a href="#" data-act="goSettings" data-tab="sync">설정</a>에서 Firebase 동기화를 연결하세요. 연결 전에는 이 기기에만 저장됩니다.</p></section>`;
     const pf = SM.portfolio(state);
     const today = todayStr();
-    let h = `<section class="card"><div class="row between wrap"><h2>내 자산 요약 <small class="muted">(원화 기준)</small></h2><button class="btn sm primary" data-act="priceAll">현재가 한 번에 입력</button></div>
+    let h = `<section class="card"><div class="row between wrap"><h2>내 자산 요약 <small class="muted">(원화 기준)</small></h2><button class="btn sm primary" data-act="priceAll">현재가 한 번에 입력</button>${state.settings.quoteUrl ? '<button class="btn sm" data-act="quoteRefresh" title="보유·관심 종목의 현재가를 지금 시세로 갱신">⟳ 실시간</button>' : ''}</div>
       <div class="cards homecards"><div class="stat"><span>총 매입금</span><b>${fmtMoney(pf.costKRW, 'KRW')}</b><small>보유 ${pf.holdings}종목</small></div>
       <div class="stat"><span>총 평가금액</span><b>${pf.pricedCostKRW ? fmtMoney(pf.valueKRW, 'KRW') : '<span class="muted">현재가 입력</span>'}</b></div>
       <div class="stat"><span>실현손익 (누적)</span><b>${money(pf.realizedAll, 'KRW')}</b></div>
@@ -313,7 +313,7 @@
       `<button data-act="collectToggle">${st.collect !== false ? '자동 수집 끄기 (현재 켜짐)' : '자동 수집 켜기 (공개 저장소)'}</button>`, st.watch ? '<button data-act="toHeld">보유 종목으로 이동</button>' : (!st.lots.length ? '<button data-act="toWatch">관심 종목으로 이동</button>' : ''),
       '<button class="danger" data-act="delStock">종목 삭제</button>'].join('');
     h += `<section class="card stockhead"><div class="sh-top"><div class="sh-title"><b class="sh-name">${esc(st.name)}</b> <small class="muted">${esc(st.code)} · ${us ? '해외 USD' : '국내 KRW'}</small></div>
-      <div class="sh-right"><label class="px">현재가<input class="inp" data-change="price" value="${st.price == null ? '' : st.price}" inputmode="decimal" placeholder="입력"></label>
+      <div class="sh-right"><label class="px">현재가<input class="inp" data-change="price" value="${st.price == null ? '' : st.price}" inputmode="decimal" placeholder="입력"></label>${state.settings.quoteUrl && st.market === 'KR' ? `<button type="button" class="btn sm" data-act="quoteRefresh" data-id="${st.id}" title="이 종목의 현재가를 지금 시세로 갱신" aria-label="실시간 현재가">⟳</button>` : ''}
       ${us ? `<label class="px">환율<input class="inp" data-change="fxNow" value="${state.settings.fxNow}" inputmode="decimal"></label>` : ''}
       <button class="btn sm editbtn" type="button" data-act="editStock" aria-label="종목 수정 (이름·종목코드·시장)">${ic('edit')}수정</button>
       <details class="menu"><summary aria-label="더보기">${ic('more')}</summary><div class="menu-body">${menuItems}</div></details></div></div>
@@ -826,7 +826,7 @@ service cloud.firestore {
       <p class="hint">종목 화면에 보이는 링크입니다. 주소에 <code>{code}</code>(종목코드/티커)와 <code>{name}</code>(종목명)을 넣으면 종목마다 자동으로 바뀝니다. 사이트 주소 형식이 바뀌면 여기서 직접 고치세요.</p>
       ${s.links.map((l, i) => `<div class="linkrow"><input class="inp" data-link="${i}.label" value="${esc(l.label)}" placeholder="이름"><input class="inp wide" data-link="${i}.url" value="${esc(l.url)}" placeholder="https://..."><select class="inp" data-link="${i}.market" aria-label="시장">${opts([['ALL', '전체'], ['KR', '국내'], ['US', '해외']], l.market || 'ALL')}</select><select class="inp" data-link="${i}.open" aria-label="열기 방식">${opts([['default', '기본 방식'], ['tab', '새 창'], ['browser', '브라우저로'], ['app', '앱 안에서']], l.open || 'default')}</select><button class="btn sm danger" data-act="linkDel" data-i="${i}" aria-label="삭제">${ic('x')}</button></div>`).join('')}
       <div class="btns"><button class="btn" data-act="linkAdd">${ic('plus')}링크 추가</button><button class="btn sm" data-act="linkReset">기본값으로</button></div></section>`;
-    T.auto = A.autoCard ? A.autoCard() : '';
+    T.auto = (A.autoCard ? A.autoCard() : '') + (A.quoteCard ? A.quoteCard() : '');
     T.sync = `<section class="card" id="syncCard">${syncCard()}</section>
       <section class="card"><h2>백업 / 복원</h2><p class="hint">동기화를 쓰더라도 정기적으로 백업 파일을 받아두세요. (브라우저 데이터 삭제, 로그인 문제에 대비)</p>
       <label class="chk"><input type="checkbox" id="expImg" checked> 매매 사유의 사진도 백업에 포함 (파일이 커질 수 있습니다)</label>

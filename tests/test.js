@@ -538,6 +538,19 @@ t('수집 지연 판정: 평일 19:00 수집이 20:30까지 안 됐으면 지연
   const u = SM.data.issueUrl('{"stocks":[]}', { now: true }), u2 = SM.data.issueUrl('{"stocks":[]}');
   assert.ok(/title=.*%EC%A7%80%EA%B8%88/.test(u)); assert.ok(decodeURIComponent(u.split('title=')[1].split('&')[0]).startsWith('수집 대상 반영')); assert.equal(decodeURIComponent(u2.split('title=')[1].split('&')[0]), '수집 대상 반영');
 });
+t('실시간 현재가: 주소 정리(https만), 응답 한 건 반영·더 최신 값 유지·표시 문구', () => {
+  assert.equal(SM.cleanQuoteUrl(' https://q.example.workers.dev/ '), 'https://q.example.workers.dev'); assert.equal(SM.cleanQuoteUrl('http://q.example.dev'), ''); assert.equal(SM.cleanQuoteUrl('https://u:p@q.example.dev'), ''); assert.equal(SM.cleanQuoteUrl('abc'), ''); assert.equal(SM.cleanQuoteUrl(''), '');
+  assert.equal(SM.normalizeState({ settings: { quoteUrl: 'https://a.b/c/' } }).settings.quoteUrl, 'https://a.b/c'); assert.equal(SM.normalizeState({ settings: { quoteUrl: 'ftp://x' } }).settings.quoteUrl, ''); assert.equal(SM.normalizeState({}).settings.quoteUrl, '');
+  const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' });
+  assert.ok(SM.applyLivePrice(st, { price: 191100, time: '2026-11-30T14:32:10+09:00' })); assert.equal(st.price, 191100); assert.equal(st.priceAt, '2026-11-30'); assert.equal(st.priceSrc, 'live'); assert.equal(st.priceTime, '14:32');
+  assert.ok(!SM.applyLivePrice(st, { price: 191100, time: '2026-11-30T14:32:50+09:00' })); // 같은 분은 변화 없음
+  assert.ok(SM.applyLivePrice(st, { price: 190500, time: '2026-11-30T14:35:00+09:00' })); assert.equal(st.price, 190500);
+  assert.match(SM.priceNote(st, '2026-11-30').text, /실시간 11-30 14:35/);
+  assert.ok(!SM.applyLivePrice(st, { price: 100, time: '2026-11-27T15:30:00+09:00' })); // 더 오래된 시세는 무시
+  assert.ok(!SM.applyLivePrice(st, { price: 0, time: '2026-11-30T14:35:00+09:00' })); assert.ok(!SM.applyLivePrice(st, null));
+  assert.ok(SM.applyAutoPrice(st, 191100, '2026-11-30')); assert.equal(st.priceSrc, 'auto'); // 같은 날 공식 종가가 오면 실시간 값을 대체
+  SM.setPrice(st, 123); assert.equal(st.priceSrc, 'manual'); assert.equal(st.priceTime, '');
+});
 t('종목에 전략 기록: 새 종목은 strats 빈 배열, 매수에 strat 저장, addStrat는 같은 전략이면 갱신·사이클 누적', () => {
   const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); assert.deepEqual(st.strats, []);
   const lot = SM.addLot(st, { date: '2025-03-03', qty: 3, price: 100, strat: { id: 's1', name: '전략A', cycle: '2-1' } }, S); assert.deepEqual(lot.strat, { id: 's1', name: '전략A', cycle: '2-1' });
@@ -1097,3 +1110,17 @@ t('버전 비교', () => {
   assert.equal(SM.compareVersions('1.2.0', '1.2.1'), -1);
   assert.equal(SM.compareVersions('2.0', '1.9.9'), 1);
 });
+
+// 비동기 시험(중계 서버 호출)
+(async () => {
+  try {
+    const mock = (body, ok = true, status = 200) => async () => ({ ok, status, json: async () => body });
+    const r = await SM.data.fetchQuotes('https://q.dev/', ['005930', 'bad', '000660'], { fetch: mock({ ok: true, at: 'x', quotes: [{ code: '005930', price: 191100 }, { code: '000660', price: 0 }], failed: ['000660'] }) });
+    assert.deepEqual(Object.keys(r.quotes), ['005930']); assert.deepEqual(r.failed, ['000660']);
+    await assert.rejects(SM.data.fetchQuotes('https://q.dev', ['005930'], { fetch: mock({ ok: false, error: '허용되지 않은 주소입니다' }, false, 403) }), /허용되지 않은/);
+    await assert.rejects(SM.data.fetchQuotes('https://q.dev', ['005930'], { fetch: async () => { throw new Error('net'); } }), /연결하지 못했/);
+    let url = ''; await SM.data.fetchQuotes('https://q.dev/', ['005930', '000660'], { fetch: async (u) => { url = u; return { ok: true, status: 200, json: async () => ({ ok: true, quotes: [], failed: [] }) }; } });
+    assert.equal(url, 'https://q.dev/?codes=005930%2C000660');
+    console.log('✓ 실시간 현재가: 중계 서버 응답 정리·오류 메시지·요청 주소');
+  } catch (e) { console.log('✗ 실시간 현재가 서버 호출', e.message); process.exitCode = 1; }
+})();

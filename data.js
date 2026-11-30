@@ -118,6 +118,20 @@
     }
     return { late: false };
   };
+  // 실시간 현재가: 중계 서버(Cloudflare Worker)에서 종목코드로 시세를 받음. 반환 {quotes: {코드: {...}}, failed: [...], at}
+  D.fetchQuotes = async (base, codes, opt) => {
+    const list = [...new Set((codes || []).map((c) => String(c).trim().toUpperCase()).filter((c) => /^[0-9A-Z]{6}$/.test(c)))];
+    if (!list.length) return { quotes: {}, failed: [], at: '' };
+    const f = (opt && opt.fetch) || (typeof fetch === 'function' ? fetch : null); if (!f) throw new Error('이 환경에서는 시세를 받을 수 없습니다');
+    const ac = typeof AbortController === 'function' ? new AbortController() : null, to = ac ? setTimeout(() => ac.abort(), (opt && opt.timeoutMs) || 12000) : 0;
+    let res; try { res = await f(`${String(base).replace(/\/+$/, '')}/?codes=${encodeURIComponent(list.join(','))}`, { cache: 'no-store', signal: ac ? ac.signal : undefined }); }
+    catch (e) { throw new Error(e && e.name === 'AbortError' ? '시세 서버가 응답하지 않습니다(12초)' : '시세 서버에 연결하지 못했습니다. 주소와 인터넷 연결을 확인하세요'); }
+    finally { if (to) clearTimeout(to); }
+    let j; try { j = await res.json(); } catch (e) { throw new Error('시세 서버 응답을 읽지 못했습니다(주소가 맞는지 확인)'); }
+    if (!res.ok || !j || j.ok === false) throw new Error((j && j.error) || `시세 서버 오류(HTTP ${res.status})`);
+    const quotes = {}; for (const q of j.quotes || []) if (q && q.code && q.price > 0) quotes[q.code] = q;
+    return { quotes, failed: Array.isArray(j.failed) ? j.failed : list.filter((c) => !quotes[c]), at: j.at || '' };
+  };
   // 앱의 종목 목록 → 자동 수집 대상 JSON (국내 6자리 코드만)
   D.watchJson = (stocks, opt) => JSON.stringify(Object.assign(typeof opt === 'number' ? { years: opt } : Object.assign(opt && opt.years ? { years: opt.years } : {}, opt && opt.from ? { from: opt.from } : {}, opt && opt.to ? { to: opt.to } : {}), { stocks: stocks.filter((s) => s.market === 'KR' && /^[0-9A-Z]{6}$/.test(String(s.code || '').trim()) && s.collect !== false).map((s) => ({ code: String(s.code).trim(), name: s.name })) }), null, 2);
 })(typeof globalThis !== 'undefined' ? globalThis : this);

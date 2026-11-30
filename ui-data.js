@@ -81,6 +81,37 @@
   // “지금 수집” 버튼: 저장소의 현재 수집 목록 그대로 이슈 화면을 열어 Create 한 번으로 수집을 바로 실행(토큰 없음)
   function nowUrl() { const c = A.collect; if (!c || !c.raw) return null; const u = D.issueUrl(JSON.stringify(c.raw, null, 2), { now: true }); return u && !u.tooLong ? u : null; }
   function nowBtn() { const u = nowUrl(); return u ? `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${ic('download')}지금 수집 (Create 한 번)${ic('ext')}</a>` : ''; }
+  /* ---------- 실시간 현재가(선택): 중계 서버 주소 등록, 현재가 새로고침 ---------- */
+  A.quotes = { at: '', map: {}, busy: false }; // 마지막으로 받은 시세(아침 체크리스트의 갭 확인에도 씀)
+  const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  A.quoteCard = () => {
+    const url = A.getState().settings.quoteUrl || '';
+    return `<section class="card" id="quoteCard" data-tone="sky"><h2>실시간 현재가 <small class="muted">선택 · 눌렀을 때만 조회</small></h2>
+      <p class="hint">브라우저 앱은 네이버 시세를 직접 받을 수 없어서, 내 무료 중계 서버(Cloudflare Worker)를 한 번 만들어 주소를 넣으면 홈·종목 화면의 <b>⟳ 실시간</b> 버튼으로 보유·관심 종목의 현재가를 갱신할 수 있습니다. 키·로그인은 필요 없고 시세 조회만 합니다. 비공식 주소를 쓰므로 바뀌면 동작하지 않을 수 있고, 주문 전에는 증권사 화면으로 확인하세요.</p>
+      <label class="sg"><span>중계 서버 주소 (https://…workers.dev)</span><input class="inp" data-change="quoteUrl" value="${esc(url)}" placeholder="https://quote.내계정.workers.dev" inputmode="url" autocapitalize="off"></label>
+      <div class="btns"><button class="btn primary" type="button" data-act="quoteTest" ${url ? '' : 'disabled'}>연결 시험 (삼성전자)</button><button class="btn" type="button" data-act="quoteCopyCode">${ic('note')}Worker 코드 복사</button></div>
+      <details class="box"><summary>설치 방법 (처음 한 번, 약 5분)</summary><ol class="steps"><li>cloudflare.com 에서 무료 가입 → <b>Workers &amp; Pages</b> → <b>Create</b> → <b>Hello World</b> 로 Worker 만들기(이름 예: quote).</li><li><b>Edit code</b> 를 열고 안의 코드를 모두 지운 뒤, 위 <b>Worker 코드 복사</b>로 복사한 내용을 붙여 넣고 <b>Deploy</b>.</li><li>(권장) Worker 설정 › Variables 에 <code>ALLOW_ORIGIN</code> = 이 앱 주소(예: https://내계정.github.io)를 넣으면 내 앱에서만 응답합니다.</li><li>Worker 주소(…workers.dev)를 위 칸에 붙여 넣고 <b>연결 시험</b>을 눌러 삼성전자 현재가가 나오면 완료입니다.</li></ol></details></section>`;
+  };
+  // 보유·관심 국내 종목(또는 지정한 한 종목)의 현재가를 지금 시세로 갱신
+  A.refreshQuotes = async (opt) => {
+    const S = A.getState(), base = S.settings.quoteUrl;
+    if (!base) { A.toast('설정 › 자동 수집에서 실시간 현재가 주소를 먼저 등록하세요', true); return null; }
+    if (A.quotes.busy) return null;
+    const stocks = S.stocks.filter((s) => s.market === 'KR' && /^[0-9A-Z]{6}$/.test(String(s.code || '').trim()) && (!opt || !opt.id || s.id === opt.id));
+    const codes = [...new Set(stocks.map((s) => String(s.code).trim().toUpperCase()))];
+    if (!codes.length) { A.toast('시세를 받을 국내 종목이 없습니다', true); return null; }
+    A.quotes.busy = true; A.toast('현재가를 받는 중…');
+    try {
+      const r = await D.fetchQuotes(base, codes); let n = 0;
+      for (const s of stocks) { const q = r.quotes[String(s.code).trim().toUpperCase()]; if (q) { A.quotes.map[q.code] = q; if (SM.applyLivePrice(s, q)) n++; } }
+      A.quotes.at = new Date().toISOString(); A.save(); A.render();
+      const got = Object.keys(r.quotes).length;
+      A.toast(`현재가 ${got}종목 확인 · ${n}종목 갱신 (${hhmm(new Date())})${r.failed.length ? ` · 못 받음 ${r.failed.length}` : ''}`, got === 0);
+      return r;
+    } catch (e) { A.toast(e.message, true); return null; }
+    finally { A.quotes.busy = false; }
+  };
+  A.changeHandlers.quoteUrl = (el) => { const v = SM.cleanQuoteUrl(el.value); if (el.value.trim() && !v) { A.toast('https:// 로 시작하는 주소를 넣어 주세요', true); return; } A.getState().settings.quoteUrl = v; A.save(); A.toast(v ? '시세 서버 주소를 저장했습니다' : '시세 서버 주소를 지웠습니다'); A.render(); };
   A.autoCard = () => {
     const repo = D.repo();
     const link = (u, t) => (u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t}${ic('ext')}</a>` : t);
@@ -141,6 +172,16 @@
   A.afterRender.settings = fillAutoCard;
 
   Object.assign(A.handlers, {
+    quoteRefresh: (el) => A.refreshQuotes(el && el.dataset && el.dataset.id ? { id: el.dataset.id } : null),
+    quoteTest: async () => {
+      const base = A.getState().settings.quoteUrl; if (!base) return;
+      try { const r = await D.fetchQuotes(base, ['005930']); const q = r.quotes['005930']; if (!q) throw new Error('응답은 왔지만 시세가 없습니다'); A.toast(`연결 성공: ${q.name || '삼성전자'} ${Number(q.price).toLocaleString('en-US')}원 (${q.pct >= 0 ? '+' : ''}${q.pct}%) · ${String(q.time).slice(11, 16)}`); }
+      catch (e) { A.toast('연결 실패: ' + e.message, true); }
+    },
+    quoteCopyCode: async () => {
+      try { const t = await (await fetch('tools/quote-worker.mjs', { cache: 'no-store' })).text(); if (!/parseNaverBasic/.test(t)) throw new Error('코드를 읽지 못했습니다'); await navigator.clipboard.writeText(t); A.toast('Worker 코드를 복사했습니다. Cloudflare 에서 붙여 넣으세요'); }
+      catch (e) { A.toast('자동 복사에 실패했습니다. 저장소의 tools/quote-worker.mjs 파일을 열어 전체를 복사하세요', true); }
+    },
     autoTab: (el) => { ui.autoTab = el.dataset.v; fillAuto(false); },
     autoRefresh: () => { D.clear(); const b = document.getElementById('autoBody'); if (b) b.innerHTML = '<p class="muted">불러오는 중…</p>'; fillAuto(true); },
     autoToBt: (el) => { ui.view = 'backtest'; A.render(); window.scrollTo(0, 0); if (A.btUseRepo) A.btUseRepo(el.dataset.code); },
