@@ -1,6 +1,111 @@
 {
- "updatedAt": "2026-11-30T23:54:20.705Z",
+ "updatedAt": "2026-12-01T10:06:19.451Z",
  "items": [
+  {
+   "date": "2026-12-01",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261201000371",
+   "by": "최정현",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000371"
+  },
+  {
+   "date": "2026-12-01",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261201000315",
+   "by": "박현아",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000315"
+  },
+  {
+   "date": "2026-12-01",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261201000261",
+   "by": "송형철",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000261"
+  },
+  {
+   "date": "2026-12-01",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261201000190",
+   "by": "한재필",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000190"
+  },
+  {
+   "date": "2026-12-01",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261201000168",
+   "by": "이상원",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000168"
+  },
+  {
+   "date": "2026-12-01",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261201000148",
+   "by": "한희구",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000148"
+  },
+  {
+   "date": "2026-12-01",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261201000136",
+   "by": "이기조",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000136"
+  },
+  {
+   "date": "2026-12-01",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261201000123",
+   "by": "이상희",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000123"
+  },
+  {
+   "date": "2026-12-01",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261201000101",
+   "by": "황이태",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000101"
+  },
+  {
+   "date": "2026-12-01",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261201000099",
+   "by": "허노익",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000099"
+  },
+  {
+   "date": "2026-12-01",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261201000098",
+   "by": "이길성",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000098"
+  },
+  {
+   "date": "2026-12-01",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261201000088",
+   "by": "최주원",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000088"
+  },
+  {
+   "date": "2026-12-01",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261201000072",
+   "by": "이동우",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000072"
+  },
+  {
+   "date": "2026-12-01",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261201000050",
+   "by": "오하나",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000050"
+  },
+  {
+   "date": "2026-12-01",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261201000046",
+   "by": "한상욱",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000046"
+  },
   {
    "date": "2026-12-01",
    "title": "임원ㆍ주요주주특정증권등소유상황보고서",
@@ -945,111 +1050,6 @@
    "rcpNo": "20260814003950",
    "by": "박태훈",
    "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814003950"
-  },
-  {
-   "date": "2026-08-14",
-   "title": "[기재정정]임원ㆍ주요주주특정증권등소유상황보고서",
-   "rcpNo": "20260814003912",
-   "by": "박태훈",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814003912"
-  },
-  {
-   "date": "2026-08-14",
-   "title": "[기재정정]임원ㆍ주요주주특정증권등소유상황보고서",
-   "rcpNo": "20260814003844",
-   "by": "박태훈",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814003844"
-  },
-  {
-   "date": "2026-08-14",
-   "title": "[기재정정]임원ㆍ주요주주특정증권등소유상황보고서",
-   "rcpNo": "20260814003747",
-   "by": "박태훈",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814003747"
-  },
-  {
-   "date": "2026-08-14",
-   "title": "반기보고서 (2026.06)",
-   "rcpNo": "20260814003699",
-   "by": "삼성전자",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814003699"
-  },
-  {
-   "date": "2026-08-14",
-   "title": "[기재정정]임원ㆍ주요주주특정증권등소유상황보고서",
-   "rcpNo": "20260814003672",
-   "by": "박태훈",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814003672"
-  },
-  {
-   "date": "2026-08-14",
-   "title": "동일인등출자계열회사와의상품ㆍ용역거래변경",
-   "rcpNo": "20260814003549",
-   "by": "삼성전자",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814003549"
-  },
-  {
-   "date": "2026-08-14",
-   "title": "동일인등출자계열회사와의상품ㆍ용역거래변경",
-   "rcpNo": "20260814003162",
-   "by": "삼성전자",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814003162"
-  },
-  {
-   "date": "2026-08-14",
-   "title": "동일인등출자계열회사와의상품ㆍ용역거래변경",
-   "rcpNo": "20260814003055",
-   "by": "삼성전자",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814003055"
-  },
-  {
-   "date": "2026-08-14",
-   "title": "지급수단별ㆍ지급기간별지급금액및분쟁조정기구에관한사항",
-   "rcpNo": "20260814002809",
-   "by": "삼성전자",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814002809"
-  },
-  {
-   "date": "2026-08-11",
-   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
-   "rcpNo": "20260811000285",
-   "by": "여명구",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260811000285"
-  },
-  {
-   "date": "2026-08-11",
-   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
-   "rcpNo": "20260811000011",
-   "by": "손영수",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260811000011"
-  },
-  {
-   "date": "2026-08-10",
-   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
-   "rcpNo": "20260810000353",
-   "by": "박상권",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260810000353"
-  },
-  {
-   "date": "2026-08-10",
-   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
-   "rcpNo": "20260810000256",
-   "by": "허길영",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260810000256"
-  },
-  {
-   "date": "2026-08-10",
-   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
-   "rcpNo": "20260810000227",
-   "by": "강석채",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260810000227"
-  },
-  {
-   "date": "2026-08-10",
-   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
-   "rcpNo": "20260810000078",
-   "by": "이상우",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260810000078"
   }
  ]
 }
