@@ -449,7 +449,7 @@ async function run(opt = {}) {
   const step = async (code, kind, enabled, skipMsg, fn) => {
     const st = (status.stocks[code] = status.stocks[code] || {});
     if (!want(kind)) { st[kind] = (readJSON(path.join(dir, 'status.json'), {}).stocks || {})[code]?.[kind] || { skipped: '이번 실행에서 제외' }; return; }
-    if (!enabled) { st[kind] = { skipped: skipMsg }; return; }
+    if (!enabled) { const prev = (readJSON(path.join(dir, 'status.json'), {}).stocks || {})[code]?.[kind]; st[kind] = prev && prev.ok ? Object.assign({}, prev, { skipped: skipMsg }) : { skipped: skipMsg }; return; } // 최근에 받아서 건너뛸 때는 이전 ‘받음’ 기록을 지우지 않음(앱이 재무 그래프 등을 숨기지 않게)
     attempts++;
     try { const info = await fn(); st[kind] = Object.assign({ ok: true, at: new Date().toISOString() }, info); log(`  ${kind}: 성공 ${info.msg || ''}`); }
     catch (e) { failures++; st[kind] = { ok: false, at: new Date().toISOString(), error: mask(e.message || e) }; log(`  ${kind}: 실패 ${mask(e.message || e)}`); }

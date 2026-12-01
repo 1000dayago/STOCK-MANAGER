@@ -152,6 +152,7 @@ const KEYS = { DATA_GO_KR_KEY: 'pub+key/with=chars', DART_API_KEY: 'dartSecret12
     assert.equal(r2.failures, 0);
     assert(!f2.calls.some((u) => u.includes('corpCode.xml')), '고유번호 재다운로드');
     assert(!f2.calls.some((u) => u.includes('fnlttSinglAcnt')), '재무 6일 이내 재수집');
+    const st2 = JSON.parse(fs.readFileSync(path.join(dir, 'status.json'), 'utf8')).stocks['015760'].fin; assert(st2.ok === true && /최근에 수집/.test(st2.skipped), '건너뛰어도 이전 ‘받음’ 기록 유지: ' + JSON.stringify(st2));
     assert(f2.calls.find((u) => u.includes('apis.data.go.kr')).includes('beginBasDt=20260107'), '마지막 날짜부터 이어받기');
     assert.equal(fs.readFileSync(path.join(dir, 'prices', '015760.csv'), 'utf8').trim().split('\n').length, 5);
   });

@@ -86,7 +86,7 @@
     const code = String(st.code || '').trim();
     if (st.market !== 'KR' || !/^[0-9A-Z]{6}$/.test(code)) return null;
     const c = A.collect, info = c && c.status && c.status.stocks && c.status.stocks[code];
-    if (c && c.loaded && c.status && !(info && info.fin && info.fin.ok)) return null; // 재무 수집이 안 된 종목은 요청하지 않음(404 방지)
+    if (c && c.loaded && c.status && !(info && info.fin && (info.fin.ok || /최근에 수집/.test(info.fin.skipped || '')))) return null; // 재무 수집이 안 된 종목은 요청하지 않음(404 방지). ‘최근에 수집함’으로 건너뛴 종목은 파일이 있음
     try { const d = await SM.data.fin(code); return d && Array.isArray(d.quarters) && d.quarters.length ? d.quarters : null; } catch (e) { return null; }
   }
   // 이슈(유상증자·무상증자·감자·분할/병합·합병/분할·CB): 수집된 DART 주요사항보고 + 가격에서 감지한 액면분할(보정) 내역
