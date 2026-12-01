@@ -805,6 +805,23 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('홈의 매수 후보(종목·전략)를 누르면 시뮬레이션으로 이동해 그 종목·전략의 차트를 보여 줌', await page.evaluate(() => SM.app.ui.view === 'backtest' && SM.app.ui.bt.strategyId === 'seed-k-bb' && /003490/.test(SM.app.ui.bt.datasetId)));
         await page.evaluate((k) => { const b = SM.app.ui.bt, o = JSON.parse(k); b.datasetId = o.ds; b.strategyId = o.sid; b.cfg = o.cfg; b.result = null; SM.app.ui.view = 'backtest'; SM.app.render(); }, keepBt);
       }
+      { // 전략 따라하기: 홈 카드(시작일부터 한 계좌 시뮬레이션) — 추가 창, 계좌·내일 주문·보유, 시작일로 차트 열기
+        await page.evaluate(() => { const A = SM.app; A.getState().follows = []; A.save(); A.ui.view = 'home'; A.render(); window.scrollTo(0, 0); });
+        await page.waitForSelector('#followCard [data-act=folAdd]');
+        ok('홈에 ‘전략 따라하기’ 카드와 추가 버튼이 있음(처음엔 안내 문구)', /시작일부터/.test(await page.textContent('#followCard')));
+        await page.click('#followCard [data-act=folAdd]'); await page.waitForSelector('#mform [name=sid]');
+        ok('추가 창: 전략·시작일·총 자금·1회 금액·동시 보유·종목당 한도', (await page.$$eval('#mform input, #mform select', (e) => e.map((x) => x.name))).join() === 'sid,start,capital,qty,maxStocks,perStock');
+        await page.selectOption('#mform [name=sid]', 'seed-k-bb'); await page.fill('#mform [name=start]', '2026-01-02'); await page.click('#mform button[type=submit]');
+        await page.waitForFunction(() => /시뮬레이션 계좌/.test((document.getElementById('followCard') || {}).textContent || ''), null, { timeout: 30000 });
+        const ft = await page.textContent('#followCard');
+        ok('따라하기 계산: 시뮬레이션 계좌·현금·내일 매수·내일 매도·시뮬레이션 보유가 보임', /현금/.test(ft) && /내일 매수/.test(ft) && /내일 매도/.test(ft) && /시뮬레이션 보유/.test(ft), ft.slice(0, 160));
+        ok('따라하기 설정이 저장됨(시작일·1회 금액)', await page.evaluate(() => { const f = SM.app.getState().follows[0]; return f && f.sid === 'seed-k-bb' && f.start === '2026-01-02' && f.qty === 1000000; }));
+        const keepBt2 = await page.evaluate(() => { const b = SM.app.ui.bt; return JSON.stringify({ ds: b.datasetId, sid: b.strategyId, cfg: b.cfg }); });
+        await page.evaluate(() => SM.app.handlers.sgOpenSim({ dataset: { code: '003490', sid: 'seed-k-bb', from: '2026-01-02' } }));
+        await page.waitForSelector('#chartHost canvas.stockchart', { timeout: 20000 });
+        ok('따라하기 줄에서 열면 시뮬레이션 시작일이 따라하기 시작일로 맞춰짐(차트 B·S가 같은 기준)', await page.evaluate(() => SM.app.ui.bt.cfg.from === '2026-01-02' && SM.app.ui.bt.strategyId === 'seed-k-bb'));
+        await page.evaluate((k) => { const A = SM.app, b = A.ui.bt, o = JSON.parse(k); b.datasetId = o.ds; b.strategyId = o.sid; b.cfg = o.cfg; b.result = null; A.getState().follows = []; A.save(); A.ui.view = 'backtest'; A.render(); }, keepBt2);
+      }
       { // 종목 일괄 비교: 데이터가 둘 이상이면 표 한 장(이익 종목 수·중앙값·뒤 구간·단순 보유)
         await page.waitForSelector('.cndbox.buy');
         await page.evaluate(() => { const o = SM.app.ui.bt.cfg, r = SM.app.ui.bt.repo && SM.app.ui.bt.repo.cache['003490']; const d = JSON.parse(JSON.stringify(r.data)); const ds = JSON.parse(localStorage.getItem('stockmgr.datasets') || '{}'); ds.extra1 = { name: '추가 종목(테스트)', market: 'KR', added: Date.now(), data: d }; localStorage.setItem('stockmgr.datasets', JSON.stringify(ds)); SM.app.render(); void o; });

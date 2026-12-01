@@ -1118,7 +1118,70 @@
   Object.assign(A.handlers, { todoRefresh: () => A.fillTodo(true) });
   const setNum = (k) => (el) => { const S = A.getState(), v = Math.max(0, Math.round(Number(el.value) || 0)); S.settings[k] = v; A.save(); setTimeout(() => A.fillTodo(false), 0); }; // 입력 칸이 포커스를 잃는 중에 다시 그리면 오류가 나므로 한 박자 늦춤
   Object.assign(A.changeHandlers, { todoBudget: setNum('todoBudget'), todoPer: setNum('todoPer') });
-  A.afterRender.home = () => { A.fillSignals(); A.fillTodo(false); };
+  A.afterRender.home = () => { A.fillSignals(); A.fillTodo(false); A.fillFollow(false); };
+  /* ---------- 전략 따라하기: 시작일부터 한 계좌(총 자금·동시 보유·종목당 한도)로 시뮬레이션해 차트의 B·S와 같은 ‘내일 주문’을 보여 줌 ---------- */
+  const fol = { res: {}, at: 0, busy: false, key: '' };
+  const folName = (f) => { const sv = strategies().find((x) => x.id === f.sid); return sv ? shortName(sv) : '(지운 전략)'; };
+  const won = (v) => fmtNum(Math.round(v), 0);
+  const myQty = (code) => { const S = A.getState(), st = S.stocks.find((x) => !x.watch && String(x.code || '').trim() === code); return st ? SM.stockSummary(st, S.settings).qty : 0; };
+  function folHtml() {
+    const S = A.getState(), list = S.follows || [];
+    let h = `<section class="card follow" data-tone="violet"><div class="row between wrap"><h2>전략 따라하기 <small class="muted">시작일부터 한 계좌로 시뮬레이션</small></h2><span class="row gap">${list.length ? `<button class="btn sm" data-act="folRefresh" ${fol.busy ? 'disabled' : ''}>${fol.busy ? '계산 중…' : '다시 계산'}</button>` : ''}${list.length < 3 ? '<button class="btn sm primary" data-act="folAdd">＋ 따라하기</button>' : ''}</span></div>`;
+    if (!list.length) return h + `<p class="hint">전략 하나를 골라 오늘부터 ‘그 전략대로만’ 사고팔면, 앱이 같은 시작일·같은 자금으로 시뮬레이션해서 차트의 매수(B)·매도(S)와 똑같은 <b>내일 할 주문</b>(살 종목·수량, 팔 종목·이유)과 시뮬레이션 계좌의 보유를 보여 줍니다. 오늘 할 일과 달리 시뮬레이션이 10년 전부터가 아니라 내가 시작한 날부터 돌아서 ‘이미 보유 중’ 같은 엇갈림이 없습니다. 최대 3개.</p></section>`;
+    for (const f of list) {
+      const r = fol.res[f.id], tag = `<b>${esc(folName(f))}</b>`;
+      h += `<div class="fol"><div class="folh"><div>${tag}<small class="muted"> · ${esc(f.start)}부터 · 자금 ${won(f.capital)}원 · 1회 ${won(f.qty)}원 · 최대 ${f.maxStocks || '제한 없음'}종목</small></div><button class="btn sm danger" data-act="folDel" data-id="${esc(f.id)}" aria-label="따라하기 삭제">삭제</button></div>`;
+      if (!r) { h += `<p class="muted">${fol.busy ? '계산 중…' : '아직 계산하지 않았습니다.'}</p></div>`; continue; }
+      if (r.error) { h += `<p class="hint warn">${esc(r.error)}</p></div>`; continue; }
+      const open = (code, inner, cls) => `<div class="sitem clk ${cls || ''}" data-act="sgOpenSim" data-code="${esc(code)}" data-sid="${esc(f.sid)}" data-from="${esc(f.start)}" title="같은 시작일로 시뮬레이션 차트 보기">${inner}</div>`;
+      h += `<div class="cards small"><div class="stat"><span>시뮬레이션 계좌</span><b class="${r.ret >= 0 ? 'up' : 'down'}">${won(r.value)}원</b><small>${r.ret >= 0 ? '+' : ''}${(r.ret * 100).toFixed(1)}% · ${esc(r.last)} 종가 기준</small></div><div class="stat"><span>현금</span><b>${won(r.cash)}원</b><small>보유 ${r.holdings.length}종목 · 끝난 매매 ${r.closedN}건(이익 ${r.wins})</small></div></div>`;
+      h += `<h4 class="tsub buy">내일 매수 <small class="muted">${r.buys.length ? r.buys.filter((b) => !b.blocked.length).length + '건' : '없음'}</small></h4>`;
+      if (r.buys.length) h += `<div class="slist">${r.buys.map((b) => open(b.code, `<div class="s1"><b>${esc(b.name)}</b><span class="amt">${fmtNum(b.qty, 0)}주 · 약 ${won(b.amt)}원</span></div><div class="s2"><span class="chip off">종가 ${fmtNum(b.close, 0)}</span>${b.held ? '<span class="chip neu">추가 매수</span>' : ''}${b.blocked.length ? `<span class="chip warnc">못 삼: ${esc(b.blocked.join(', '))}</span>` : ''}</div>`, b.blocked.length ? 'dim' : '')).join('')}</div>`;
+      h += `<h4 class="tsub sell">내일 매도 <small class="muted">${r.sells.length ? r.sells.length + '건' : '없음'}</small></h4>`;
+      if (r.sells.length) h += `<div class="slist">${r.sells.map((x) => open(x.code, `<div class="s1"><b>${esc(x.name)}</b><span class="amt">${fmtNum(x.qty, 0)}주</span></div><div class="s2"><span class="chip off">종가 ${fmtNum(x.close, 0)}</span>${myQty(x.code) ? `<span class="chip neu">내 보유 ${fmtNum(myQty(x.code), 0)}주</span>` : '<span class="chip warnc">내 계좌엔 없음</span>'}</div><div class="s3">${esc(x.why)} — ${esc(x.text)}</div>`)).join('')}</div>`;
+      h += `<h4 class="tsub">시뮬레이션 보유 <small class="muted">${r.holdings.length ? r.holdings.length + '종목' : '없음'}</small></h4>`;
+      if (r.holdings.length) h += `<div class="slist">${r.holdings.map((x) => open(x.code, `<div class="s1"><b>${esc(x.name)}</b><span class="chip ${x.ret >= 0 ? 'up' : 'down'}">${(x.ret * 100).toFixed(1)}%</span></div><div class="s2"><span class="chip off">${fmtNum(x.qty, 0)}주 · 평단 ${fmtNum(Math.round(x.avg), 0)}</span><span class="chip off">${esc(x.first)} 매수${x.lots > 1 ? ` 외 ${x.lots - 1}회` : ''}</span>${myQty(x.code) ? `<span class="chip neu">내 보유 ${fmtNum(myQty(x.code), 0)}주</span>` : '<span class="chip warnc">내 계좌엔 없음</span>'}</div>`)).join('')}</div>`;
+      h += `</div>`;
+    }
+    return h + `<p class="hint">체결은 신호 다음 날 시가 가정이라 실제 가격과 조금 다릅니다. 줄을 누르면 같은 시작일의 시뮬레이션 차트(B·S)를 엽니다. 주문을 빠뜨리면 시뮬레이션 계좌와 내 계좌가 벌어지니 ‘내 계좌엔 없음’ 표시를 확인하세요. 과거 시험값이 앞으로를 보장하지 않습니다.</p></section>`;
+  }
+  A.fillFollow = async (force) => {
+    const el = document.getElementById('followCard'); if (!el) return;
+    const S = A.getState(), list = S.follows || [], key = JSON.stringify(list);
+    const paint = () => { const e2 = document.getElementById('followCard'); if (e2) { e2.innerHTML = folHtml(); if (A.compactHints) A.compactHints(e2); } };
+    if (!list.length) { fol.res = {}; return paint(); }
+    if (!force && fol.key === key && Date.now() - fol.at < 300000) return paint();
+    if (fol.busy) return paint(); fol.busy = true; paint();
+    try {
+      seedStrategies(); await A.btRepoInit(); await A.btMarketLoad(); const items = [];
+      for (const w of repo.list || []) { const c = await A.btRepoLoad(w.code); if (c && c.data) items.push({ code: w.code, name: w.name, data: c.data }); await new Promise((r) => setTimeout(r, 0)); }
+      const res = {};
+      for (const f of list) { const sv = strategies().find((x) => x.id === f.sid); res[f.id] = !sv || !sv.cfg ? { error: '전략을 찾을 수 없습니다(지웠거나 이름이 바뀜). 삭제 후 다시 추가하세요.' } : SM.followPlan(items, sv.cfg, f, S.settings); await new Promise((r) => setTimeout(r, 0)); }
+      fol.res = res; fol.key = key; fol.at = Date.now();
+    } catch (e) { fol.res = {}; list.forEach((f) => { fol.res[f.id] = { error: '계산하지 못했습니다: ' + (e.message || e) }; }); }
+    fol.busy = false; paint();
+  };
+  Object.assign(A.handlers, {
+    folRefresh: () => A.fillFollow(true),
+    folAdd: () => {
+      const S = A.getState(), list = strategies().filter((x) => x.cfg && x.folder !== SM.CAUTION_FOLDER && (x.cfg.market || 'KR') === 'KR'), today = (repo.list && repo.list.length && (A.collect && A.collect.status && A.collect.status.updatedAt || '').slice(0, 10)) || todayStr();
+      const ord = list.slice().sort((a, b) => (headOf(b) == null ? -1e9 : headOf(b)) - (headOf(a) == null ? -1e9 : headOf(a)));
+      A.openModal(`<h3>전략 따라하기 추가</h3><p class="hint">고른 전략을 시작일부터 한 계좌로 시뮬레이션합니다. 시작일은 보통 오늘(앞으로 이 전략대로만 사고팔 날)로 두세요. 지난 날짜로 하면 그날부터 따랐다면 어땠을지 볼 수 있습니다.</p>
+        <label>전략<select name="sid">${ord.map((x) => `<option value="${esc(x.id)}">${esc(shortName(x))}${headOf(x) != null ? ` · ${fmtAvg(headOf(x))}` : ''}</option>`).join('')}</select></label>
+        <label>시작일<input name="start" type="date" value="${esc(today)}" required></label>
+        <label>총 자금(원)<input name="capital" inputmode="numeric" value="10000000"></label>
+        <label>1회 매수 금액(원)<input name="qty" inputmode="numeric" value="1000000"><small class="muted">전략의 추가 매수 규칙도 같은 비율로 바뀝니다</small></label>
+        <label>동시 보유 최대 종목 수<input name="maxStocks" inputmode="numeric" value="10"></label>
+        <label>종목당 한도(원, 0 = 없음)<input name="perStock" inputmode="numeric" value="3000000"></label>
+        <div class="btns"><button class="btn primary" type="submit">추가</button><button class="btn" type="button" data-act="closeModal">취소</button></div>`, (fd) => {
+        const n = (k, d) => { const v = Number(String(fd.get(k) || '').replace(/,/g, '')); return Number.isFinite(v) && v >= 0 ? v : d; }, start = String(fd.get('start') || '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return toast('시작일을 확인하세요', true);
+        S.follows = (S.follows || []).concat([{ id: SM.uid(), sid: String(fd.get('sid')), start, capital: n('capital', 10000000) || 10000000, qty: n('qty', 1000000) || 1000000, maxStocks: Math.floor(n('maxStocks', 10)), perStock: n('perStock', 0), created: Date.now() }]).slice(0, 3);
+        A.save(); A.closeModal(); toast('따라하기를 추가했습니다. 계산 중…'); A.fillFollow(true);
+      });
+    },
+    folDel: (el) => { const S = A.getState(), f = (S.follows || []).find((x) => x.id === el.dataset.id); if (!f || !confirm(`“${folName(f)}” 따라하기를 지울까요?`)) return; S.follows = S.follows.filter((x) => x.id !== f.id); A.save(); delete fol.res[f.id]; A.fillFollow(true); },
+  });
   A.afterRender.stocks = ((o) => function () { if (o) o(); A.fillSignals(); })(A.afterRender.stocks);
   A.cfgTexts = cfgTexts;
   // 저장된 전략(sv)을 종목에 기록(설정 사본 + 조건 문장)하고 {id, name} 반환 — 매수 등록 때 ‘참고 전략’ 선택과 ‘＋ 전략 연결’이 같이 씀
@@ -1738,7 +1801,7 @@
   A.handlers.sgOpenSim = async (el) => {
     const code = el.dataset.code, sv = strategies().find((x) => x.id === el.dataset.sid);
     if (!sv || !sv.cfg) return toast('저장된 전략을 찾을 수 없습니다', true);
-    A.ui.view = 'backtest'; bt.simTab = 'bt'; bt.datasetId = repoId(code); bt.cfg = Object.assign(clone(sv.cfg), { from: '', to: '' }); bt.strategyId = sv.id; bt.result = null; bt.val = null; bt.cmp = null; bt.condOpen = ''; bt.wrap = null;
+    A.ui.view = 'backtest'; bt.simTab = 'bt'; bt.datasetId = repoId(code); bt.cfg = Object.assign(clone(sv.cfg), { from: el.dataset.from || '', to: '' }); /* 따라하기에서 열면 시작일부터 */ bt.strategyId = sv.id; bt.result = null; bt.val = null; bt.cmp = null; bt.condOpen = ''; bt.wrap = null;
     A.render(); window.scrollTo(0, 0);
     try { await A.btRepoLoad(code); } catch (e) { /* 아래에서 데이터 없음으로 안내 */ }
     A.render(); await A.handlers.btRun();

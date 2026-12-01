@@ -745,7 +745,8 @@
     let pk = -Infinity, mdd = 0; for (const e of eq) { pk = Math.max(pk, e.v); mdd = Math.min(mdd, e.v - pk); }
     const stocks = items.filter((it) => it.res && !it.res.error).map((it) => { const q = per.get(it.code) || { pnl: 0, n: 0 }, u = unrlBy.get(it.code) || 0; return { code: it.code, name: it.name, n: q.n + open.filter((p) => p.code === it.code).length, pnl: q.pnl, unrl: u, total: q.pnl + u, alone: it.res.summary ? it.res.summary.total : null }; }).sort((a, b) => b.total - a.total);
     const alone = stocks.reduce((a, s) => a + (s.alone || 0), 0);
-    return { capital, equity: eq, total: realized + unrl, realized, unrealized: unrl, ret: (realized + unrl) / capital, mdd, mddPct: mdd / capital, peakUse, avgUse: useSum / dates.length, maxHeld, accepted: accepted.length, rejected, stocks, alone, first: dates[0], last };
+    const positions = accepted.map((p) => ({ code: p.code, name: p.name, buyDate: p.buyDate, qty: p.qty, cost: p.cost, price: p.price, sellDate: p.sellDate, pnl: p.pnlRealized, open: open.includes(p) })); // 계좌가 실제로 산 매수(전략 따라하기용)
+    return { positions, cash, capital, equity: eq, total: realized + unrl, realized, unrealized: unrl, ret: (realized + unrl) / capital, mdd, mddPct: mdd / capital, peakUse, avgUse: useSum / dates.length, maxHeld, accepted: accepted.length, rejected, stocks, alone, first: dates[0], last };
   }
   /* ---------- 실제 매매 vs 시뮬레이션 비교 ----------
      lots: 실제(또는 가상) 매수 [{id, date, price, qty, kind, ret(실제 수익률, 없으면 null), pnl(손익, 현지 통화)}]. 같은 전략을 첫 매수일부터 돌려
@@ -778,6 +779,42 @@
     const d2 = idx < data.c.length - 1 ? truncData(data, idx + 1) : data, c = JSON.parse(JSON.stringify(cfg)); c.from = ''; c.to = '';
     const r = runBacktest(d2, c, settings); if (r.error || !r.lastSignal) return null;
     const ls = r.lastSignal; return { held: ls.held, filled: r.buys.some((b) => b.i === idx), sellAll: ls.sellAll, rest: ls.rest, invested: ls.invested, maxInvest: ls.maxInvest, rules: ls.rules };
+  }
+  /* ---------- 전략 따라하기: 시작일부터 한 계좌로 시뮬레이션해 ‘내일 할 주문’(매수·매도)과 보유 현황을 만듦 ----------
+     items: [{code, name, data}]  cfg: 전략 설정  opt: {start, capital, maxStocks, perStock, qty(1회 매수 금액)}
+     차트(같은 전략·같은 시작일)의 B·S와 맞도록, 매수는 각 종목 시뮬레이션이 마지막 봉에서 ‘내일 산다’고 본 것, 매도는 계좌 보유분에 전략의 매도 조건을 적용한 것 */
+  function followPlan(items, cfg, opt, settings) {
+    opt = opt || {}; const capital = num(opt.capital, 10000000), maxStocks = Math.max(0, Math.floor(num(opt.maxStocks, 10))), perStock = num(opt.perStock, 0), start = opt.start || '';
+    const c0 = JSON.parse(JSON.stringify(cfg)); c0.from = start; c0.to = '';
+    if (num(opt.qty, 0) > 0 && c0.qtyMode === 'amount') { const k = num(opt.qty) / (num(c0.qty, opt.qty) || opt.qty); c0.qty = num(opt.qty); if (num(c0.maxInvest, 0) > 0) c0.maxInvest = num(c0.maxInvest) * k; (c0.rules || []).forEach((r) => { if (num(r.qty, 0) > 0) r.qty = num(r.qty) * k; }); }
+    const runs = []; let last = '';
+    for (const it of items || []) { if (!it || !it.data || !it.data.d || !it.data.d.length || it.data.d[it.data.d.length - 1] < start) continue; let r; try { r = runBacktest(it.data, c0, settings); } catch (e) { r = { error: e.message }; } if (r.error) continue; runs.push({ code: it.code, name: it.name, market: 'KR', data: it.data, res: r }); const ld = it.data.d[it.data.d.length - 1]; if (ld > last) last = ld; }
+    if (!runs.length) return { error: '시작일 이후 계산할 자료가 없습니다(자동 수집 종목·전략 조건 확인).' };
+    const pf = portfolioReplay(runs, { capital, maxStocks, perStock }, settings);
+    const base = { start, last, capital, cfg: c0 };
+    if (pf.error) { if (!/데이터가 없습니다/.test(pf.error)) return { error: pf.error }; Object.assign(base, { cash: capital, total: 0, ret: 0, value: capital, positions: [] }); } else Object.assign(base, { cash: pf.cash, total: pf.total, ret: pf.ret, value: capital + pf.total, positions: pf.positions });
+    const byCode = new Map(runs.map((x) => [x.code, x])), held = new Map();
+    for (const p of base.positions) if (p.open) { if (!held.has(p.code)) held.set(p.code, []); held.get(p.code).push(p); }
+    const holdings = [], sells = [];
+    for (const [code, ps] of held) {
+      const it = byCode.get(code), d = it.data, li = d.c.length - 1, close = d.c[li], qty = ps.reduce((a, p) => a + p.qty, 0), cost = ps.reduce((a, p) => a + p.cost, 0);
+      holdings.push({ code, name: it.name, qty, avg: cost / qty, cost, close, value: qty * close, ret: qty * close / cost - 1, first: ps[0].buyDate, lots: ps.length });
+      const lots = ps.map((p) => ({ date: p.buyDate, qty: p.qty, price: p.price }));
+      let sig = null; try { sig = exitSignalsAt(d, c0, lots, li); } catch (e) { sig = null; }
+      if (sig && sig.signals.length) { let all = false; const dates = new Set(); sig.signals.forEach((x) => { if (x.lots === 'all') all = true; else x.lots.forEach((k) => dates.add(k)); }); const q = lots.filter((l) => all || dates.has(l.date)).reduce((a, l) => a + l.qty, 0); sells.push({ code, name: it.name, qty: q, close, why: [...new Set(sig.signals.map((x) => x.why))].join(' · '), text: [...new Set(sig.signals.map((x) => x.text))].join(' · ') }); }
+    }
+    // 내일 매수: 마지막 봉에 각 종목 시뮬레이션이 산다고 본 규칙 → 계좌 현금·동시 보유 수·종목당 한도 순서대로 적용
+    let cash = base.cash, slots = maxStocks > 0 ? maxStocks - held.size : Infinity; const buys = [];
+    for (const it of runs) {
+      const ls = it.res.lastSignal, li = it.data.c.length - 1; if (!ls || ls.i !== li || it.data.d[li] !== last) continue;
+      const ok = (ls.rules || []).filter((r) => !r.why.length && r.qty > 0); if (!ok.length || ls.sellAll || ls.rest) continue;
+      const r = ok.sort((a, b) => b.qty - a.qty)[0], close = it.data.c[li], amt = r.qty * close, cur = held.has(it.code) ? held.get(it.code).reduce((a, p) => a + p.cost, 0) : 0, why = [];
+      if (!held.has(it.code) && slots <= 0) why.push('동시 보유 종목 수'); if (perStock > 0 && cur + amt > perStock) why.push('종목당 한도'); if (amt > cash) why.push('현금 부족');
+      buys.push({ code: it.code, name: it.name, qty: r.qty, amt, close, held: held.has(it.code), blocked: why });
+      if (!why.length) { cash -= amt; if (!held.has(it.code)) slots--; }
+    }
+    const closed = base.positions.filter((p) => !p.open);
+    return Object.assign(base, { holdings, sells, buys, closedN: closed.length, wins: closed.filter((p) => p.pnl > 0).length, buysTotal: base.positions.length });
   }
   // 종목별로 신호를 묶고(겹치는 전략 수가 많은 순) 총 투자 한도·종목당 한도 안에서 수량을 정해 주문표를 만듦
   // opt: {budget, per, invested, held:Set(코드)}  budget 0이면 한도 없음. 반환 {buys:[{code,name,close,hits,qty,amt,held,cut}], skipped:[{name,reason}], remaining}
@@ -1339,7 +1376,7 @@
   }
   Object.assign(SM, { summarizeMulti });
   SM.market = SM.market || {};
-  Object.assign(SM, { forwardEvents, summarizeForward, entryStatusAt, compareToSim, portfolioReplay, buildOrderSheet, exitSignalsAt, entrySignalsAt, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
+  Object.assign(SM, { followPlan, forwardEvents, summarizeForward, entryStatusAt, compareToSim, portfolioReplay, buildOrderSheet, exitSignalsAt, entrySignalsAt, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
   Object.assign(SM, { dataInfo, detectFlowUnit, parseOHLCV, parseTable, guessFlowCols, mergeFlow, parseDate, splitTable, guessCols, kindOf, analyzeTable, buildDataset, mergeDatasets, sameStockScore, sma, ema, rsi, macd, bollinger, COND_DEFS, runBacktest, runSplitValidation, overlayLines, blankCfg, closeOn, buyHoldFrom, needsFlow });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

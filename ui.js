@@ -236,6 +236,7 @@
     }
     h += `</section>`;
     h += `<div id="todoCard" class="todobox"></div>`; // 오늘 할 일(별도 카드)
+    h += `<div id="followCard"></div>`; // 전략 따라하기(시작일부터 시뮬레이션한 계좌의 내일 주문)
     // 종목 카드
     h += `<div class="row between wrap"><h2 class="sec">내 종목</h2><span class="row gap"><button class="btn sm" data-act="ordEdit" data-kind="held" title="순서를 바꾸고 그룹 이름(자동차·2차전지 등)을 넣습니다">⇅ 순서·그룹</button><button class="btn sm" data-act="addStock">${ic('plus')}종목 추가</button></span></div><div class="scards">`;
     for (const ent of SM.orderedList(state, 'held')) {

@@ -61,7 +61,7 @@
 
   /* ---------- 상태 ---------- */
   function newState() {
-    return { v: 2, updatedAt: 0, settings: DEFAULT_SETTINGS(), stocks: [], layout: { held: [], watch: [] }, strategies: [], seeded: [], stratFolders: [], noteIdx: {}, lastBackupAt: 0 };
+    return { v: 2, updatedAt: 0, settings: DEFAULT_SETTINGS(), stocks: [], layout: { held: [], watch: [] }, strategies: [], seeded: [], stratFolders: [], follows: [], noteIdx: {}, lastBackupAt: 0 };
   }
   function normalizeState(obj) {
     const s = newState();
@@ -91,6 +91,8 @@
     s.strategies = Array.isArray(obj.strategies) ? obj.strategies : [];
     s.stratFolders = Array.isArray(obj.stratFolders) ? [...new Set(obj.stratFolders.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().slice(0, 20)))] : [];
     s.seeded = Array.isArray(obj.seeded) ? obj.seeded.filter((x) => typeof x === 'string') : [];
+    const pos = (v, d) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : d; }; // 전략 따라하기(시작일부터 한 계좌로 시뮬레이션해 내일 주문을 만듦), 최대 3개
+    s.follows = (Array.isArray(obj.follows) ? obj.follows : []).filter((f) => f && typeof f === 'object' && typeof f.sid === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(String(f.start || ''))).slice(0, 3).map((f) => ({ id: String(f.id || uid()), sid: f.sid, start: f.start, capital: pos(f.capital, 10000000), maxStocks: Math.floor(pos(f.maxStocks, 10)), perStock: pos(f.perStock, 3000000), qty: pos(f.qty, 1000000), created: f.created || 0 }));
     s.noteIdx = obj.noteIdx && typeof obj.noteIdx === 'object' ? obj.noteIdx : {};
     s.lastBackupAt = obj.lastBackupAt || 0;
     s.stocks = (obj.stocks || []).map((st) =>

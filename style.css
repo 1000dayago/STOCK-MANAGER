@@ -1474,3 +1474,6 @@ table.cmp .pos, .cards4 .pos { color: var(--up); } table.cmp .neg { color: var(-
   body #chartCard > summary { padding-left: 10px; padding-right: 10px; }
   body #chartCard .chartbar, body #chartCard .chartinfo { margin-left: 6px; margin-right: 6px; }
 }
+.follow .fol { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+.follow .folh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.follow .sitem.dim { opacity: .6; }

@@ -1153,6 +1153,18 @@ t('검증 도구: 채점·부트스트랩(같은 씨앗이면 같은 값)·워�
   // 데이터 만들기: 시세 + 수급 열 합치기
   const px = ['date,open,high,low,close,volume'].concat(Array.from({ length: 12 }, (_, i) => `2025-01-${String(i + 2).padStart(2, '0')},${10 + i},${11 + i},${9 + i},${10 + i},100`)).join('\n'), d = RS.buildData(px, 'date,frgn,inst,indiv\n2025-01-03,5,-3,-2'); assert(d && d.frgn && d.frgn[1] === 5, '수급 열');
 });
+t('전략 따라하기: 시작일부터 한 계좌로 시뮬레이션 → 보유·내일 매도·내일 매수(한도 적용)', () => {
+  const mkData = (seed) => { let x = 100, r = seed; const d = { d: [], o: [], h: [], l: [], c: [], v: [], hasVol: true, hasHL: true }, dt = new Date('2025-01-02'); for (let i = 0; i < 300; i++) { r = (r * 1103515245 + 12345) % 2147483648; x *= 1 + ((r / 2147483648) - 0.48) * 0.04; d.d.push(dt.toISOString().slice(0, 10)); d.o.push(x); d.h.push(x * 1.01); d.l.push(x * 0.99); d.c.push(x); d.v.push(1000); dt.setDate(dt.getDate() + (dt.getDay() === 5 ? 3 : 1)); } return d; };
+  const items = [1, 2, 3, 4].map((k) => ({ code: '00000' + k, name: 'T' + k, data: mkData(k * 11) })), start = items[0].data.d[150];
+  const L = (t, o) => { const x = { type: t }; SM.COND_DEFS[t].params.forEach((q) => { x[q.k] = q.def; }); return Object.assign(x, o || {}); };
+  const c = SM.blankCfg(); Object.assign(c, { qtyMode: 'amount', qty: 200000, maxLots: 1, growth: 1, fill: 'nextOpen', maxInvest: 2000000 }); const e = [L('vol', { n: 1 })]; c.entries = { mode: 'AND', conds: e, expr: { op: 'AND', items: e } }; const x = [L('holdDays', { n: 7 })]; c.exits = { mode: 'OR', conds: x, expr: { op: 'OR', items: x } };
+  const r = SM.followPlan(items, c, { start, capital: 2500000, maxStocks: 2, perStock: 0, qty: 1000000 }, S);
+  assert(!r.error, r.error); assert(r.positions.every((p) => p.buyDate >= start), '시작일 이전 매수 없음'); assert(r.holdings.length <= 2, '동시 보유 2종목');
+  assert(Math.abs(r.value - (r.cash + r.positions.filter((p) => p.open).reduce((a, p) => a + p.cost, 0) + r.holdings.reduce((a, h) => a + h.value - h.cost, 0))) < 1, '평가 = 현금 + 보유 평가');
+  assert(r.positions[0].qty * r.positions[0].price <= 1000000 * 1.01, '1회 매수 금액 적용');
+  assert(r.buys.every((b) => Array.isArray(b.blocked)) && r.sells.every((s2) => s2.qty > 0 && s2.why));
+  assert.equal(SM.followPlan(items, c, { start: '2099-01-01' }, S).error.includes('자료가 없습니다'), true);
+});
 t('버전 비교', () => {
   assert.equal(SM.compareVersions('1.10.0', '1.9.9'), 1);
   assert.equal(SM.compareVersions('1.2.0', '1.2.0'), 0);
