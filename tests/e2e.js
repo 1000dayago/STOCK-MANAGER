@@ -808,8 +808,8 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
       { // 전략별 오늘 후보: 전략 고르기 → 한도 입력 저장 → 매수·매도 후보
         await page.evaluate(() => { const A = SM.app, S = A.getState(); S.settings.candSid = ''; S.stratLimits = {}; A.save(); A.ui.view = 'home'; A.render(); window.scrollTo(0, 0); });
         await page.waitForSelector('#candCard [data-act=candPick]');
-        await page.waitForFunction(() => /전략마다 오늘 종가 기준|신호가 난 전략이 없습니다|계산하는 중|읽지 못했습니다/.test((document.getElementById('candCard') || {}).textContent || ''), null, { timeout: 60000 });
-        ok('홈의 ‘전략별 오늘 후보’ 카드가 처음엔 모든 전략의 매수·내 매도 후보 목록(전체 보기)을 보여 줌', /전략별 오늘 후보/.test(await page.textContent('#candCard')) && (await page.$('#candCard [data-act=candPick]')) !== null);
+        await page.waitForFunction(() => /시뮬레이션\(차트의 B·S\)이 오늘 종가 기준|신호가 난 전략이 없습니다|계산하는 중|읽지 못했습니다/.test((document.getElementById('candCard') || {}).textContent || ''), null, { timeout: 60000 });
+        ok('홈의 ‘전략별 오늘 후보’ 카드가 전략마다 시뮬레이션 기준 매수·매도 후보를 보여 줌', /전략별 오늘 후보/.test(await page.textContent('#candCard')) && (await page.$('#candCard [data-act=candPick]')) !== null);
         await page.click('#candCard [data-act=candPick]'); await page.waitForSelector('.spsheet .spi');
         await page.click('.spsheet .spi[data-id="seed-k-bb"]');
         await page.waitForSelector('#candCard [data-change=candLimit][data-k=budget]', { timeout: 30000 });
@@ -819,7 +819,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.waitForFunction(() => /매수 후보/.test((document.getElementById('candCard') || {}).textContent || '') && /매도 후보/.test(document.getElementById('candCard').textContent), null, { timeout: 60000 });
         ok('전략별 매수 후보·매도 후보 구역이 나옴(후보가 없어도 안내)', true);
         ok('상세에 시뮬레이션 보유 중 매도 신호 구역도 있음', /시뮬레이션 보유 중 매도 신호/.test(await page.textContent('#candCard')));
-        await page.click('#candCard [data-act=candBack]'); await page.waitForFunction(() => /전략마다 오늘 종가 기준|신호가 난 전략이 없습니다/.test((document.getElementById('candCard') || {}).textContent || ''), null, { timeout: 30000 });
+        await page.click('#candCard [data-act=candBack]'); await page.waitForFunction(() => /시뮬레이션\(차트의 B·S\)이 오늘 종가 기준|신호가 난 전략이 없습니다/.test((document.getElementById('candCard') || {}).textContent || ''), null, { timeout: 30000 });
         ok('← 전체를 누르면 다시 전략별 목록으로 돌아감', (await page.$('#candCard [data-change=candLimit]')) === null);
         await page.evaluate(() => { const A = SM.app, S = A.getState(); S.settings.candSid = ''; S.stratLimits = {}; A.save(); });
       }

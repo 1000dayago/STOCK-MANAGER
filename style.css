@@ -1480,3 +1480,7 @@ table.cmp .pos, .cards4 .pos { color: var(--up); } table.cmp .neg { color: var(-
 .cand .candname { margin: 4px 0 8px; font-size: 14px; }
 .sgrid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 @media (max-width: 520px) { .sgrid3 { grid-template-columns: 1fr; } }
+
+.cgrp { border: 1px solid var(--line, #e5e7eb); border-radius: 12px; padding: 8px 10px 4px; margin: 10px 0; }
+.cgh { gap: 8px; } .cgh > b { font-size: 14px; }
+.cgh .btn, .cgh .chip { white-space: nowrap; flex: none; } .cgh > b { min-width: 0; line-height: 1.35; }
