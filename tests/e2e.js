@@ -120,7 +120,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           ok('배수 1·하락 시 추가 매수 없는 전략에서도 사이클 목록이 나옴', nr > 0 && (await page.$('table.cyc')) !== null, nr);
           if (nr) { await page.click('tr.cycrow'); await page.waitForTimeout(100); ok('사이클 줄을 누르면 세부(매수별 평단·수익)가 펼쳐짐', (await page.$eval('tr.cycdet:not([hidden])', (e) => /평단/.test(e.textContent))) === true); } }
         await page.evaluate(() => { const x = SM.app.getState().strategies.find((q) => q.id === 'seed-k-bb'); x.seedVer = 1; x.cfg.qtyMode = 'shares'; x.cfg.qty = 10; SM.app.render(); });
-        ok('예전 버전의 기본 제공 전략은 열 때 새 버전(금액 단위)으로 갱신됨', await page.evaluate(() => { const x = SM.app.getState().strategies.find((q) => q.id === 'seed-k-bb'); return x.seedVer === 24 && x.cfg.qtyMode === 'amount' && Number(x.cfg.qty) === 500000; }));
+        ok('예전 버전의 기본 제공 전략은 열 때 새 버전(금액 단위)으로 갱신됨', await page.evaluate(() => { const x = SM.app.getState().strategies.find((q) => q.id === 'seed-k-bb'); return x.seedVer === 25 && x.cfg.qtyMode === 'amount' && Number(x.cfg.qty) === 500000; }));
         ok('불러오기 목록은 제목만 보임(예시 접두·‘: 언제 쓰나’ 없음)', names.slice(1).every((x) => !/ : /.test(x) && !/^예시 · /.test(x)), names.slice(0, 3));
         names = await page.evaluate(() => SM.app.getState().strategies.map((q) => q.name));
         ok('저장된 전략에 물타기 기본값과 예시 20가지(재최적화·신규 전략 포함)가 들어 있음', names.some((x) => /^물타기 기본값 : /.test(x)) && names.filter((x) => /^예시 · /.test(x)).every((x) => / : /.test(x)) && names.filter((x) => /^예시 · /.test(x)).length === 36 && names.filter((x) => /^예시 · 스윙 1주/.test(x)).length === 3 && names.some((x) => /합친 고정/.test(x)) && names.filter((x) => /^예시 · 상승장/.test(x)).length === 4 && names.some((x) => /\(마크 미너비니\)/.test(x)) && names.filter((x) => /^예시 · 하락장/.test(x)).length === 2 && names.some((x) => /RSI\(2\)/.test(x)) && names.some((x) => /물타기 · 5% 하락마다/.test(x)) && names.some((x) => /5일 급락 \+ 양봉/.test(x)), names);
@@ -809,16 +809,17 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         const r = await page.evaluate(() => {
           const A = SM.app, S = A.getState(), L = (t, o) => { const x = { type: t }; SM.COND_DEFS[t].params.forEach((q) => { x[q.k] = q.def; }); return Object.assign(x, o || {}); };
           const mk = () => { const c = SM.blankCfg(); const g1 = { op: 'AND', items: [L('rsi'), L('candle')] }, l2 = L('bb'); c.entries = { mode: 'OR', conds: [], expr: { op: 'OR', items: [g1, l2] } }; c.rules = [{ qty: 10, mode: 'AND', conds: [L('dropLast')], expr: { op: 'AND', items: [L('dropLast')] } }]; return c; };
-          S.strategies.push({ id: 'my-tr', name: '내 시험 전략', cfg: mk() }); const st = SM.newStock({ name: '시험', code: '000001', market: 'KR' }); SM.addStrat(st, { id: 'x-tr', name: '종목 전략', cfg: mk() }); S.stocks.push(st); A.save();
+          S.strategies.push({ id: 'my-tr', name: '내 시험 전략', cfg: mk() }); const st = SM.newStock({ name: '시험', code: '000001', market: 'KR' }); SM.addStrat(st, { id: 'x-tr', name: '종목 전략', cfg: mk() }); const dip = SM.EXAMPLES.find((x) => x.id === 'k-dip5').mk(); delete dip.trendMig; SM.addStrat(st, { id: 'seed-k-dip5', name: '5일 급락', cfg: dip }); A.addTrendOk(dip); S.stocks.push(st); A.save();
           A.ui.view = 'backtest'; A.render(); A.ui.view = 'home'; A.render();
           const my = A.getState().strategies.find((x) => x.id === 'my-tr').cfg, sc = A.getState().stocks.find((x) => x.code === '000001').strats[0].cfg, e = SM.exprOf(my.entries);
           const cnt = (c) => SM.exprLeaves(SM.exprOf(c.entries)).filter((x) => x.type === 'trendOk').length;
-          const out = { top: e.op, groups: e.items.map((g) => g.op + ':' + (g.items || []).map((x) => x.type).join('+')), rule: SM.exprLeaves(SM.exprOf(my.rules[0])).map((x) => x.type).join('+'), stock: cnt(sc), mg: cnt(A.getState().strategies.find((x) => x.id === 'seed-mg').cfg) };
+          const out = { top: e.op, groups: e.items.map((g) => g.op + ':' + (g.items || []).map((x) => x.type).join('+')), rule: SM.exprLeaves(SM.exprOf(my.rules[0])).map((x) => x.type).join('+'), stock: cnt(sc), mg: cnt(A.getState().strategies.find((x) => x.id === 'seed-mg').cfg), dip: cnt(A.getState().stocks.find((x) => x.code === '000001').strats.find((q) => q.id === 'seed-k-dip5').cfg), dipSeed: cnt(A.getState().strategies.find((x) => x.id === 'seed-k-dip5').cfg) };
           my.entries = { mode: 'OR', conds: [], expr: { op: 'OR', items: [L('rsi')] } }; A.save(); A.ui.view = 'backtest'; A.render(); A.ui.view = 'home'; A.render(); out.again = cnt(A.getState().strategies.find((x) => x.id === 'my-tr').cfg);
           S.strategies = S.strategies.filter((x) => x.id !== 'my-tr'); S.stocks = S.stocks.filter((x) => x.code !== '000001'); A.save(); return out;
         });
         ok('내 전략(최상위 OR)은 묶음마다·매수 규칙에도 하락 추세 조건이 붙고, 종목에 붙인 전략·물타기 기본값에도 붙음', r.top === 'OR' && r.groups.join('|') === 'AND:rsi+candle+trendOk|AND:bb+trendOk' && r.rule === 'dropLast+trendOk' && r.stock === 2 /* 두 묶음 각각 */ && r.mg === 1, r);
         ok('한 번 붙인 뒤 내가 지우면 다시 붙이지 않음', r.again === 0, r);
+        ok('5일 급락 전략은 기본 제공·종목에 붙인 복사본 모두 하락 추세 조건이 빠짐', r.dip === 0 && r.dipSeed === 0, r);
       }
       { // 전략별 오늘 후보: 전략 고르기 → 한도 입력 저장 → 매수·매도 후보
         await page.evaluate(() => { const A = SM.app, S = A.getState(); S.settings.candSid = ''; S.stratLimits = {}; A.save(); A.ui.view = 'home'; A.render(); window.scrollTo(0, 0); });

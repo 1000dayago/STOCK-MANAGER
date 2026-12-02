@@ -149,6 +149,7 @@
   }
   function newCond(type) { const c = { type }; SM.COND_DEFS[type].params.forEach((p) => (c[p.k] = p.def)); return c; }
   // 하락 추세면 반등 확인 뒤에만 사기(모든 전략 공통, v1.123~): 60일선 하락 + 종가가 그 아래면 20일 저점 대비 +5% 반등한 양봉에서만
+  const TREND_OFF_IDS = ['seed-k-dip5']; // 하락 추세 조건을 쓰지 않는 기본 제공 전략
   function trendLeaf() { return Object.assign(newCond('trendOk'), { n: 60, k: 5, reb: 'low', m: 20, pct: 5 }); }
   const withTrend = (x) => { // 조건 묶음(entries 또는 매수 규칙)에 trendOk를 AND로 붙임. 최상위가 OR이면 묶음마다
     const e = SM.exprOf(x); if (!e) return; if (SM.exprLeaves(e).some((c) => c.type === 'trendOk')) return;
@@ -453,7 +454,7 @@
   const SEED_FOLDER = { 'k-bb': '과매도 반등 매매', 'k-bb-merge': '과매도 반등 매매', 'k-dip5': '과매도 반등 매매', 'k-rsi': '과매도 반등 매매', 'rsi2-a': '과매도 반등 매매', 'rsi2-b': '과매도 반등 매매', 'down-streak': '과매도 반등 매매', 'll-oops': SM.CAUTION_FOLDER, 'sw-rsi': SM.CAUTION_FOLDER, 'sw-stoch': SM.CAUTION_FOLDER, 'sw-low10': SM.CAUTION_FOLDER, minervini: '돌파 매매', 'bo-20': '돌파 매매', 'tr-ens': '추세장 눌림 매매', 'fl-knee': '수급 매매', 'fl-trend': '수급 매매', 'fl-pure': '수급 매매', 'bb-mid': '볼린저 매매', 'bb-sq': '볼린저 매매', 'wp-ret2': '원칙 매매', 'wp-rsi2': '원칙 매매', 'wp-bb10': '원칙 매매', 'fq-rsi3': '잦은 매매', 'fq-ret2': '잦은 매매', 'tr-rsi4': '추세장 눌림 매매', 'tr-bb10': '추세장 눌림 매매', 'tr-ret7': '추세장 눌림 매매', 'll-vb': SM.CAUTION_FOLDER, 'up-stoch': '상승장 매매', 'up-pull': '상승장 매매', 'up-gc': '상승장 매매', 'down-stoch': '하락장 매매', 'down-ret': '하락장 매매', 'k-ma20': '이격도 매매', 'k-ma60': '이격도 매매', mg: '물타기(분할 매수)', 'mg-hi': '물타기(분할 매수)' }; // 매매법별 폴더
   const REMOVED_SEEDS = ['sw-pull']; // 재검증에서 뒤 구간 이익 조합이 6%뿐이라 뺀 기본 제공 전략(이미 가진 사용자는 목록에서 사라짐)
   const SEED_FOLDER_PREV = { 'down-streak': ['하락장 매매'], 'll-oops': ['과매도 반등 매매'], 'sw-rsi': ['스윙 매매(1주)'], 'sw-stoch': ['스윙 매매(1주)'], 'sw-low10': ['스윙 매매(1주)'], 'll-vb': ['돌파 매매'] }; // 폴더가 바뀐 전략의 예전 기본 폴더(사용자가 옮기지 않았다면 새 폴더로)
-  const SEED_VER = 24; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로 · 6: 폴더(상승장·하락장·볼린저 하단·급락·저점 매수·물타기) · 7: 마크 미너비니 전략 추가 · 8: 래리 윌리엄스 전략 2개, 매매법별 폴더 · 9: 스윙(1주) 전략 3개 · 10: 전 종목 재최적화, 새 전략 4개 · 11: 14종목 재검증(전략 값 개선, 새 전략 2개, 스윙 눌림목 삭제) · 12: 슬리피지 민감도 주의 문구 · 13: 37종목 재순위, 비용 민감 전략 5개를 별도 폴더로 · 14: 2026-11 전 종목 재탐색(시장 국면 필터 도입, 추세장 눌림·돌파 전략 5개 추가, 기존 10개에 필터 적용, 연환산 수익률 표기) · 15: 모든 전략 보유 기간 상한(최대 약 2달, 10~40거래일) · 16: 잦은 매매 전략 2개(종목당 연 4회 이상) · 17: 투자 원칙(헤드앤숄더 제외·싼 자리·수급) 필터와 원칙 매매 전략 3개 · 18: 볼린저 매매 전략 2개 · 19: 볼린저 수축 돌파 재최적화(과최적화 검증 후 코스닥·저점 반등 조건만 추가) · 20: 수급 매매 전략 2개(외국인·기관 동반 / 한쪽 + 개인 순매도) · 21: 수급 매매 무릎(싼 자리 + 반등) · 22: 종목당 사용 금액 500만 원, 익절 목표 상향 9개 전략 · 23: 모든 전략 하락 추세면 반등 확인 후에만 매수 · 24: 물타기 기본값·내 전략·종목에 붙인 전략에도 같은 조건
+  const SEED_VER = 25; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로 · 6: 폴더(상승장·하락장·볼린저 하단·급락·저점 매수·물타기) · 7: 마크 미너비니 전략 추가 · 8: 래리 윌리엄스 전략 2개, 매매법별 폴더 · 9: 스윙(1주) 전략 3개 · 10: 전 종목 재최적화, 새 전략 4개 · 11: 14종목 재검증(전략 값 개선, 새 전략 2개, 스윙 눌림목 삭제) · 12: 슬리피지 민감도 주의 문구 · 13: 37종목 재순위, 비용 민감 전략 5개를 별도 폴더로 · 14: 2026-11 전 종목 재탐색(시장 국면 필터 도입, 추세장 눌림·돌파 전략 5개 추가, 기존 10개에 필터 적용, 연환산 수익률 표기) · 15: 모든 전략 보유 기간 상한(최대 약 2달, 10~40거래일) · 16: 잦은 매매 전략 2개(종목당 연 4회 이상) · 17: 투자 원칙(헤드앤숄더 제외·싼 자리·수급) 필터와 원칙 매매 전략 3개 · 18: 볼린저 매매 전략 2개 · 19: 볼린저 수축 돌파 재최적화(과최적화 검증 후 코스닥·저점 반등 조건만 추가) · 20: 수급 매매 전략 2개(외국인·기관 동반 / 한쪽 + 개인 순매도) · 21: 수급 매매 무릎(싼 자리 + 반등) · 22: 종목당 사용 금액 500만 원, 익절 목표 상향 9개 전략 · 23: 모든 전략 하락 추세면 반등 확인 후에만 매수 · 24: 물타기 기본값·내 전략·종목에 붙인 전략에도 같은 조건 · 25: 5일 급락 전략은 하락 추세 조건 뺌
   function seedStrategies() {
     const stt = A.getState(); if (!stt || !Array.isArray(stt.strategies)) return;
     if (!Array.isArray(stt.seeded)) stt.seeded = [];
@@ -469,6 +470,8 @@
       stt.seeded.push(d.id); changed = true; stt.strategies.push(Object.assign({ id: sid, folder: SEED_FOLDER[d.id] || '' }, body));
     }
     { const used = new Set(stt.strategies.map((x) => x.folder).filter(Boolean)), oldNames = new Set(Object.values(SEED_FOLDER_OLD)); const keep = stt.stratFolders.filter((f) => used.has(f) || (!oldNames.has(f) && f !== '스윙 매매(1주)')); if (keep.length !== stt.stratFolders.length) { stt.stratFolders = keep; changed = true; } } // 더 이상 안 쓰는 예전 기본 폴더 정리
+    const noTrend = (q) => { if (!q || !q.cfg || q.cfg.trendOff || !TREND_OFF_IDS.includes(String(q.id || ''))) return false; const strip = (x) => { const e = SM.exprOf(x); if (!e) return; const f = (n) => (n.items ? Object.assign({}, n, { items: n.items.filter((c) => c.type !== 'trendOk').map(f) }) : n), ne = f(e); x.expr = ne; x.conds = SM.exprLeaves(ne); }; if (q.cfg.entries) strip(q.cfg.entries); (q.cfg.rules || []).forEach(strip); q.cfg.trendOff = 1; q.cfg.trendMig = 1; return true; };
+    for (const x of stt.strategies) if (noTrend(x)) changed = true; for (const st of stt.stocks || []) for (const q of st.strats || []) if (noTrend(q)) changed = true; // 하락 추세 조건을 뺀 기본 제공 전략(5일 급락)은 종목에 붙인 복사본에서도 뺌
     for (const x of stt.strategies) if (x.cfg && A.addTrendOk(x.cfg)) changed = true; // 내가 만든 전략도 모두
     for (const st of stt.stocks || []) for (const q of st.strats || []) if (q.cfg && A.addTrendOk(q.cfg)) changed = true; // 종목에 붙여 둔 전략(복사본)도
     if (changed) A.save();

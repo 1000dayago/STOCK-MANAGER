@@ -1186,7 +1186,7 @@ t('하락 추세 아님(trendOk): 60일선이 내려가고 종가가 아래면 �
   assert.equal(at(95), false, '하락 추세 중'); assert.equal(at(100), false, '반등 +2%로는 부족'); assert.equal(at(101), true, '저점 대비 +7% 양봉');
   const up = { d: d.d, o: d.d.map((_, i) => 100 + i), h: d.d.map((_, i) => 102 + i), l: d.d.map((_, i) => 99 + i), c: d.d.map((_, i) => 101 + i), v: d.v, hasVol: true, hasHL: true };
   assert.equal(SM.entrySignalsAt(up, cfg, 90).length > 0, true, '상승 추세는 그대로 삼');
-  for (const e of SM.EXAMPLES) { const c = e.mk(); assert(SM.exprLeaves(SM.exprOf(c.entries)).some((x) => x.type === 'trendOk'), e.id); (c.rules || []).forEach((r) => assert(SM.exprLeaves(SM.exprOf(r)).some((x) => x.type === 'trendOk'), e.id + ' 규칙')); }
+  for (const e of SM.EXAMPLES) { const c = e.mk(); assert.equal(c.trendMig, 1); if (e.id === 'k-dip5') { assert(!SM.exprLeaves(SM.exprOf(c.entries)).some((x) => x.type === 'trendOk'), '5일 급락은 하락 추세 조건 없음'); continue; } assert(SM.exprLeaves(SM.exprOf(c.entries)).some((x) => x.type === 'trendOk'), e.id); (c.rules || []).forEach((r) => assert(SM.exprLeaves(SM.exprOf(r)).some((x) => x.type === 'trendOk'), e.id + ' 규칙')); }
 });
 t('버전 비교', () => {
   assert.equal(SM.compareVersions('1.10.0', '1.9.9'), 1);
