@@ -321,7 +321,7 @@ t('고점 근처(nearHigh): N일 고점 대비 X% 이내일 때 참, 마크 미�
   assert.equal(SM.signalStats(d, { expr: { op: 'AND', items: [{ type: 'nearHigh', n: 5, pct: 10 }] } }).leaves[0].days, 3);
   const m = SM.EXAMPLES.find((e) => e.id === 'minervini'); assert(m && /\(마크 미너비니\)/.test(m.name));
   const c = m.mk(), types = SM.exprLeaves(SM.exprOf(c.entries)).map((x) => x.type); assert(['priceMa', 'maAlign', 'maSlope', 'fromLow', 'nearHigh', 'breakout', 'volMa'].every((t) => types.includes(t)), types.join());
-  assert.deepEqual(SM.exprLeaves(SM.exprOf(c.exits)).map((x) => x.type), ['avgPct', 'priceMa', 'trail', 'holdDays']); assert(!SM.runBacktest(d, c, S).error || /기간|데이터/.test(SM.runBacktest(d, c, S).error));
+  assert.deepEqual(SM.exprLeaves(SM.exprOf(c.exits)).map((x) => x.type), ['avgPct', 'priceMa', 'trail', 'holdDays', 'atrStop']); assert(!SM.runBacktest(d, c, S).error || /기간|데이터/.test(SM.runBacktest(d, c, S).error));
 });
 t('래리 윌리엄스 조건: 변동성 돌파는 돌파 가격에 체결·다음 날 시가 청산, Oops는 전일 저가에 체결, 요일 조건', () => {
   const rows = [ // 날짜, 시가, 고가, 저가, 종가
@@ -1164,6 +1164,18 @@ t('전략 따라하기: 시작일부터 한 계좌로 시뮬레이션 → 보유
   assert(r.positions[0].qty * r.positions[0].price <= 1000000 * 1.01, '1회 매수 금액 적용');
   assert(r.buys.every((b) => Array.isArray(b.blocked)) && r.sells.every((s2) => s2.qty > 0 && s2.why));
   assert.equal(SM.followPlan(items, c, { start: '2099-01-01' }, S).error.includes('자료가 없습니다'), true);
+});
+t('상승 추세면 기간이 지나도 계속 보유(holdDays.up), 하락 추세면 기간대로 매도 + 1회 매수 금액 바꾸기', () => {
+  const px = []; for (let i = 0; i < 60; i++) px.push(100 + i * 1.2); for (let i = 0; i < 60; i++) px.push(px[px.length - 1] - i * 0.8 - 1);
+  const d = { d: [], o: px.slice(), h: px.map((x) => x * 1.01), l: px.map((x) => x * 0.99), c: px.slice(), v: px.map(() => 1000), hasVol: true, hasHL: true }, dt = new Date('2025-01-01'); px.forEach(() => { d.d.push(dt.toISOString().slice(0, 10)); dt.setDate(dt.getDate() + 1); });
+  const L = (t, o) => { const x = { type: t }; SM.COND_DEFS[t].params.forEach((q) => { x[q.k] = q.def; }); return Object.assign(x, o || {}); };
+  const mk = (up) => { const c = SM.blankCfg(); Object.assign(c, { qtyMode: 'shares', qty: 10, maxLots: 1, growth: 1, fill: 'nextOpen', from: d.d[25] }); const e = [L('vol', { n: 1 })]; c.entries = { mode: 'AND', conds: e, expr: { op: 'AND', items: e } }; const x = [L('holdDays', { n: 10, up })]; c.exits = { mode: 'OR', conds: x, expr: { op: 'OR', items: x } }; return c; };
+  const a = SM.runBacktest(d, mk(0), S).trades, b = SM.runBacktest(d, mk(20), S).trades;
+  assert.equal(a[0].days, 11); assert(b[0].days > 25, '상승 추세에서는 기간이 지나도 보유: ' + b[0].days); assert.equal(b[1].days, 11, '하락 추세가 되면 기간대로 매도');
+  const e1 = SM.EXAMPLES.find((x2) => x2.id === 'wp-rsi2').mk(), hd = SM.exprLeaves(SM.exprOf(e1.exits)).find((x2) => x2.type === 'holdDays'); assert(hd.up > 0, '기본 전략에 상승 추세 보유가 적용됨');
+  const amt = SM.withBuyAmount({ qtyMode: 'amount', qty: 200000, maxInvest: 2000000, rules: [{ qty: 600000 }] }, 1000000); assert.equal(amt.qty, 1000000); assert.equal(amt.maxInvest, 10000000); assert.equal(amt.rules[0].qty, 3000000);
+  assert.equal(SM.withBuyAmount({ qtyMode: 'shares', qty: 10 }, 1000000).qty, 10);
+  const st = SM.normalizeState({ stratLimits: { 'seed-k-bb': { budget: '3000000', per: -5, qty: 'x' }, bad: 3 }, settings: { candSid: 'seed-k-bb' } }); assert.deepEqual(st.stratLimits, { 'seed-k-bb': { budget: 3000000, per: 0, qty: 0 } }); assert.equal(st.settings.candSid, 'seed-k-bb');
 });
 t('버전 비교', () => {
   assert.equal(SM.compareVersions('1.10.0', '1.9.9'), 1);
