@@ -805,6 +805,31 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('홈의 매수 후보(종목·전략)를 누르면 시뮬레이션으로 이동해 그 종목·전략의 차트를 보여 줌', await page.evaluate(() => SM.app.ui.view === 'backtest' && SM.app.ui.bt.strategyId === 'seed-k-bb' && /003490/.test(SM.app.ui.bt.datasetId)));
         await page.evaluate((k) => { const b = SM.app.ui.bt, o = JSON.parse(k); b.datasetId = o.ds; b.strategyId = o.sid; b.cfg = o.cfg; b.result = null; SM.app.ui.view = 'backtest'; SM.app.render(); }, keepBt);
       }
+      { // 후보 줄 바로 가기: + 보유 매수(기록 창, 취소하면 종목이 남지 않음) / + 관심 / 내 보유 매도 기록
+        await page.evaluate(() => { const A = SM.app, S = A.getState(); S.stocks = S.stocks.filter((x) => !['111111', '222222'].includes(x.code)); A.save(); A.ui.view = 'home'; A.render(); });
+        const el = (o) => ({ dataset: Object.assign({ code: '111111', name: '후보종목', sid: 'seed-k-bb', qty: '7', px: '12300', id: '' }, o || {}) });
+        await page.evaluate((e) => SM.app.handlers.rowBuy(e), el());
+        await page.waitForSelector('form [name=price]');
+        const f1 = await page.evaluate(() => ({ price: document.querySelector('[name=price]').value, qty: document.querySelector('[name=qty]').value, sel: document.querySelector('[name=stratSel]').value, hint: /후보 화면의 종가/.test(document.body.textContent) }));
+        ok('+ 보유 매수: 기록 창에 종가·수량·참고 전략이 채워지고 실제 체결가로 고치라는 안내가 나옴', f1.price.replace(/,/g, '') === '12300' && f1.qty === '7' && f1.sel === 's:seed-k-bb' && f1.hint, f1);
+        await page.evaluate(() => SM.app.closeModal());
+        ok('기록 창을 취소하면 종목이 만들어지지 않음(저장 전에는 아무것도 기록되지 않음)', await page.evaluate(() => !SM.app.getState().stocks.some((x) => x.code === '111111')));
+        await page.evaluate((e) => SM.app.handlers.rowBuy(e), el()); await page.waitForSelector('form [name=price]');
+        await page.fill('[name=price]', '12000'); await page.evaluate(() => { const c = document.querySelector('[name=writeNote]'); if (c) c.checked = false; }); await page.click('form button[type=submit]'); await page.waitForTimeout(300);
+        const r1 = await page.evaluate(() => { const st = SM.app.getState().stocks.find((x) => x.code === '111111'); return st && { held: !st.watch, lots: st.lots.length, px: st.lots[0] && st.lots[0].price, qty: st.lots[0] && st.lots[0].qty, strat: st.lots[0] && st.lots[0].strat && st.lots[0].strat.id }; });
+        ok('저장하면 보유 종목으로 생기고 고친 체결가·수량·참고 전략(볼린저 하단)이 기록됨', r1 && r1.held && r1.lots === 1 && r1.px === 12000 && r1.qty === 7 && r1.strat === 'seed-k-bb', r1);
+        await page.evaluate((e) => SM.app.handlers.rowWatch(e), el({ code: '222222', name: '관심후보' }));
+        const r2 = await page.evaluate(() => { const st = SM.app.getState().stocks.find((x) => x.code === '222222'); return st && { watch: st.watch, strats: (st.strats || []).map((q) => q.id) }; });
+        ok('+ 관심: 관심 종목으로 들어가고 전략이 연결됨', r2 && r2.watch === true && r2.strats.join() === 'seed-k-bb', r2);
+        await page.evaluate((e) => SM.app.handlers.rowWatch(e), el({ code: '222222', name: '관심후보' }));
+        ok('이미 있는 종목을 다시 누르면 중복으로 만들지 않음', await page.evaluate(() => SM.app.getState().stocks.filter((x) => x.code === '222222').length === 1));
+        const id = await page.evaluate(() => SM.app.getState().stocks.find((x) => x.code === '111111').id);
+        await page.evaluate((e) => SM.app.handlers.rowSell(e), el({ id, qty: '3' }));
+        await page.waitForSelector('#sTotal');
+        const f3 = await page.evaluate(() => ({ total: document.getElementById('sTotal').value, reason: document.getElementById('sReason').value, rows: [...document.querySelectorAll('.sq')].map((q) => q.value).join() }));
+        ok('내 보유 매도 기록: 매도 창에 후보 수량이 배분되고 매도 사유가 ‘전략 매도 신호’로 채워짐(저장 전에는 기록되지 않음)', f3.total === '3' && f3.reason === '전략 매도 신호' && f3.rows === '3' && (await page.evaluate((i) => SM.app.getState().stocks.find((x) => x.id === i).lots.length === 1 && !(SM.app.getState().stocks.find((x) => x.id === i).sales || []).length, id)), f3);
+        await page.evaluate(() => { SM.app.closeModal(); const A = SM.app, S = A.getState(); S.stocks = S.stocks.filter((x) => !['111111', '222222'].includes(x.code)); A.save(); });
+      }
       { // 하락 추세 조건(trendOk)을 내 전략·종목에 붙인 전략에도 한 번만 붙임
         const r = await page.evaluate(() => {
           const A = SM.app, S = A.getState(), L = (t, o) => { const x = { type: t }; SM.COND_DEFS[t].params.forEach((q) => { x[q.k] = q.def; }); return Object.assign(x, o || {}); };

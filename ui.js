@@ -542,6 +542,7 @@
     A.lotPrev = { stockId: st.id, lotId: lot ? lot.id : null, paper };
     openModal(`<h3>${paper ? (lot ? lot.no + '번 가상 매수 수정' : '가상 매수 추가') : (lot ? lot.no + '번 수정' : '매수 추가')} · ${esc(st.name)}${paper ? ' <span class="tag paper">가상</span>' : ''}</h3>
       ${paper ? '<p class="hint">실제 계좌와 무관한 가상 기록입니다. 가상 손익에만 반영됩니다.</p>' : ''}
+      ${opt.hint ? `<p class="hint warn">${esc(opt.hint)}</p>` : ''}
       <div class="grid2"><label>매수일<input type="date" name="date" value="${lot ? lot.date : (pf.date || todayStr())}" required></label>
       <label>매수가 (${cur})<input name="price" value="${lot ? lot.price : (pf.price || '')}" inputmode="decimal" required></label>
       <label>수량(주)<input name="qty" value="${lot ? lot.qty : (pf.qty || '')}" inputmode="decimal" required></label>
@@ -550,8 +551,8 @@
       <label>매수 수수료 (${cur})<input name="fee" value="${lot ? lot.fee : ''}" inputmode="decimal" placeholder="비우면 설정 요율로 자동"></label>
       <label>메모<input name="note" value="${esc(lot ? lot.note : '')}" placeholder="선택"></label></div>
       ${(() => { // 참고 전략(선택): 어떤 전략을 보고 샀는지 기록 → 나중에 시뮬레이션과 비교
-        const rec = st.strats || [], cur0 = lot && lot.strat ? (lot.strat.id ? 'r:' + lot.strat.id : 'n:' + lot.strat.name) : '', saved = (state.strategies || []).filter((x) => !(rec.some((q) => q.id === x.id)));
-        return `<label>참고 전략 <small class="muted">(선택 · 시뮬레이션과 비교하는 데 씁니다)</small><select name="stratSel" class="inp"><option value="">선택 안 함</option>${rec.length ? `<optgroup label="이 종목에 연결된 전략">${rec.map((q) => { const v = q.id ? 'r:' + q.id : 'n:' + q.name; return `<option value="${esc(v)}" ${cur0 === v ? 'selected' : ''}>${esc(q.name)}</option>`; }).join('')}</optgroup>` : ''}${saved.length ? `<optgroup label="저장된 전략">${saved.map((x) => `<option value="s:${esc(x.id)}">${esc(String(x.name).replace(/ : .*$/, '').replace(/^예시 · /, ''))}</option>`).join('')}</optgroup>` : ''}</select></label>`;
+        const rec = st.strats || [], cur0 = lot && lot.strat ? (lot.strat.id ? 'r:' + lot.strat.id : 'n:' + lot.strat.name) : (opt.stratSel && rec.some((q) => q.id === String(opt.stratSel).slice(2)) ? opt.stratSel : ''), saved = (state.strategies || []).filter((x) => !(rec.some((q) => q.id === x.id)));
+        return `<label>참고 전략 <small class="muted">(선택 · 시뮬레이션과 비교하는 데 씁니다)</small><select name="stratSel" class="inp"><option value="">선택 안 함</option>${rec.length ? `<optgroup label="이 종목에 연결된 전략">${rec.map((q) => { const v = q.id ? 'r:' + q.id : 'n:' + q.name; return `<option value="${esc(v)}" ${cur0 === v ? 'selected' : ''}>${esc(q.name)}</option>`; }).join('')}</optgroup>` : ''}${saved.length ? `<optgroup label="저장된 전략">${saved.map((x) => `<option value="s:${esc(x.id)}" ${opt.stratSel === 's:' + x.id ? 'selected' : ''}>${esc(String(x.name).replace(/ : .*$/, '').replace(/^예시 · /, ''))}</option>`).join('')}</optgroup>` : ''}</select></label>`;
       })()}
       ${paper ? `<div class="row gap wrap closerow"><button type="button" class="btn sm" data-act="paperClose">${ic('download')}이 날짜의 종가 채우기</button><small class="muted" id="closeMsg">연결된 가격 데이터나 자동 수집 시세가 있는 종목에서 쓸 수 있습니다.</small></div>` : ''}
       ${lot ? '' : '<label class="chk"><input type="checkbox" name="byAmount"> 금액으로 입력 (수량을 자동 계산)</label>'}
@@ -573,6 +574,7 @@
         else if (v.startsWith('s:')) { const sv = (state.strategies || []).find((x) => x.id === v.slice(2)); if (sv && A.attachSavedStrategy) sr = A.attachSavedStrategy(st, sv); }
         if (sr) saved.strat = { id: sr.id || '', name: sr.name, cycle: '' }; else if (lot && !v) delete saved.strat;
       }
+      if (opt.newStock && !paper && !state.stocks.includes(st)) state.stocks.push(st); // 후보에서 처음 사는 종목은 저장할 때 목록에 넣음(취소하면 남지 않음)
       const step = opt.planId ? (st.plan || []).find((p) => p.id === opt.planId) : null;
       if (paper) {
         if (lot) saved.pre = SM.isPre(saved.date, ymdLocal(saved.at || Date.now())); else SM.tagPaper(saved);
