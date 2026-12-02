@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: '일부만 실행 (prices, flow, news, dart, fin 중 쉼표로 구분, 비우면 전부)'
+        description: '일부만 실행 (prices, flow, news, dart, fin, uni 중 쉼표로 구분, 비우면 전부)'
         required: false
         default: ''
 
@@ -23,7 +23,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,6 +37,10 @@ jobs:
           NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
           COLLECT_ONLY: ${{ github.event.inputs.only }}
         run: node tools/collect.js
+      - name: 넓은 종목 수집 (시세·수급만, data/uni)
+        if: ${{ github.event.inputs.only == '' || github.event.inputs.only == null || contains(github.event.inputs.only, 'uni') }}
+        continue-on-error: true
+        run: node tools/universe.js update
       - name: 변경 사항 저장
         if: always()
         run: |

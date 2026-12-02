@@ -8,6 +8,7 @@
  * 사용:
  *   node tools/universe.js list                 → data/universe.json (종목 목록만, 작음)
  *   node tools/universe.js fetch <폴더> [년수]    → <폴더>/prices, <폴더>/flow 에 CSV (기본 research-data, 10년). 저장소에는 올리지 않습니다(.gitignore)
+ *   node tools/universe.js update [data 폴더]   → data/uni/prices·flow 이어받기(앱 자동 수집에 없는 종목만, GitHub Actions ‘자료 수집’에서 매일 실행)
  *   환경 변수 UNIVERSE_CURL=1 이면 Node fetch 대신 curl 로 받습니다(프록시 환경용). UNIVERSE_CONC=동시 종목 수(기본 6)
  */
 'use strict';
@@ -56,6 +57,36 @@ async function fetchAll(outDir, years = 10, opt = {}) {
   return { done, fail };
 }
 
+/* 넓은 종목 자동 수집(data/uni): 검증용 350종목 중 앱의 수집 대상(watchlist)에 없는 종목의 일봉 시세·수급만 받아 둡니다(뉴스·공시·재무는 받지 않음).
+   처음이면 10년치, 이미 있으면 마지막 날짜 1주일 전부터 다시 받아 이어 붙입니다. 결과는 data/uni/status.json 에 기록합니다. */
+async function update(dataDir, opt = {}) {
+  const dir = dataDir || path.join(ROOT, 'data'), out = path.join(dir, 'uni'), log = opt.log || ((m) => console.log(m));
+  const fetchFn = opt.fetch || (process.env.UNIVERSE_CURL ? curlFetch : fetch), conc = opt.conc || Number(process.env.UNIVERSE_CONC) || 4, years = opt.years || 10;
+  const wl = new Set(((JSON.parse(fs.readFileSync(path.join(dir, 'watchlist.json'), 'utf8')) || {}).stocks || []).map((s) => String(s.code)));
+  const uni = JSON.parse(fs.readFileSync(path.join(dir, 'universe.json'), 'utf8')).stocks.filter((s) => !wl.has(s.code));
+  const today = opt.today || new Date(Date.now() + 9 * 3600000), todayYmd = today.toISOString().slice(0, 10), skipDate = today.getUTCHours() < 16 ? todayYmd : null; // 장 마감 전이면 오늘 줄은 받지 않음
+  const start = new Date(today.getTime() - years * 365.25 * 86400000).toISOString().slice(0, 10), back7 = (d) => new Date(Date.parse(d) - 7 * 86400000).toISOString().slice(0, 10);
+  fs.mkdirSync(path.join(out, 'prices'), { recursive: true }); fs.mkdirSync(path.join(out, 'flow'), { recursive: true });
+  const prev = (() => { try { return JSON.parse(fs.readFileSync(path.join(out, 'status.json'), 'utf8')).stocks || {}; } catch (e) { return {}; } })();
+  const st = {}; let k = 0, ok = 0, fail = 0, changed = 0; const t0 = Date.now();
+  const one = async (s) => {
+    const pf = path.join(out, 'prices', s.code + '.csv'), ff = path.join(out, 'flow', s.code + '.csv'), rd = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { return ''; } };
+    try {
+      const oldP = rd(pf), rowsP = C.parseCsvRows(oldP), pxNew = (await C.fetchNaverPrices(s.code, fetchFn, { stopDate: rowsP.length ? back7(rowsP[rowsP.length - 1].d) : start, skipDate, delayMs: 120 })).filter((r) => r.d >= start);
+      const mp = C.mergePrices(oldP, pxNew); if (!mp.rows.length) throw new Error('받은 시세가 없습니다'); if (mp.text !== oldP) { fs.writeFileSync(pf, mp.text); changed++; }
+      let flowLast = null;
+      try { const oldF = rd(ff), rowsF = C.parseFlowCsv(oldF), flNew = (await C.fetchFlow(s.code, fetchFn, { stopDate: rowsF.length ? back7(rowsF[rowsF.length - 1].d) : start, delayMs: 120 })).filter((r) => r.d >= start); const mf = C.mergeFlowRows(oldF, flNew); if (mf.text !== oldF) { fs.writeFileSync(ff, mf.text); changed++; } flowLast = mf.rows.length ? mf.rows[mf.rows.length - 1].d : null; } catch (e) { flowLast = (prev[s.code] || {}).flow || null; }
+      st[s.code] = { name: s.name, market: s.market, last: mp.rows[mp.rows.length - 1].d, close: mp.rows[mp.rows.length - 1].c, flow: flowLast }; ok++;
+    } catch (e) { fail++; if (prev[s.code]) st[s.code] = Object.assign({}, prev[s.code], { err: String(e.message || e).slice(0, 120) }); log(`  실패 ${s.name}(${s.code}): ${e.message}`); }
+    if ((ok + fail) % 50 === 0) log(`${ok + fail}/${uni.length} (실패 ${fail}) ${Math.round((Date.now() - t0) / 1000)}초`);
+  };
+  await Promise.all(Array.from({ length: conc }, async () => { while (k < uni.length) await one(uni[k++]); }));
+  const keep = {}; for (const s of uni) if (st[s.code]) keep[s.code] = st[s.code];
+  fs.writeFileSync(path.join(out, 'status.json'), JSON.stringify({ v: 1, updatedAt: new Date().toISOString(), count: Object.keys(keep).length, stocks: keep }) + '\n');
+  log(`넓은 종목 수집 완료: ${ok}종목, 실패 ${fail}, 바뀐 파일 ${changed}개, ${Math.round((Date.now() - t0) / 1000)}초`);
+  return { ok, fail, changed };
+}
+
 if (require.main === module) {
   const [cmd, dir, yrs] = process.argv.slice(2);
   if (cmd === 'list') {
@@ -63,6 +94,7 @@ if (require.main === module) {
     fs.writeFileSync(path.join(ROOT, 'data/universe.json'), JSON.stringify(u, null, 1) + '\n');
     console.log(`코스피 ${u.counts.kospi} + 코스닥 ${u.counts.kosdaq} = ${u.stocks.length}종목 → data/universe.json`);
   } else if (cmd === 'fetch') fetchAll(path.resolve(dir || path.join(ROOT, 'research-data')), Number(yrs) || 10).catch((e) => { console.error(e.message); process.exitCode = 1; });
-  else console.log('사용: node tools/universe.js list | fetch <폴더> [년수]');
+  else if (cmd === 'update') update(dir ? path.resolve(dir) : null).then((r) => { if (r.ok === 0 && r.fail > 0) process.exitCode = 2; }).catch((e) => { console.error(e.message); process.exitCode = 1; });
+  else console.log('사용: node tools/universe.js list | fetch <폴더> [년수] | update [data 폴더]');
 }
-module.exports = { buildUniverse, fetchAll, curlFetch };
+module.exports = { buildUniverse, fetchAll, curlFetch, update };

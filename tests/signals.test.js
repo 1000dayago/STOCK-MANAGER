@@ -20,4 +20,14 @@ t('같은 기준일 신호는 알림을 다시 만들지 않음(아침 보완 �
   const o2 = run({}); assert.ok(/이미 알렸으므로/.test(o2), o2); // 같은 기준일 → 알림 건너뜀
   const o3 = run({ FORCE_NOTIFY: '1' }); assert.ok(!/이미 알렸으므로/.test(o3), o3); // 강제(수동 실행)는 다시 알림
 });
+t('넓은 종목 후보(tools/cand.js): 마지막 날 매수 규칙이 참이면 매수, 시뮬레이션 보유분은 보유 기간이 지나면 매도 후보', () => {
+  const { computeCand, loadData } = require('../tools/cand.js'), SM = require('../core.js');
+  const csv = (n, vol) => 'date,open,high,low,close,volume\n' + Array.from({ length: n }, (_, i) => { const d = new Date(Date.UTC(2025, 0, 1) + i * 86400000).toISOString().slice(0, 10); return `${d},100,101,99,100,${vol(i)}`; }).join('\n') + '\n';
+  const L = (t, o) => Object.assign({ type: t }, o);
+  const ex = { id: 'x', mk: () => { const c = SM.blankCfg(); Object.assign(c, { qtyMode: 'amount', qty: 100000, maxLots: 1 }); const e = [L('vol', { n: 1 })]; c.entries = { mode: 'AND', conds: e, expr: { op: 'AND', items: e } }; const x = [L('holdDays', { n: 5 })]; c.exits = { mode: 'OR', conds: x, expr: { op: 'OR', items: x } }; return c; } };
+  const a = loadData(csv(80, (i) => (i === 79 ? 1000 : 0)), ''), b = loadData(csv(80, (i) => (i === 73 ? 1000 : 0)), '');
+  const r = computeCand([{ code: 'A00001', name: 'A', data: a }, { code: 'B00001', name: 'B', data: b }], { examples: [ex] });
+  assert.equal(r.date, a.d[79]); assert.deepEqual(r.strategies.x.b, [['A00001', 1000]]); // 10만 원 ÷ 100원
+  assert.equal(r.strategies.x.s.length, 1); assert.equal(r.strategies.x.s[0][0], 'B00001'); assert.ok(/보유/.test(r.strategies.x.s[0][3])); assert.equal(r.stocks.A00001[0], 'A');
+});
 console.log(ok + ' passed');

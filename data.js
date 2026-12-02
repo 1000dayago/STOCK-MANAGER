@@ -117,6 +117,11 @@
   D.pricesCsv = (c, force) => memo('px' + c, () => tableGet(`prices/${c}.csv`), force);
   D.indexCsv = (c, force) => memo('ix' + c, () => tableGet(`index/${c}.csv`), force);
   D.flowCsv = (c, force) => memo('fl' + c, () => tableGet(`flow/${c}.csv`), force);
+  // 넓은 종목(data/uni: 앱 자동 수집에 없는 시가총액 상위 300여 종목, 시세·수급만)과 그 종목들의 전략별 오늘 후보(data/cand.json, 수집 직후 GitHub Actions가 계산)
+  D.uniStatus = (force) => memo('uniStatus', () => get('data/uni/status.json'), force);
+  D.uniPricesCsv = (c, force) => memo('upx' + c, () => get(`data/uni/prices/${c}.csv`, true), force);
+  D.uniFlowCsv = (c, force) => memo('ufl' + c, () => get(`data/uni/flow/${c}.csv`, true), force);
+  D.cand = (force) => memo('cand', () => get('data/cand.json'), force);
   // 수집 대상이 아니면 다른 파일은 요청하지 않습니다(404 방지). 상태 파일에 성공으로 기록된 항목만 읽습니다.
   D.all = async (c, force) => {
     const watch = await D.watchlist(force);
