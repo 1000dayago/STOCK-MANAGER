@@ -34,6 +34,8 @@ function candOf(d, cfg, settings) {
   }
   return out;
 }
+// 최근 20거래일 평균 거래대금(원): 종가 × 거래량의 평균. 거래량이 없으면 null
+function avgValue(d) { if (!d.v) return null; const n = d.c.length; let s = 0, k = 0; for (let i = Math.max(0, n - 20); i < n; i++) { if (d.v[i] != null) { s += d.c[i] * d.v[i]; k++; } } return k ? Math.round(s / k) : null; }
 // stocks: [{code, name, data}] → { date, strategies: { 전략id: { b: [[code, qty]], s: [[code, qty, avg, text]] } }, stocks: { code: [name, close, date] } }
 function computeCand(stocks, opt = {}) {
   const settings = opt.settings || SM.DEFAULT_SETTINGS();
@@ -46,7 +48,7 @@ function computeCand(stocks, opt = {}) {
       if (SM.needsFlow(e.cfg) && !(d.frgn && d.frgn.some((v) => v != null))) continue;
       let c; try { c = candOf(d, e.cfg, settings); } catch (err) { continue; }
       if (!c.buy && !c.sell) continue;
-      const g = (res.strategies[e.id] = res.strategies[e.id] || { b: [], s: [] }); res.stocks[s.code] = [s.name, d.c[d.c.length - 1], last];
+      const g = (res.strategies[e.id] = res.strategies[e.id] || { b: [], s: [] }); res.stocks[s.code] = [s.name, d.c[d.c.length - 1], last, avgValue(d)];
       if (c.buy) g.b.push([s.code, c.buy.qty]);
       if (c.sell) g.s.push([s.code, c.sell.qty, Math.round(c.sell.avg * 100) / 100, c.sell.text]);
     }
@@ -60,14 +62,16 @@ if (require.main === module) {
   for (const sym of ['KOSPI', 'KOSDAQ']) { const f = path.join(dir, 'index', sym + '.csv'); if (!fs.existsSync(f)) continue; const t = SM.splitTable(fs.readFileSync(f, 'utf8')); if (t.error) continue; const r = SM.buildDataset(t, SM.analyzeTable(t).cols, { unit: 'shares', useAdj: false }); if (!r.error) SM.market[sym] = { d: r.data.d, c: r.data.c }; }
   let st = {}; try { st = JSON.parse(fs.readFileSync(path.join(dir, 'uni/status.json'), 'utf8')).stocks || {}; } catch (e) { console.log('넓은 종목 수집 결과(data/uni/status.json)가 없습니다'); }
   const wl = new Set(((JSON.parse(fs.readFileSync(path.join(dir, 'watchlist.json'), 'utf8')) || {}).stocks || []).map((s) => String(s.code)));
-  const stocks = [];
-  for (const [code, info] of Object.entries(st)) {
-    if (wl.has(code)) continue; const pf = path.join(dir, 'uni/prices', code + '.csv'); if (!fs.existsSync(pf)) continue;
-    const ff = path.join(dir, 'uni/flow', code + '.csv'), data = loadData(fs.readFileSync(pf, 'utf8'), fs.existsSync(ff) ? fs.readFileSync(ff, 'utf8') : '');
-    if (data && data.c.length > 60) stocks.push({ code, name: info.name, data });
-  }
-  const res = computeCand(stocks);
+  const stocks = [], loadOne = (code, name, pf, ff) => { const data = loadData(fs.readFileSync(pf, 'utf8'), fs.existsSync(ff) ? fs.readFileSync(ff, 'utf8') : ''); if (data && data.c.length > 60) stocks.push({ code, name, data, own: wl.has(code) }); };
+  for (const [code, info] of Object.entries(st)) { if (wl.has(code)) continue; const pf = path.join(dir, 'uni/prices', code + '.csv'); if (fs.existsSync(pf)) loadOne(code, info.name, pf, path.join(dir, 'uni/flow', code + '.csv')); }
+  const wlList = ((JSON.parse(fs.readFileSync(path.join(dir, 'watchlist.json'), 'utf8')) || {}).stocks || []);
+  for (const w of wlList) { const pf = path.join(dir, 'prices', w.code + '.csv'); if (fs.existsSync(pf)) loadOne(w.code, w.name, pf, path.join(dir, 'flow', w.code + '.csv')); }
+  const all = computeCand(stocks), uniCodes = new Set(stocks.filter((x) => !x.own).map((x) => x.code));
+  const res = { v: 1, date: all.date, updatedAt: all.updatedAt, strategies: {}, stocks: {} }; // 앱 후보용: 넓은 종목만(수집 종목은 앱이 직접 계산)
+  for (const [id, g] of Object.entries(all.strategies)) { const b = g.b.filter((x) => uniCodes.has(x[0])), sl = g.s.filter((x) => uniCodes.has(x[0])); if (b.length || sl.length) res.strategies[id] = { b, s: sl }; }
+  for (const [code, v] of Object.entries(all.stocks)) if (uniCodes.has(code)) res.stocks[code] = v;
   fs.writeFileSync(path.join(dir, 'cand.json'), JSON.stringify(res) + '\n');
+  try { require('./scorecard.js').update(dir, all, stocks); } catch (e) { console.log('신호 성적표 갱신 실패:', e.message); }
   const nb = Object.values(res.strategies).reduce((a, g) => a + g.b.length, 0), ns = Object.values(res.strategies).reduce((a, g) => a + g.s.length, 0);
-  console.log(`넓은 종목 후보: 기준일 ${res.date} · ${stocks.length}종목 · 매수 ${nb}건 · 매도 ${ns}건 · ${Math.round((Date.now() - t0) / 1000)}초`);
+  console.log(`넓은 종목 후보: 기준일 ${res.date} · ${stocks.length}종목(수집 종목 포함) · 매수 ${nb}건 · 매도 ${ns}건 · ${Math.round((Date.now() - t0) / 1000)}초`);
 }

@@ -1,0 +1,46 @@
+#!/usr/bin/env node
+/* tools/scorecard.js — 신호 성적표: 매일 ‘전략이 내일 사라고 한 종목’을 기록해 두고, 시간이 지난 뒤 실제로 어떻게 됐는지(5·10·20거래일 뒤) 채점합니다.
+   목적: 백테스트는 생존 편향·같은 종목 재사용으로 실제보다 좋게 나오므로, 앞으로 쌓이는 새 데이터에서 전략이 계속 통하는지 확인합니다. 과거로 채워 넣지 않고 기록을 시작한 날부터만 셉니다.
+   - data/scorecard.json   : 기록(신호가 처음 난 날만 — 같은 전략·종목은 10일 안에 다시 나도 한 번만)
+   - data/scorecard-summary.json : 전략별 채점 요약(앱이 읽음, 작음)
+   채점: 신호 다음 거래일 시가(슬리피지 0.2% 불리하게)에 산 뒤 h거래일 뒤 종가의 수익률. 매도 전략은 반영하지 않은 ‘고정 기간 보유’ 기준이라 백테스트 수익률과 다릅니다(같은 조건에서 신호만 따로 확인하려는 것).
+   cand.js 가 호출합니다(node tools/cand.js). */
+'use strict';
+const fs = require('fs'), path = require('path');
+const HORIZONS = [5, 10, 20], SLIP = 0.002, DEDUP_DAYS = 10;
+
+function load(dir) { try { const j = JSON.parse(fs.readFileSync(path.join(dir, 'scorecard.json'), 'utf8')); if (j && Array.isArray(j.signals)) return j; } catch (e) { /* 처음 */ } return { v: 1, since: '', signals: [] }; }
+const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+
+// 오늘 신호를 기록에 더함. all: computeCand 결과(전체), 반환: 새로 기록한 건수
+function record(sc, all) {
+  const date = all.date; if (!date) return 0; if (!sc.since) sc.since = date;
+  const last = new Map(); for (const x of sc.signals) { const k = x[1] + '|' + x[2]; if (!last.has(k) || x[0] > last.get(k)) last.set(k, x[0]); }
+  let n = 0;
+  for (const [id, g] of Object.entries(all.strategies)) for (const [code, qty] of g.b) {
+    const k = id + '|' + code, prev = last.get(k); if (prev && prev >= date) continue; if (prev && dayDiff(prev, date) < DEDUP_DAYS) continue;
+    const info = all.stocks[code]; if (!info) continue; sc.signals.push([date, id, code, info[1]]); n++;
+  }
+  return n;
+}
+// stocks: [{code, data}] 로 채점해 전략별 요약
+function summarize(sc, stocks) {
+  const by = new Map(stocks.map((s) => [s.code, s.data])), per = {}, tot = {};
+  const add = (o, h, r) => { const k = 'h' + h; (o[k] = o[k] || { n: 0, w: 0, sum: 0 }); o[k].n++; if (r > 0) o[k].w++; o[k].sum += r; };
+  let pending = 0;
+  for (const [date, id, code] of sc.signals) {
+    const d = by.get(code); if (!d) continue; const i = d.d.indexOf(date); if (i < 0 || i + 1 >= d.d.length) { pending++; continue; }
+    const entry = d.o[i + 1] * (1 + SLIP); if (!(entry > 0)) continue;
+    for (const h of HORIZONS) { const j = i + h; if (j >= d.d.length) continue; const r = d.c[j] / entry - 1; add(per[id] = per[id] || {}, h, r); add(tot, h, r); }
+  }
+  const fin = (o) => { const out = {}; for (const k of Object.keys(o)) out[k] = { n: o[k].n, win: +(o[k].w / o[k].n).toFixed(4), avg: +(o[k].sum / o[k].n).toFixed(4) }; return out; };
+  const strategies = {}; for (const id of Object.keys(per)) strategies[id] = fin(per[id]);
+  return { v: 1, since: sc.since, updatedAt: new Date().toISOString(), signals: sc.signals.length, pending, total: fin(tot), strategies };
+}
+function update(dir, all, stocks) {
+  const sc = load(dir), added = record(sc, all), sum = summarize(sc, stocks);
+  fs.writeFileSync(path.join(dir, 'scorecard.json'), JSON.stringify(sc) + '\n'); fs.writeFileSync(path.join(dir, 'scorecard-summary.json'), JSON.stringify(sum) + '\n');
+  console.log(`신호 성적표: 오늘 새로 기록 ${added}건 · 누적 ${sc.signals.length}건 (기록 시작 ${sc.since}) · 채점 완료 ${sum.total.h5 ? sum.total.h5.n : 0}건(5일)`);
+  return { added, sum };
+}
+module.exports = { record, summarize, update, load, HORIZONS };

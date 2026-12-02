@@ -1486,3 +1486,28 @@ table.cmp .pos, .cards4 .pos { color: var(--up); } table.cmp .neg { color: var(-
 .cgh .btn, .cgh .chip { white-space: nowrap; flex: none; } .cgh > b { min-width: 0; line-height: 1.35; }
 .cview { margin: 8px 0 2px; }
 .rowacts { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; } .rowacts .btn { min-height: 34px; }
+/* 오늘 할 일 카드 안의 종목별·전략별 후보(예전 별도 카드)와 시장 국면, 내 보유 줄, 알림 배지 */
+.todoseg { margin: 8px 0 4px; }
+.todo .cand { box-shadow: none; border: 0; padding: 0; margin: 0; background: none; }
+.todo .cand > .row.between > h2 { display: none; } .todo .cand > .row.between { justify-content: flex-end; }
+.regime b.rise, .s4.own b.rise, .scard b.rise { color: var(--tone-rose); } .regime b.fall, .s4.own b.fall, .scard b.fall { color: var(--tone-sky); }
+.s4.own { font-size: 12.5px; color: var(--muted, #667085); margin-top: 6px; } .s4.warns { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+nav button[data-badge], .nav-bottom button[data-badge] { position: relative; }
+nav button[data-badge]::after, .nav-bottom button[data-badge]::after { content: attr(data-badge); position: absolute; top: 2px; right: 18%; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--tone-rose, #e5484d); color: #fff; font-size: 10.5px; line-height: 16px; text-align: center; font-weight: 700; }
+/* 종목 전체 보드 */
+.boardsum { margin-bottom: 8px; } .boardfilter { margin: 6px 0 4px; }
+.chips .chip.on { background: var(--tone-teal, #0f766e); color: #fff; }
+.blist { display: grid; gap: 8px; margin-top: 6px; }
+.brow { border: 1px solid var(--line, #e5e7eb); border-radius: 12px; padding: 10px 12px; cursor: pointer; background: var(--card, #fff); }
+.brow.sellrow2 { border-color: var(--tone-sky, #38a1db); box-shadow: inset 3px 0 0 var(--tone-sky, #38a1db); }
+.brow .b1 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .brow .b1 .bret { margin-left: auto; font-weight: 700; font-size: 17px; }
+.brow .b2 { font-size: 13px; color: var(--muted, #667085); margin-top: 3px; } .brow .b3 { font-size: 12.5px; margin-top: 4px; }
+.brow .b4 { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; } .brow .b4 .btn { margin-left: auto; min-height: 32px; }
+.brow .rise, .boardsum .rise { color: var(--tone-rose); } .brow .fall, .boardsum .fall { color: var(--tone-sky); }
+/* 가격 사다리 */
+.pl-list { display: grid; gap: 4px; margin-top: 6px; }
+.plrow { display: grid; grid-template-columns: 92px 64px 1fr; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 10px; background: var(--soft, #f4f6f8); font-size: 14px; }
+.plrow .plp { font-weight: 700; font-variant-numeric: tabular-nums; } .plrow .pld { font-size: 12.5px; color: var(--muted, #667085); font-variant-numeric: tabular-nums; }
+.plrow.now { background: var(--tone-teal, #0f766e); color: #fff; } .plrow.now .pld { color: #fff; }
+.plrow.avg { outline: 2px dashed var(--tone-indigo, #5b5fd6); background: transparent; }
+.plrow.sell { background: rgba(229, 72, 77, .12); } .plrow.stop { background: rgba(56, 161, 219, .14); } .plrow.buy { background: rgba(245, 158, 11, .15); }

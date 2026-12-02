@@ -122,6 +122,7 @@
   D.uniPricesCsv = (c, force) => memo('upx' + c, () => get(`data/uni/prices/${c}.csv`, true), force);
   D.uniFlowCsv = (c, force) => memo('ufl' + c, () => get(`data/uni/flow/${c}.csv`, true), force);
   D.cand = (force) => memo('cand', () => get('data/cand.json'), force);
+  D.scorecard = (force) => memo('scorecard', () => get('data/scorecard-summary.json'), force); // 신호 성적표 요약(매일 GitHub Actions가 갱신)
   // 수집 대상이 아니면 다른 파일은 요청하지 않습니다(404 방지). 상태 파일에 성공으로 기록된 항목만 읽습니다.
   D.all = async (c, force) => {
     const watch = await D.watchlist(force);

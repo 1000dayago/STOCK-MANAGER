@@ -30,4 +30,15 @@ t('넓은 종목 후보(tools/cand.js): 마지막 날 매수 규칙이 참이면
   assert.equal(r.date, a.d[79]); assert.deepEqual(r.strategies.x.b, [['A00001', 1000]]); // 10만 원 ÷ 100원
   assert.equal(r.strategies.x.s.length, 1); assert.equal(r.strategies.x.s[0][0], 'B00001'); assert.ok(/보유/.test(r.strategies.x.s[0][3])); assert.equal(r.stocks.A00001[0], 'A');
 });
+t('신호 성적표: 같은 전략·종목은 10일 안에 한 번만 기록, 다음 거래일 시가(슬리피지 포함)로 5·10·20거래일 뒤 채점', () => {
+  const sc = require('../tools/scorecard.js'), d = []; let dt = Date.UTC(2025, 0, 1); for (let i = 0; i < 40; i++) { d.push(new Date(dt).toISOString().slice(0, 10)); dt += 86400000; }
+  const data = { d, o: d.map((_, i) => 100 + i), c: d.map((_, i) => 100 + i), h: d.map((_, i) => 101 + i), l: d.map((_, i) => 99 + i) };
+  const rec = { v: 1, since: '', signals: [] }, all = (date, ids) => ({ date, strategies: Object.fromEntries(ids.map((id) => [id, { b: [['A', 1]], s: [] }])), stocks: { A: ['A사', 100, date] } });
+  assert.equal(sc.record(rec, all(d[0], ['x', 'y'])), 2); assert.equal(sc.record(rec, all(d[3], ['x'])), 0, '10일 안 중복 없음'); assert.equal(sc.record(rec, all(d[12], ['x'])), 1);
+  sc.record(rec, all(d[30], ['z']));
+  const sum = sc.summarize(rec, [{ code: 'A', data }]), r0 = data.c[5] / (data.o[1] * 1.002) - 1;
+  assert.equal(sum.strategies.x.h5.n, 2); assert.equal(sum.strategies.x.h20.n, 2);
+  assert.ok(Math.abs(sum.strategies.y.h5.avg - +r0.toFixed(4)) < 1e-9, '다음 거래일 시가 + 슬리피지 기준'); assert.equal(sum.strategies.y.h5.win, 1);
+  assert.equal(sum.strategies.z.h5.n, 1); assert.ok(!sum.strategies.z.h10, '10거래일이 아직 지나지 않은 신호는 채점하지 않음');
+});
 console.log(ok + ' passed');
