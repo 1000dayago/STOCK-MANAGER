@@ -299,7 +299,7 @@ t('기본 제공 예시: 금액 단위·한도 500만, 볼린저 합친 고정�
   assert.equal(SM.EXAMPLES.length, 36);
   for (const e of SM.EXAMPLES) { const c = e.mk(); assert.equal(c.qtyMode, 'amount'); assert.equal(c.qty, e.id === 'minervini' ? 1250000 : 500000); assert.equal(c.maxInvest, 5000000); assert(e.res && /한국전력/.test(e.res), e.id); }
   const m = SM.EXAMPLES.find((e) => e.id === 'k-bb-merge').mk(), ex = SM.exprOf(m.entries);
-  assert.equal(ex.op, 'OR'); assert.equal(ex.items.length, 2); assert(ex.items.every((g) => g.op === 'AND' && g.items.length === 6)); assert.equal(m.rules.length, 0); // 두 묶음 모두 (조건 2개 + 종목·코스피 120일선 + 헤드앤숄더 제외 + 싼 자리) 포함
+  assert.equal(ex.op, 'OR'); assert.equal(ex.items.length, 2); assert(ex.items.every((g) => g.op === 'AND' && g.items.length === 7)); assert.equal(m.rules.length, 0); // 두 묶음 모두 (조건 2개 + 종목·코스피 120일선 + 헤드앤숄더 제외 + 싼 자리) 포함
   assert.equal(SM.EXAMPLES.find((e) => e.id === 'k-bb').mk().rules[0].qty, 1500000);
   const c = [100, 98, 90, 91, 80, 81, 82, 83, 84, 85, 86], d = { d: [], o: c.slice(), h: c.slice(), l: c.slice(), c: c.slice(), v: c.map(() => 100), hasVol: true, hasHL: true }, dt = new Date('2025-03-03'); c.forEach(() => { d.d.push(dt.toISOString().slice(0, 10)); dt.setDate(dt.getDate() + 1); });
   const keepMkt = SM.market.KOSPI, keepKq = SM.market.KOSDAQ; SM.market.KOSPI = { d: d.d.slice(), c: c.slice() }; SM.market.KOSDAQ = { d: d.d.slice(), c: c.slice() }; // 시장 국면 필터가 있는 전략은 지수 자료가 필요
@@ -366,7 +366,7 @@ t('재최적화 전략: 값이 바뀐 전략의 핵심 설정이 반영됨(RSI 3
   const g = (id) => SM.EXAMPLES.find((e) => e.id === id).mk(), lv = (c) => SM.exprLeaves(SM.exprOf(c.entries)), lx = (c) => SM.exprLeaves(SM.exprOf(c.exits));
   assert.equal(lv(g('k-rsi')).find((x) => x.type === 'rsi').v, 30); assert.equal(lv(g('k-bb')).find((x) => x.type === 'bb').k, 1.5);
   assert.equal(lv(g('ll-vb')).find((x) => x.type === 'volBreak').k, 0.9); assert(!lv(g('ll-vb')).some((x) => x.type === 'priceMa'));
-  assert.equal(lx(g('up-gc')).find((x) => x.type === 'rsi').v, 80); assert.equal(g('up-gc').maxLots, 3); assert.equal(lv(g('down-streak')).length, 5); /* 연속 하락 + 종목·코스피 120일선 + 헤드앤숄더 제외 + 싼 자리 */
+  assert.equal(lx(g('up-gc')).find((x) => x.type === 'rsi').v, 80); assert.equal(g('up-gc').maxLots, 3); assert.equal(lv(g('down-streak')).length, 6); /* 연속 하락 + 종목·코스피 120일선 + 헤드앤숄더 제외 + 싼 자리 + 하락 추세 아님 */
   assert.equal(lx(g('k-dip5')).find((x) => x.type === 'avgPct').pct, 20); assert.equal(g('mg-hi').growth, 2); assert(!lx(g('mg-hi')).some((x) => x.dir === 'down'));
   assert.equal(lv(g('rsi2-a')).find((x) => x.type === 'rsi').n, 2);
   for (const e of SM.EXAMPLES) assert(e.res && /종목 앞 70%/.test(e.res) && /뒤 30%/.test(e.res), e.id + ' 시험값');
@@ -1176,6 +1176,17 @@ t('상승 추세면 기간이 지나도 계속 보유(holdDays.up), 하락 추�
   const amt = SM.withBuyAmount({ qtyMode: 'amount', qty: 200000, maxInvest: 2000000, rules: [{ qty: 600000 }] }, 1000000); assert.equal(amt.qty, 1000000); assert.equal(amt.maxInvest, 10000000); assert.equal(amt.rules[0].qty, 3000000);
   assert.equal(SM.withBuyAmount({ qtyMode: 'shares', qty: 10 }, 1000000).qty, 10);
   const st = SM.normalizeState({ stratLimits: { 'seed-k-bb': { budget: '3000000', per: -5, qty: 'x' }, bad: 3 }, settings: { candSid: 'seed-k-bb' } }); assert.deepEqual(st.stratLimits, { 'seed-k-bb': { budget: 3000000, per: 0, qty: 0 } }); assert.equal(st.settings.candSid, 'seed-k-bb');
+});
+t('하락 추세 아님(trendOk): 60일선이 내려가고 종가가 아래면 거짓, 20일 저점 대비 +5% 반등한 양봉이면 참, 상승 추세면 참', () => {
+  const px = []; for (let i = 0; i < 100; i++) px.push(200 - i); px.push(103, 108); // 100일 하락 뒤 이틀 반등(저점 101 → 108, +7%)
+  const d = { d: px.map((_, i) => new Date(Date.UTC(2025, 0, 1) + i * 86400000).toISOString().slice(0, 10)), o: px.map((c, i) => (i >= 100 ? c - 2 : c + 1)), h: px.map((c) => c + 2), l: px.map((c) => c - 1), c: px.slice(), v: px.map(() => 1000), hasVol: true, hasHL: true };
+  const L = { type: 'trendOk', n: 60, k: 5, reb: 'low', m: 20, pct: 5 };
+  const cfg = SM.blankCfg(); Object.assign(cfg, { qtyMode: 'shares', qty: 1, maxLots: 1 }); cfg.entries = { mode: 'AND', conds: [L], expr: { op: 'AND', items: [L] } };
+  const at = (i) => SM.entrySignalsAt(d, cfg, i).length > 0;
+  assert.equal(at(95), false, '하락 추세 중'); assert.equal(at(100), false, '반등 +2%로는 부족'); assert.equal(at(101), true, '저점 대비 +7% 양봉');
+  const up = { d: d.d, o: d.d.map((_, i) => 100 + i), h: d.d.map((_, i) => 102 + i), l: d.d.map((_, i) => 99 + i), c: d.d.map((_, i) => 101 + i), v: d.v, hasVol: true, hasHL: true };
+  assert.equal(SM.entrySignalsAt(up, cfg, 90).length > 0, true, '상승 추세는 그대로 삼');
+  for (const e of SM.EXAMPLES) { const c = e.mk(); assert(SM.exprLeaves(SM.exprOf(c.entries)).some((x) => x.type === 'trendOk'), e.id); (c.rules || []).forEach((r) => assert(SM.exprLeaves(SM.exprOf(r)).some((x) => x.type === 'trendOk'), e.id + ' 규칙')); }
 });
 t('버전 비교', () => {
   assert.equal(SM.compareVersions('1.10.0', '1.9.9'), 1);
