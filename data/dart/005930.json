@@ -1,6 +1,41 @@
 {
- "updatedAt": "2026-12-01T11:17:56.473Z",
+ "updatedAt": "2026-12-02T07:42:17.970Z",
  "items": [
+  {
+   "date": "2026-12-02",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261202000255",
+   "by": "이병현",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261202000255"
+  },
+  {
+   "date": "2026-12-02",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261202000059",
+   "by": "김태섭",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261202000059"
+  },
+  {
+   "date": "2026-12-02",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261202000050",
+   "by": "황이태",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261202000050"
+  },
+  {
+   "date": "2026-12-02",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261202000003",
+   "by": "이인영",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261202000003"
+  },
+  {
+   "date": "2026-12-02",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261201000441",
+   "by": "부좌영",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000441"
+  },
   {
    "date": "2026-12-01",
    "title": "임원ㆍ주요주주특정증권등소유상황보고서",
@@ -1015,41 +1050,6 @@
    "rcpNo": "20260821000616",
    "by": "삼성전자",
    "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260821000616"
-  },
-  {
-   "date": "2026-08-21",
-   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
-   "rcpNo": "20260821000262",
-   "by": "이명재",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260821000262"
-  },
-  {
-   "date": "2026-08-20",
-   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
-   "rcpNo": "20260820000290",
-   "by": "김경태",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260820000290"
-  },
-  {
-   "date": "2026-08-20",
-   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
-   "rcpNo": "20260820000040",
-   "by": "이희곤",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260820000040"
-  },
-  {
-   "date": "2026-08-14",
-   "title": "[기재정정]임원ㆍ주요주주특정증권등소유상황보고서",
-   "rcpNo": "20260814003973",
-   "by": "박태훈",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814003973"
-  },
-  {
-   "date": "2026-08-14",
-   "title": "[기재정정]임원ㆍ주요주주특정증권등소유상황보고서",
-   "rcpNo": "20260814003950",
-   "by": "박태훈",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260814003950"
   }
  ]
 }
