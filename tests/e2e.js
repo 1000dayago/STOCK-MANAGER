@@ -810,6 +810,9 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.waitForSelector('#candCard [data-act=candPick]');
         await page.waitForFunction(() => /시뮬레이션\(차트의 B·S\)이 오늘 종가 기준|신호가 난 전략이 없습니다|계산하는 중|읽지 못했습니다/.test((document.getElementById('candCard') || {}).textContent || ''), null, { timeout: 60000 });
         ok('홈의 ‘전략별 오늘 후보’ 카드가 전략마다 시뮬레이션 기준 매수·매도 후보를 보여 줌', /전략별 오늘 후보/.test(await page.textContent('#candCard')) && (await page.$('#candCard [data-act=candPick]')) !== null);
+        ok('전체 보기는 종목별이 기본이고 전략별(한도) 전환 버튼이 있음', (await page.$('#candCard [data-act=candView][data-v=stock].primary')) !== null && (await page.$('#candCard [data-act=candView][data-v=strat]')) !== null);
+        await page.click('#candCard [data-act=candView][data-v=strat]'); ok('전략별로 바꾸면 전략 묶음 카드가 나옴(신호가 없으면 안내)', (await page.$('#candCard .cgrp')) !== null || /신호가 난 전략이 없습니다|계산하는 중/.test(await page.textContent('#candCard')));
+        await page.click('#candCard [data-act=candView][data-v=stock]');
         await page.click('#candCard [data-act=candPick]'); await page.waitForSelector('.spsheet .spi');
         await page.click('.spsheet .spi[data-id="seed-k-bb"]');
         await page.waitForSelector('#candCard [data-change=candLimit][data-k=budget]', { timeout: 30000 });

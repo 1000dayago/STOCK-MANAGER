@@ -1121,7 +1121,7 @@
   Object.assign(A.changeHandlers, { todoBudget: setNum('todoBudget'), todoPer: setNum('todoPer') });
   A.afterRender.home = () => { A.fillSignals(); A.fillTodo(false); A.fillCand(false); A.fillFollow(false); };
   /* ---------- 전략별 후보: 전략 하나를 골라 그 전략의 오늘 매수 후보(내가 정한 금액 한도 적용)와 내 보유의 매도 후보를 보여 줌 ---------- */
-  const cnd = { res: null, key: '', at: 0, busy: false };
+  const cnd = { res: null, key: '', at: 0, busy: false, view: 'stock' };
   const limOf = (sid) => Object.assign({ budget: 0, per: 0, qty: 0 }, (A.getState().stratLimits || {})[sid] || {});
   const candSv = () => { const sid = A.getState().settings.candSid; return sid ? strategies().find((x) => x.id === sid) || null : null; };
   // 전체 보기: 전략마다 시뮬레이션 결과대로의 오늘 매수 후보(빨강)·매도 후보(파랑). ‘오늘 할 일’과 같은 모양
@@ -1157,8 +1157,22 @@
       return { sv, sheet, sells: cAll.sells[sv.id] || [], lim };
     }).filter((g) => g.sheet.buys.length || g.sells.length).sort((a, b) => (b.sheet.buys.length + b.sells.length) - (a.sheet.buys.length + a.sells.length) || (headOf(b.sv) == null ? -1e9 : headOf(b.sv)) - (headOf(a.sv) == null ? -1e9 : headOf(a.sv)));
     const prog = cAll.busy ? ` <small class="muted">매도 계산 ${cAll.done}/${cAll.total}</small>` : '';
-    h += `<p class="hint keep">전략마다 <b>시뮬레이션(차트의 B·S)이 오늘 종가 기준으로 내리는 결론</b>입니다. <b>매수</b>는 내일 산다고 보는 종목, <b>매도</b>는 그 전략을 10년 전부터 따랐다면 지금 들고 있을 종목 중 팔 신호가 난 종목입니다(내 실제 보유와는 무관). 전략 이름을 누르면 금액 한도를 정할 수 있습니다.${prog}</p>`;
+    h += `<p class="hint keep">전략마다 <b>시뮬레이션(차트의 B·S)이 오늘 종가 기준으로 내리는 결론</b>입니다. <b>매수</b>는 내일 산다고 보는 종목, <b>매도</b>는 그 전략을 10년 전부터 따랐다면 지금 들고 있을 종목 중 팔 신호가 난 종목입니다(내 실제 보유와는 무관). 금액 한도는 ‘전략별(한도)’에서 정합니다.${prog}</p>`;
     if (!groups.length) return h + `<p class="muted">${cAll.busy ? '계산하는 중…' : '오늘 신호가 난 전략이 없습니다.'}</p></section>`;
+    h += `<div class="row gap cview"><button class="btn sm ${cnd.view === 'stock' ? 'primary' : ''}" data-act="candView" data-v="stock">종목별</button><button class="btn sm ${cnd.view === 'strat' ? 'primary' : ''}" data-act="candView" data-v="strat">전략별(한도)</button></div>`;
+    if (cnd.view === 'stock') { // 종목 하나에 걸린 전략들을 한 줄로 합침(빨강=매수·파랑=매도)
+      const by = new Map(), get = (code, name) => { if (!by.has(code)) by.set(code, { code, name, buys: [], sells: [], close: 0 }); return by.get(code); };
+      for (const g of groups) { for (const b of g.sheet.buys) { const e = get(b.code, b.name); e.buys.push({ sv: g.sv, b }); e.close = b.close; } for (const y of g.sells) { const e = get(y.code, y.name); e.sells.push({ sv: g.sv, y }); e.close = y.close; } }
+      const ent = [...by.values()], chip = (sv, cls, extra) => `<button type="button" class="chip ${cls} lnk" data-act="sgOpenSim" data-code="CODE" data-sid="${esc(sv.id)}" title="이 전략으로 시뮬레이션 보기">${esc(shortName(sv))}${extra || ''}</button>`;
+      const side = (e, k) => e[k].map((x) => chip(x.sv, k === 'buys' ? 'up' : 'down', headOf(x.sv) != null ? ' · ' + esc(fmtAvg(headOf(x.sv))) : '').replace('CODE', esc(e.code))).join(' ');
+      const buyE = ent.filter((e) => e.buys.length).sort((a, b) => b.buys.length - a.buys.length), sellE = ent.filter((e) => e.sells.length).sort((a, b) => b.sells.length - a.sells.length);
+      h += `<h4 class="tsub buy">매수 후보 <small class="muted">${buyE.length ? buyE.length + '종목' : '해당 없음'}</small></h4>`;
+      if (buyE.length) h += `<div class="slist">${buyE.map((e) => { const top = e.buys.slice().sort((a, b) => b.b.amt - a.b.amt)[0].b; return `<div class="sitem clk" data-act="sgOpenSim" data-code="${esc(e.code)}" data-sid="${esc(e.buys[0].sv.id)}" title="누르면 이 종목·전략으로 시뮬레이션 차트를 보여 줍니다"><div class="s1"><b>${esc(e.name)}</b><span class="amt">${fmtNum(top.qty, 0)}주 · ${fmtNum(top.amt, 0)}원</span></div><div class="s2"><span class="chip off">종가 ${fmtNum(top.close, 0)}</span><span class="chip up">전략 ${e.buys.length}개 매수</span>${e.sells.length ? `<span class="chip warnc">매도 신호 ${e.sells.length}개 겹침</span>` : ''}</div><div class="s3 sgl">${side(e, 'buys')}</div></div>`; }).join('')}</div><p class="hint keep">금액은 겹친 전략 중 가장 큰 1회 매수액 기준(전략마다 더하지 않음)입니다.</p>`;
+      h += `<h4 class="tsub sell">매도 후보 <small class="muted">${sellE.length ? sellE.length + '종목' : '해당 없음'}</small></h4>`;
+      if (sellE.length) h += `<div class="slist">${sellE.map((e) => { const y = e.sells[0].y; return `<div class="sitem clk" data-act="sgOpenSim" data-code="${esc(e.code)}" data-sid="${esc(e.sells[0].sv.id)}"><div class="s1"><b>${esc(e.name)}</b><span class="chip ${y.close >= y.avg ? 'up' : 'down'}">${((y.close / y.avg - 1) * 100).toFixed(1)}%</span></div><div class="s2"><span class="chip off">종가 ${fmtNum(y.close, 0)}</span><span class="chip down">전략 ${e.sells.length}개 매도</span>${e.buys.length ? `<span class="chip warnc">매수 신호 ${e.buys.length}개 겹침</span>` : ''}</div><div class="s3 sgl">${side(e, 'sells')}</div><div class="s3">${esc(y.text)}</div></div>`; }).join('')}</div>`;
+      if (!buyE.length && !sellE.length) h += `<p class="muted">${cAll.busy ? '계산하는 중…' : '오늘 신호가 난 종목이 없습니다.'}</p>`;
+      return h + `<p class="hint keep">전략 칩을 누르면 그 전략·종목의 시뮬레이션 차트가 열립니다. 같은 종목에 매수·매도 신호가 겹치면 ‘겹침’ 표시가 붙으니 차트로 확인하세요. 한도는 ‘전략별(한도)’에서 정합니다.</p></section>`;
+    }
     h += groups.map((g) => {
       const sv = g.sv, hd = headOf(sv), lm = g.lim.budget || g.lim.per || g.lim.qty;
       let x = `<div class="cgrp"><div class="row between cgh"><b>${esc(shortName(sv))}</b><span class="row gap">${hd != null ? `<span class="chip off">${esc(fmtAvg(hd))}</span>` : ''}<button class="btn sm" data-act="candOpen" data-id="${esc(sv.id)}">한도${lm ? ' ✓' : ''}</button></span></div>`;
@@ -1236,6 +1250,7 @@
     candPick: () => { bt.pickMode = 'cand'; A.openModal(sheetHtml(), () => A.closeModal(), true); },
     candRefresh: () => A.fillCand(true),
     candOpen: (el) => { const S = A.getState(); S.settings.candSid = el.dataset.id; A.save(); A.fillCand(true); },
+    candView: (el) => { cnd.view = el.dataset.v === 'strat' ? 'strat' : 'stock'; A.paintCand(); },
     candBack: () => { const S = A.getState(); S.settings.candSid = ''; A.save(); cAll.at = 0; A.fillCand(false); },
   });
   Object.assign(A.changeHandlers, { candLimit: (el) => { const S = A.getState(), sv = candSv(); if (!sv) return; const v = Math.max(0, Math.round(Number(String(el.value).replace(/,/g, '')) || 0)); S.stratLimits = S.stratLimits || {}; S.stratLimits[sv.id] = Object.assign(limOf(sv.id), { [el.dataset.k]: v }); A.save(); setTimeout(() => A.fillCand(true), 0); } });

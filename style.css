@@ -1484,3 +1484,4 @@ table.cmp .pos, .cards4 .pos { color: var(--up); } table.cmp .neg { color: var(-
 .cgrp { border: 1px solid var(--line, #e5e7eb); border-radius: 12px; padding: 8px 10px 4px; margin: 10px 0; }
 .cgh { gap: 8px; } .cgh > b { font-size: 14px; }
 .cgh .btn, .cgh .chip { white-space: nowrap; flex: none; } .cgh > b { min-width: 0; line-height: 1.35; }
+.cview { margin: 8px 0 2px; }
