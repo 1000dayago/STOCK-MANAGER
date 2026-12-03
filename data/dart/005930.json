@@ -1,6 +1,27 @@
 {
- "updatedAt": "2026-12-02T17:55:45.702Z",
+ "updatedAt": "2026-12-03T10:08:20.749Z",
  "items": [
+  {
+   "date": "2026-12-03",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261203000318",
+   "by": "황승훈",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261203000318"
+  },
+  {
+   "date": "2026-12-03",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261203000080",
+   "by": "박충신",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261203000080"
+  },
+  {
+   "date": "2026-12-03",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261202000449",
+   "by": "허련",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261202000449"
+  },
   {
    "date": "2026-12-02",
    "title": "임원ㆍ주요주주특정증권등소유상황보고서",
@@ -1029,27 +1050,6 @@
    "rcpNo": "20260826000434",
    "by": "조미선",
    "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260826000434"
-  },
-  {
-   "date": "2026-08-24",
-   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
-   "rcpNo": "20260824000222",
-   "by": "안성준",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260824000222"
-  },
-  {
-   "date": "2026-08-21",
-   "title": "기타경영사항(자율공시)",
-   "rcpNo": "20260821800837",
-   "by": "삼성전자",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260821800837"
-  },
-  {
-   "date": "2026-08-21",
-   "title": "수시공시의무관련사항(공정공시)",
-   "rcpNo": "20260821800763",
-   "by": "삼성전자",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260821800763"
   }
  ]
 }
