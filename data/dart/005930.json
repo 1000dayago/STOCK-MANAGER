@@ -1,12 +1,26 @@
 {
- "updatedAt": "2026-12-07T03:50:54.442Z",
+ "updatedAt": "2026-12-07T10:06:21.510Z",
  "items": [
+  {
+   "date": "2026-12-07",
+   "title": "조회공시요구(풍문또는보도)에대한답변(미확정)",
+   "rcpNo": "20261207800533",
+   "by": "삼성전자",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261207800533"
+  },
   {
    "date": "2026-12-07",
    "title": "조회공시요구(풍문또는보도)",
    "rcpNo": "20261207800248",
    "by": "유가증권시장본부",
    "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261207800248"
+  },
+  {
+   "date": "2026-12-07",
+   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
+   "rcpNo": "20261207000446",
+   "by": "한정훈",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261207000446"
   },
   {
    "date": "2026-12-04",
@@ -1036,20 +1050,6 @@
    "rcpNo": "20260831000250",
    "by": "삼성전자",
    "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260831000250"
-  },
-  {
-   "date": "2026-08-31",
-   "title": "임원ㆍ주요주주특정증권등소유상황보고서",
-   "rcpNo": "20260831000066",
-   "by": "김은용",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260831000066"
-  },
-  {
-   "date": "2026-08-28",
-   "title": "주식등의대량보유상황보고서(일반)",
-   "rcpNo": "20260828001916",
-   "by": "삼성물산",
-   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20260828001916"
   }
  ]
 }
