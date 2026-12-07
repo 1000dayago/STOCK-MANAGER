@@ -1516,3 +1516,6 @@ nav button[data-badge]::after, .nav-bottom button[data-badge]::after { content: 
 .chartnext { margin-top: 4px; font-size: 12.5px; } .chartnext-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .chartnext .tmB, .chartnext .tmS { color: #d97706; }
 .chartchips .chip { max-width: 190px; overflow: hidden; text-overflow: ellipsis; flex: none; }
+/* 사이클 카드 */
+.cyclecard .cyhead { margin: 4px 0 6px; } .cytab th, .cytab td { padding: 6px 8px; font-size: 13px; } .cytab td:first-child { white-space: nowrap; font-weight: 600; }
+.cytab .rise, .cyclecard .rise { color: var(--tone-rose); } .cytab .fall, .cyclecard .fall { color: var(--tone-sky); } .cyclecard .tmB, .cyclecard .tmS { color: #d97706; }

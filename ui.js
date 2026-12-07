@@ -330,7 +330,8 @@
         <div class="stat wide2"><span>평가손익${us ? ' (원화)' : ''}</span><b>${sm.value != null ? money(sm.unrlKRW, 'KRW') + ' <small>' + pct(sm.unrlRetKRW) + '</small>' : '<span class="muted">-</span>'}</b>${us && sm.value != null ? `<small>달러 ${money(sm.unrl, 'USD')} ${pct(sm.unrlRet)}</small>` : ''}</div>
         <div class="stat"><span>누적 실현손익</span><b>${money(realized, 'KRW')}</b><small>${st.sales.length}건</small></div>
       </div>`}</section>
-    <section class="card ladder" data-ladder="${st.id}"><h2>가격 사다리 <small class="muted">어디서 사고 어디서 팔지</small></h2><p class="muted">계산하는 중…</p></section>`;
+    <section class="card ladder" data-ladder="${st.id}"><h2>가격 사다리 <small class="muted">어디서 사고 어디서 팔지</small></h2><p class="muted">계산하는 중…</p></section>
+    <section class="card cyclecard" data-cycle="${st.id}" ${(st.strats || []).some((q) => q.cfg) ? '' : 'hidden'}><h2>사이클 <small class="muted">전략이 시작해서 끝내는 한 덩어리</small></h2><p class="muted">계산하는 중…</p></section>`;
 
     if (st.watch) {
       h += `<section class="card promo"><div class="row between wrap"><div><b>관심 종목입니다</b><div class="hint">아직 실제 매수 기록이 없습니다. 실제로 매수를 기록하면 이 종목은 <b>보유 종목으로 이동</b>합니다.</div></div><button class="btn primary sm" data-act="addLot">${ic('plus')}실제 매수 기록</button></div></section>`;
