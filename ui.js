@@ -556,10 +556,17 @@
       <label>매수 수수료 (${cur})<input name="fee" value="${lot ? lot.fee : ''}" inputmode="decimal" placeholder="비우면 설정 요율로 자동"></label>
       <label>메모<input name="note" value="${esc(lot ? lot.note : '')}" placeholder="선택"></label></div>
       ${(() => { // 참고 전략(선택): 어떤 전략을 보고 샀는지 기록 → 나중에 시뮬레이션과 비교
-        const rec = st.strats || [], saved = (state.strategies || []).filter((x) => !(rec.some((q) => q.id === x.id))), chosen = new Set(lot ? SM.lotStrats(lot).map((x) => (x.id ? (rec.some((q) => q.id === x.id) ? 'r:' : 's:') + x.id : 'n:' + x.name)) : (opt.stratSels || (opt.stratSel ? [opt.stratSel] : [])));
-        const nmOf = (x) => esc(String(x.name).replace(/ : .*$/, '').replace(/^예시 · /, '')), box = (v, label, on) => `<label class="chk stratchk"><input type="checkbox" name="stratChk" value="${esc(v)}" ${on ? 'checked' : ''}> <span>${label}</span></label>`;
-        const rows = rec.map((q) => { const v = q.id ? 'r:' + q.id : 'n:' + q.name; return box(v, esc(q.name), chosen.has(v)); }).join(''), more = saved.map((x) => { const v = 's:' + x.id; return box(v, nmOf(x), chosen.has(v)); }).join(''), openMore = saved.some((x) => chosen.has('s:' + x.id));
-        return `<div class="stratsel"><div class="lbl">참고 전략 <small class="muted">(선택 · 체크한 전략이 모두 이 매수에 저장됩니다)</small></div>${rows ? `<div class="stratlist"><small class="muted">이 종목에 연결된 전략</small>${rows}</div>` : ''}${saved.length ? `<details class="stratmore" ${openMore || !rows ? 'open' : ''}><summary>저장된 전략 ${saved.length}개${openMore ? ' (체크됨)' : ''}</summary><div class="stratlist">${more}</div></details>` : ''}${!rows && !saved.length ? '<p class="hint keep">저장된 전략이 없습니다.</p>' : ''}</div>`;
+        const rec = st.strats || [], savedAll = state.strategies || [], nmOf = (x) => esc(String(x.name).replace(/ : .*$/, '').replace(/^예시 · /, '')), valOf = (id) => (rec.some((q) => q.id === id) ? 'r:' : 's:') + id;
+        const chosen = new Set(lot ? SM.lotStrats(lot).map((x) => (x.id ? valOf(x.id) : 'n:' + x.name)) : (opt.stratSels || (opt.stratSel ? [opt.stratSel] : [])));
+        const box = (v, label, on) => `<label class="chk stratchk"><input type="checkbox" name="stratChk" value="${esc(v)}" ${on ? 'checked' : ''}> <span>${label}</span></label>`;
+        if (opt.stratCands && !lot) { // 후보에서 연 매수: 그 종목을 후보로 올린 전략들만 체크 목록으로(다른 전략은 나오지 않음)
+          const rows = opt.stratCands.map((v) => { const id = String(v).slice(2), x = rec.find((q) => q.id === id) || savedAll.find((q) => q.id === id); return x ? box(v, nmOf(x), chosen.has(v)) : ''; }).join('');
+          return `<div class="stratsel"><div class="lbl">참고 전략 <small class="muted">(이 종목을 후보로 올린 전략 · 체크한 전략이 모두 이 매수에 저장됩니다)</small></div><div class="stratlist">${rows}</div></div>`;
+        }
+        // 직접 입력·수정: 이 종목에 연결된 전략(체크) + 저장된 전략 중 하나를 더 고르기(선택)
+        const have = new Set(rec.map((q) => (q.id ? 'r:' + q.id : 'n:' + q.name))), extraChosen = [...chosen].filter((v) => v.startsWith('s:') && !have.has(v));
+        const rows = rec.map((q) => { const v = q.id ? 'r:' + q.id : 'n:' + q.name; return box(v, esc(q.name), chosen.has(v)); }).join(''), saved = savedAll.filter((x) => !(rec.some((q) => q.id === x.id)));
+        return `<div class="stratsel"><div class="lbl">참고 전략 <small class="muted">(선택 · 체크한 전략이 모두 이 매수에 저장됩니다)</small></div>${rows ? `<div class="stratlist"><small class="muted">이 종목에 연결된 전략</small>${rows}</div>` : ''}${saved.length ? `<label class="stratextra"><span class="muted">저장된 전략 중 하나 더 고르기(선택)</span><select name="stratChk" class="inp"><option value="">고르지 않음</option>${saved.map((x) => `<option value="s:${esc(x.id)}" ${extraChosen.includes('s:' + x.id) ? 'selected' : ''}>${nmOf(x)}</option>`).join('')}</select></label>` : ''}</div>`;
       })()}
       ${paper ? `<div class="row gap wrap closerow"><button type="button" class="btn sm" data-act="paperClose">${ic('download')}이 날짜의 종가 채우기</button><small class="muted" id="closeMsg">연결된 가격 데이터나 자동 수집 시세가 있는 종목에서 쓸 수 있습니다.</small></div>` : ''}
       ${lot ? '' : '<label class="chk"><input type="checkbox" name="byAmount"> 금액으로 입력 (수량을 자동 계산)</label>'}
@@ -575,7 +582,7 @@
       try { saved = lot ? SM.updateLot(tg, lot.id, f, pset) : SM.addLot(tg, f, pset); }
       catch (e) { return toast(e.message, true); }
       { // 참고 전략 기록(선택): 종목에 연결된 전략이면 그대로, 저장된 전략이면 설정 사본을 종목에 기록
-        const vals = fd.getAll('stratChk').map(String), list = [];
+        const vals = fd.getAll('stratChk').map(String).filter(Boolean), list = [];
         for (const v of vals) { let sr = null;
           if (v.startsWith('r:')) { const q = (st.strats || []).find((x) => x.id === v.slice(2)); if (q) sr = { id: q.id, name: q.name }; }
           else if (v.startsWith('n:')) { const q = (st.strats || []).find((x) => !x.id && x.name === v.slice(2)); if (q) sr = { id: '', name: q.name }; }

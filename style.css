@@ -1532,3 +1532,7 @@ nav button[data-badge2]::before, .nav-bottom button[data-badge2]::before { conte
 .chartchips .chip .scdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--sc, #2563eb); margin-right: 5px; border: 1px solid #fff; vertical-align: baseline; }
 .chartnext-col { display: grid; gap: 6px; margin-top: 6px; } .lwhy { margin-top: 4px; font-size: 12.5px; line-height: 1.5; }
 .lrow .ldet .lwhy { margin-top: 6px; }
+/* 후보에서 연 시뮬레이션 차트: 여러 전략 체크 */
+.multistrat { margin: 4px 0 8px; padding: 8px 10px; border-radius: 12px; background: var(--soft, #f4f6f8); } .multistrat .lbl { font-weight: 600; margin-bottom: 4px; }
+.multiprim { display: grid; gap: 3px; margin-top: 6px; font-size: 12.5px; } .multistrat .hint { margin-top: 6px; }
+.stratextra { display: grid; gap: 3px; margin-top: 6px; font-size: 12.5px; }

@@ -72,8 +72,11 @@
     const o = opt || {}; const c = SM.mountStockChart(host, readEl, { ma: prefs.ma, bb: { on: prefs.bbOn, n: Math.max(2, Math.min(200, Math.round(+prefs.bbN) || 20)), k: Math.max(0.5, Math.min(5, +prefs.bbK || 2)) }, flow: false, vol: true, earn: false, chg: false, lots: o.lots || [], sells: [], strats: o.strats || null, showEvents: false });
     c.state.tf = 'D'; c.setData(ds); c.setMonths(0); return c;
   };
+  let btStrats = null; // 시뮬레이션 차트에서 체크한 다른 후보 전략들의 신호 [{ col, buys, sells }]
+  A.setBtStrats = (l) => { btStrats = l && l.length ? l : null; if (chart && btCtx) chart.setConfig(Object.assign(curOpts() || {}, { strats: btStrats })); };
+  A.getBtStrats = () => btStrats;
   let btCtx = null; // 시뮬레이션 결과 화면에서 쓸 때: { ds:{name,data}, code, cycles, target }
-  function btOpts(c) { return { ma: prefs.ma, bb: { on: prefs.bbOn, n: Math.max(2, Math.min(200, Math.round(+prefs.bbN) || 20)), k: Math.max(0.5, Math.min(5, +prefs.bbK || 2)) }, flow: prefs.flow, vol: prefs.vol, earn: prefs.earnView === 'line', chg: prefs.chg, chgScale: prefs.chgScale, earnStep: !!prefs.earnStep, showEvents: prefs.events, onMarkerClick: c.onMarker || null, avg: null, lots: [], cycles: c.cycles || [], cycleTarget: c.target || 0 }; }
+  function btOpts(c) { return { ma: prefs.ma, bb: { on: prefs.bbOn, n: Math.max(2, Math.min(200, Math.round(+prefs.bbN) || 20)), k: Math.max(0.5, Math.min(5, +prefs.bbK || 2)) }, flow: prefs.flow, vol: prefs.vol, earn: prefs.earnView === 'line', chg: prefs.chg, chgScale: prefs.chgScale, earnStep: !!prefs.earnStep, showEvents: prefs.events, onMarkerClick: c.onMarker || null, avg: null, lots: [], cycles: c.cycles || [], cycleTarget: c.target || 0, strats: btStrats }; }
   function curOpts() { if (btCtx) return btOpts(btCtx); const st = stockOf(); return st ? optsFor(st) : null; }
   function optsFor(st) {
     const sm = SM.stockSummary(st, A.getState().settings);
