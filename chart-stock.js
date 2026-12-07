@@ -151,6 +151,7 @@
   const fmtEok = (v) => (Math.abs(v) >= 10000 ? (v / 10000).toFixed(Math.abs(v) >= 100000 ? 0 : 1) + '조' : Math.round(v).toLocaleString('ko-KR') + '억');
   const yoyText = (y) => (y.kind === 'pct' ? `${y.pct > 0 ? '+' : ''}${y.pct.toFixed(Math.abs(y.pct) >= 100 ? 0 : 1)}%` : y.kind === 'turn_profit' ? '흑자전환' : y.kind === 'turn_loss' ? '적자전환' : y.kind === 'loss' ? (y.better ? '적자 축소' : '적자 확대') : '-');
   // 날짜 배열(오름차순)에서 date 이후 첫 위치. 마지막 날짜보다 뒤면 -1
+  const MY_BUY = '#7c3aed', MY_SELL = '#9c3d6e', STRAT_COL = '#2563eb'; // 내 매수=보라 · 내 매도=자두 · 전략 신호=파란 고리
   function firstIdxOnOrAfter(dates, date) { let lo = 0, hi = dates.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (dates[mid] < date) lo = mid + 1; else hi = mid; } return lo < dates.length ? lo : -1; }
 
   Object.assign(SM, { cutRaw, cycleLabel, chgScale, earningsSeries, earningsAsOf, estimateFiled, yoyOf, chartFmtEok: fmtEok, chartYoyText: yoyText, chartFirstIdx: firstIdxOnOrAfter, aggregateBars, chartSma: sma, chartBollinger: bollinger, chartWindow: windowRange, chartCumulative: cumulative, chartBarsForMonths: barsForMonths, chartExtremes: extremes, chartNiceTicks: niceTicks, chartFmtCompact: fmtCompact });
@@ -280,7 +281,7 @@
       // 매수 순번 표시(보유 중인 순번의 매수일)
       for (const lt of S.cfg.lots || []) {
         let i = b.d.findIndex((d) => d >= lt.date); if (i < 0 || i < from || i > to) continue;
-        const x = X(i), y = Y(b.l[i]) + 11; ctx.fillStyle = '#2563eb'; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, Math.PI * 2); ctx.fill(); // 매수: 파란 원 안에 B, 아래에 순번
+        const x = X(i), y = Y(b.l[i]) + 11; ctx.fillStyle = MY_BUY; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, Math.PI * 2); ctx.fill(); // 내 매수: 보라 원 안에 B, 아래에 순번(전략 신호는 속 빈 파란 고리)
         ctx.fillStyle = '#fff'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('B', x, y + 0.5);
         ctx.font = '11px -apple-system, "Noto Sans KR", sans-serif'; ctx.fillStyle = T.fg; ctx.fillText(String(lt.no), x, y + 17); ctx.textAlign = 'left';
       }
@@ -320,11 +321,18 @@
         for (const sl of S.cfg.sells) { const i = firstIdxOnOrAfter(b.d, sl.date); if (i < from || i > to) continue; const o = byBar.get(i) || { pnl: 0, cost: 0, qty: 0 }; o.pnl += sl.pnl || 0; o.cost += sl.cost || 0; o.qty += sl.qty || 0; byBar.set(i, o); }
         for (const [i, o] of byBar) {
           const x = X(i), y = Y(b.h[i]) - 11, good = o.pnl >= 0, ret = o.cost > 0 ? o.pnl / o.cost : null;
-          ctx.fillStyle = good ? T.up : T.down; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = MY_SELL; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, Math.PI * 2); ctx.fill(); // 내 매도: 자두색 원 안에 S
           ctx.fillStyle = '#fff'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('S', x, y + 0.5);
           if (ret != null) { ctx.font = '11px -apple-system, "Noto Sans KR", sans-serif'; ctx.fillStyle = good ? T.up : T.down; ctx.fillText((ret >= 0 ? '+' : '') + (ret * 100).toFixed(1) + '%', Math.min(W - PR - 20, Math.max(PL + 20, x)), y - 17); }
           ctx.font = '11px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'left';
         }
+      }
+      // 전략 신호(종목 화면에서 고른 전략): 속 빈 파란 고리 B/S(내 기록보다 작고 아래·위로 어긋나게), 마지막 봉에는 ‘내일 B/S’
+      if (S.cfg.strat) {
+        const ring = (x, y, ch, col, dash) => { ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.strokeStyle = col; ctx.lineWidth = 2; if (dash) ctx.setLineDash([3, 2]); ctx.beginPath(); ctx.arc(x, y, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore(); ctx.fillStyle = col; ctx.font = 'bold 9px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(ch, x, y + 0.5); ctx.textAlign = 'left'; };
+        for (const d0 of S.cfg.strat.buys || []) { const i = firstIdxOnOrAfter(b.d, d0); if (i < from || i > to) continue; ring(X(i), Y(b.l[i]) + 28, 'B', STRAT_COL); }
+        for (const d0 of S.cfg.strat.sells || []) { const i = firstIdxOnOrAfter(b.d, d0); if (i < from || i > to) continue; ring(X(i), Y(b.h[i]) - 28, 'S', STRAT_COL); }
+        const tm = S.cfg.strat.tomorrow; if (tm && n - 1 >= from && n - 1 <= to) { const i = n - 1, x = X(i), y = tm === 'B' ? Y(b.l[i]) + 28 : Y(b.h[i]) - 28; ring(x, y, tm, '#d97706', true); ctx.fillStyle = '#d97706'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'right'; ctx.fillText('내일 ' + tm, x - 10, y + 0.5); ctx.textAlign = 'left'; }
       }
       // 최고·최저 표시 (현재 종가 대비 %)
       const ex = extremes(b.h, b.l, from, to);

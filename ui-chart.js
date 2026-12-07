@@ -46,6 +46,7 @@
         </span>
         <button type="button" class="btn sm" data-act="chartFull" aria-label="전체 화면">${ic('expand') || ''}전체 화면</button>
       </div>
+      ${st && st.id ? `<div class="chartstrat" id="chartStrat" data-cs="${esc(st.id)}"></div>` : ''}
       <div class="chartread" id="chartRead" aria-live="polite"><span class="muted">차트를 불러오는 중…</span></div>
       <div class="chartwrap" id="chartHost"></div>
       ${afterCanvas || ''}
@@ -63,6 +64,9 @@
 
   function zoomBtnOff() { const b = document.getElementById('zoomBtn'); if (b) { b.classList.remove('on'); b.textContent = '구간 확대'; } }
   function stockOf() { return A.curStock && A.curStock(); }
+  let chartMarks = null; // { stockId, buys:[날짜], sells:[날짜], tomorrow:'B'|'S'|null } — 종목 화면에서 고른 전략의 신호
+  A.setChartMarks = (m) => { chartMarks = m; if (chart && chartMarks) chart.setConfig(curOpts() || {}); else if (chart) chart.setConfig(Object.assign(curOpts() || {}, { strat: null })); };
+  A.getChartMarks = () => chartMarks;
   let btCtx = null; // 시뮬레이션 결과 화면에서 쓸 때: { ds:{name,data}, code, cycles, target }
   function btOpts(c) { return { ma: prefs.ma, bb: { on: prefs.bbOn, n: Math.max(2, Math.min(200, Math.round(+prefs.bbN) || 20)), k: Math.max(0.5, Math.min(5, +prefs.bbK || 2)) }, flow: prefs.flow, vol: prefs.vol, earn: prefs.earnView === 'line', chg: prefs.chg, chgScale: prefs.chgScale, earnStep: !!prefs.earnStep, showEvents: prefs.events, onMarkerClick: c.onMarker || null, avg: null, lots: [], cycles: c.cycles || [], cycleTarget: c.target || 0 }; }
   function curOpts() { if (btCtx) return btOpts(btCtx); const st = stockOf(); return st ? optsFor(st) : null; }
@@ -72,7 +76,7 @@
     const lots = st.lots.filter((l) => SM.lotRem(st, l) > 0).map((l) => ({ date: l.date, no: l.no }));
     // 매도 기록: 날짜별로 합쳐 S 원으로 표시(손익률 = 손익 ÷ 원가, 현지 통화 기준)
     const sells = (st.sales || []).map((x) => ({ date: x.date, price: x.price, qty: x.qty, pnl: x.pnlLocal, cost: (x.lines || []).reduce((a, l) => a + (l.costLocal || 0), 0), lots: (x.lines || []).map((l) => l.lotNo) })).filter((x) => x.date);
-    return { onZoomDone: zoomBtnOff, showEvents: prefs.events, sells, ma: prefs.ma, bb: { on: prefs.bbOn, n: Math.max(2, Math.min(200, Math.round(+prefs.bbN) || 20)), k: Math.max(0.5, Math.min(5, +prefs.bbK || 2)) }, flow: prefs.flow, vol: prefs.vol, earn: prefs.earnView === 'line', chg: prefs.chg, chgScale: prefs.chgScale, earnStep: !!prefs.earnStep, avg: sm && sm.qty > 0 && avg ? avg : null, lots };
+    return { onZoomDone: zoomBtnOff, showEvents: prefs.events, sells, strat: chartMarks && chartMarks.stockId === st.id ? chartMarks : null, ma: prefs.ma, bb: { on: prefs.bbOn, n: Math.max(2, Math.min(200, Math.round(+prefs.bbN) || 20)), k: Math.max(0.5, Math.min(5, +prefs.bbK || 2)) }, flow: prefs.flow, vol: prefs.vol, earn: prefs.earnView === 'line', chg: prefs.chg, chgScale: prefs.chgScale, earnStep: !!prefs.earnStep, avg: sm && sm.qty > 0 && avg ? avg : null, lots };
   }
 
   let curQuarters = null;
@@ -107,6 +111,7 @@
     const my = ++loadSeq;
     if (chart) { chart.destroy(); chart = null; }
     msg.innerHTML = '';
+    if (!bt && A.fillChartStrat) A.fillChartStrat(st); // 전략 칩·전략 신호(데이터가 없으면 안내만) — 차트와 따로 계산되어 먼저 그려도 됨
     const ds = bt ? bt.ds : A.stockDataset ? await A.stockDataset(st) : null;
     if (my !== loadSeq || !document.getElementById('chartHost')) return; // 그 사이 다른 화면으로 바뀜
     if (!ds) {

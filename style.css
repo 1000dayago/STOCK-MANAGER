@@ -1511,3 +1511,8 @@ nav button[data-badge]::after, .nav-bottom button[data-badge]::after { content: 
 .plrow.now { background: var(--tone-teal, #0f766e); color: #fff; } .plrow.now .pld { color: #fff; }
 .plrow.avg { outline: 2px dashed var(--tone-indigo, #5b5fd6); background: transparent; }
 .plrow.sell { background: rgba(229, 72, 77, .12); } .plrow.stop { background: rgba(56, 161, 219, .14); } .plrow.buy { background: rgba(245, 158, 11, .15); }
+/* 종목 차트 전략 칩 */
+.chartstrat { margin: 6px 0 2px; } .chartchips { display: flex; gap: 6px; overflow-x: auto; white-space: nowrap; padding-bottom: 4px; }
+.chartnext { margin-top: 4px; font-size: 12.5px; } .chartnext-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.chartnext .tmB, .chartnext .tmS { color: #d97706; }
+.chartchips .chip { max-width: 190px; overflow: hidden; text-overflow: ellipsis; flex: none; }

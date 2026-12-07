@@ -1428,6 +1428,44 @@
     },
     folDel: (el) => { const S = A.getState(), f = (S.follows || []).find((x) => x.id === el.dataset.id); if (!f || !confirm(`“${folName(f)}” 따라하기를 지울까요?`)) return; S.follows = S.follows.filter((x) => x.id !== f.id); A.save(); delete fol.res[f.id]; A.fillFollow(true); },
   });
+  /* ---------- 종목 차트의 전략 칩: 이 종목에 연결된 전략 하나를 골라 그 전략의 B·S(속 빈 파란 고리)와 ‘내일 B/S’를 내 기록(보라 B·자두 S) 위에 겹쳐 봄 ---------- */
+  A.ui.chartStrat = A.ui.chartStrat || {};
+  const defaultStrat = (st) => { const ids = (st.strats || []).filter((q) => q.cfg).map((q) => q.id || ''), lots = (st.lots || []).filter((l) => l.strat && ids.includes(l.strat.id || '')).sort((a, b) => (a.date < b.date ? 1 : -1)); return lots.length ? lots[0].strat.id || '' : (ids[0] || ''); };
+  const addDaysStr = (d, n) => new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10);
+  // 전략 신호 계산: 시작은 내가 이 전략으로 처음 산 날의 1주 전(없으면 최근 약 1년)이라 내 기록과 같은 출발선에서 맞춰짐
+  A.chartStratMarks = async (st, sid) => {
+    const q = (st.strats || []).find((x) => (x.id || '') === sid && x.cfg); if (!q) return null;
+    const ds = await A.stockDataset(st); if (!ds || !ds.data) return { err: '시세 데이터가 없어 전략 신호를 그릴 수 없습니다' };
+    await A.btMarketLoad(); const S = A.getState(), d = ds.data, last = d.c.length - 1;
+    const mine = (st.lots || []).filter((l) => l.strat && (l.strat.id || '') === sid).map((l) => l.date).sort(), from = mine.length ? addDaysStr(mine[0], -7) : d.d[Math.max(0, last - 250)];
+    const cfg = Object.assign(clone(q.cfg), { from, to: '' }); let r; try { r = SM.runBacktest(d, cfg, S.settings); } catch (e) { return { err: '전략 신호를 계산하지 못했습니다' }; } if (r.error) return { err: r.error };
+    const buys = [], sells = []; for (const cy of r.cycles || []) { for (const b of cy.buys || []) buys.push(b.date); if (!cy.open && cy.endDate) sells.push(cy.endDate); }
+    let tomorrow = null, buy = null, sell = null;
+    try { const stt = SM.entryStatusAt(d, cfg, last, S.settings); if (stt && !stt.sellAll && !stt.rest) { const ok = (stt.rules || []).filter((sr) => !sr.why.length && !(sr.trig && stt.filled) && sr.qty > 0); if (ok.length) { tomorrow = 'B'; buy = { qty: Math.max(...ok.map((x) => x.qty)), px: d.c[last] }; } } } catch (e) { /* 매수 신호 없음으로 */ }
+    try { const my = A.stratLots(st, q), lots = my.length ? my : (r.openLots || []).map((l) => ({ date: l.date, qty: l.qty, price: l.price })), sg = lots.length ? SM.exitSignalsAt(d, my.length ? q.cfg : cfg, lots, last) : null;
+      if (sg && sg.signals.length) { const dates = new Set(); let allQ = false; sg.signals.forEach((x) => { if (x.lots === 'all') allQ = true; else x.lots.forEach((k) => dates.add(k)); }); tomorrow = tomorrow || 'S'; sell = { mine: my.length > 0, qty: lots.filter((l) => allQ || dates.has(l.date)).reduce((a, l) => a + l.qty, 0), text: [...new Set(sg.signals.map((x) => x.why + ': ' + x.text))].join(' · ') }; if (sell.mine && tomorrow === 'B') tomorrow = 'S'; } } catch (e) { /* 매도 신호 없음으로 */ }
+    return { buys, sells, tomorrow, buy, sell, from, asOf: d.d[last] };
+  };
+  A.fillChartStrat = async (st) => {
+    const el = document.getElementById('chartStrat'); if (!el || !st || el.dataset.cs !== st.id) return;
+    const list = (st.strats || []).filter((q) => q.cfg);
+    if (!list.length) { A.setChartMarks && A.setChartMarks(null); el.innerHTML = `<p class="hint keep">이 종목에 연결된 전략이 없습니다. ‘적용 전략’에서 전략을 연결하면 여기서 그 전략의 B·S와 내일 신호를 내 기록 위에 겹쳐 볼 수 있습니다.</p>`; return; }
+    let sid = A.ui.chartStrat[st.id]; if (sid == null) sid = defaultStrat(st);
+    const chip = (v, t) => `<button type="button" class="chip ${sid === v ? 'on' : 'off'}" data-act="chartStratPick" data-v="${esc(v)}">${esc(t)}</button>`, legend = '<small class="muted">● 보라 B·자두 S = 내 매수·매도 &nbsp; ○ 파란 고리 = 전략 신호 &nbsp; 점선 = 내일</small>';
+    const head = `<div class="chips chartchips" role="group" aria-label="전략">${chip('', '전략 없음')}${list.map((q) => chip(q.id || '', shortName({ name: q.name }).split(' → ')[0])).join('')}</div>`;
+    el.innerHTML = head + `<div class="chartnext muted">${sid ? '전략 신호를 계산하는 중…' : legend}</div>`;
+    if (!sid) { A.setChartMarks(null); return; }
+    const m = await A.chartStratMarks(st, sid); const el2 = document.getElementById('chartStrat'); if (!el2 || el2.dataset.cs !== st.id || (A.ui.chartStrat[st.id] == null ? defaultStrat(st) : A.ui.chartStrat[st.id]) !== sid) return;
+    const nx = el2.querySelector('.chartnext'); if (!m || m.err) { A.setChartMarks(null); nx.innerHTML = `<span class="warn">${esc(m ? m.err : '전략을 찾을 수 없습니다')}</span>`; return; }
+    A.setChartMarks(Object.assign({ stockId: st.id }, m));
+    const code = esc(String(st.code || '').trim()), nm = esc(st.name), sname = esc(shortName({ name: (list.find((q) => (q.id || '') === sid) || {}).name || '' }));
+    let h = `${legend}<div class="chartnext-row">`;
+    if (m.tomorrow === 'S' && m.sell) h += `<span><b class="tmS">내일 S</b> ${sname}${m.sell.qty ? ` · ${fmtNum(m.sell.qty, 0)}주` : ''} <small class="muted">${esc(m.sell.text)}</small></span>${m.sell.mine ? `<button type="button" class="btn sm primary" data-act="rowSell" data-id="${esc(st.id)}" data-qty="${esc(m.sell.qty)}">내 보유 매도 기록</button>` : '<small class="muted">(내가 이 전략으로 산 보유분이 없어 시뮬레이션 기준)</small>'}`;
+    else if (m.tomorrow === 'B' && m.buy) h += `<span><b class="tmB">내일 B</b> ${sname} · 후보 ${fmtNum(m.buy.qty, 0)}주 <small class="muted">(종가 ${fmtNum(m.buy.px, 0)} 기준)</small></span><button type="button" class="btn sm primary" data-act="rowBuy" data-code="${code}" data-name="${nm}" data-sid="${esc(sid)}" data-qty="${esc(m.buy.qty)}" data-px="${esc(m.buy.px)}">+ 보유 매수</button>`;
+    else h += `<span class="muted">내일 신호 없음 · ${esc(m.asOf)} 종가 기준</span>`;
+    nx.innerHTML = h + '</div>';
+  };
+  Object.assign(A.handlers, { chartStratPick: (el) => { const st = A.curStock && A.curStock(); if (!st) return; A.ui.chartStrat[st.id] = el.dataset.v || ''; A.fillChartStrat(st); } });
   /* ---------- 종목 탭 ‘전체 보드’: 보유·관심을 한 화면에 — 팔 것 / 살 것 / 손익 / 전략을 한눈에 ---------- */
   A.ui.boardFilter = A.ui.boardFilter || 'all';
   A.stockBoard = (seg) => {
