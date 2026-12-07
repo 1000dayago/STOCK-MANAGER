@@ -863,6 +863,23 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.click('[data-act=simTab][data-v=paper]'); ok('가상 매매 현황 화면도 그대로 열림', (await page.$('.grpseg [data-act=simTab][data-v=paper].on')) !== null);
         await page.evaluate(() => { const A = SM.app; A.ui.bt.simMore = false; A.ui.bt.simTab = 'bt'; A.ui.view = 'home'; A.render(); });
       }
+      { // 매도 목록 확대·추가 매수 표시·매수/매도 동시 신호·홈 배지(매도 파랑 · 매수 빨강)
+        const r = await page.evaluate(() => {
+          const A = SM.app, S = A.getState(), st = SM.newStock({ name: '신호시험', code: '222222', market: 'KR' });
+          SM.addLot(st, { date: '2026-11-01', qty: 10, price: 1000, fx: 1, strat: { id: 'sa', name: '전략 가' } }, S.settings); SM.addLot(st, { date: '2026-11-02', qty: 5, price: 1100, fx: 1 }, S.settings);
+          const cfg = SM.blankCfg(); SM.addStrat(st, { id: 'sa', name: '전략 가', cfg }); SM.addStrat(st, { id: 'sb', name: '전략 나', cfg }); S.stocks.push(st);
+          const qa = st.strats.find((q) => q.id === 'sa'), qb = st.strats.find((q) => q.id === 'sb'), la = A.stratLotsAll(st, qa), lb = A.stratLotsAll(st, qb), old = A.stratLots(st, qb);
+          return { a: la.map((l) => l.qty + (l.untagged ? 'u' : '')).join(), b: lb.map((l) => l.qty + (l.untagged ? 'u' : '')).join(), oldB: old.length };
+        });
+        ok('매도 후보 평가: 전략 기록이 없는 매수분도 전략이 여럿이어도 포함되고(전략 가: 기록 10주+미기록 5주), 기록이 다른 전략의 매수분은 빠짐(전략 나: 미기록 5주만)', r.a === '10,5u' && r.b === '5u' && r.oldB === 0, r);
+        await page.evaluate(() => { const A = SM.app; A.todo.res = { date: '2026-12-02', sells: [{ id: A.getState().stocks.find((x) => x.code === '222222').id, sid: 'sa', loose: true, name: '신호시험', sname: '전략 가', text: '시험 매도', qty: 15, close: 900, avg: 1030 }], rawBuys: [{ code: '222222', name: '신호시험', close: 900, sid: 'sa', sname: '전략 가', qtyShown: 3 }], sheet: { buys: [], skipped: [], remaining: null }, blockedN: 0, uniN: 0 }; A.todo.at = Date.now(); A.todo.view = 'sheet'; A.ui.view = 'home'; A.render(); });
+        await page.waitForSelector('#todoCard .sitem');
+        const tt = await page.textContent('#todoCard');
+        ok('오늘 할 일: 보유 종목의 매수 후보에 ‘추가 매수’ 표시, 같은 종목의 매도 줄에 ‘매수 신호도 있음’, 매수 줄에 ‘매도 신호도 있음’, 전략 기록 없는 매수분 포함 안내', /추가 매수/.test(tt) && /매수\(추가\) 신호도 있음/.test(tt) && /매도 신호도 있음/.test(tt) && /전략 기록이 없는 매수분 포함/.test(tt), tt.slice(0, 400));
+        await page.evaluate(() => SM.app.setBadge(2, 5));
+        ok('홈 탭 배지: 매도 수(오른쪽)·매수 후보 수(왼쪽)가 따로 표시됨', await page.evaluate(() => { const b = document.querySelector('.nav-bottom [data-act=nav][data-v=home]'); return b.getAttribute('data-badge') === '2' && b.getAttribute('data-badge2') === '5'; }));
+        await page.evaluate(() => { const A = SM.app, S = A.getState(); A.setBadge(0, 0); S.stocks = S.stocks.filter((x) => x.code !== '222222'); A.todo.res = null; A.todo.at = 0; A.save(); A.ui.view = 'home'; });
+      }
       { // 후보 줄 바로 가기: + 보유 매수(기록 창, 취소하면 종목이 남지 않음) / + 관심 / 내 보유 매도 기록
         await page.evaluate(() => { const A = SM.app, S = A.getState(); S.stocks = S.stocks.filter((x) => !['111111', '222222'].includes(x.code)); A.save(); A.ui.view = 'home'; A.render(); });
         const el = (o) => ({ dataset: Object.assign({ code: '111111', name: '후보종목', sid: 'seed-k-bb', qty: '7', px: '12300', id: '' }, o || {}) });

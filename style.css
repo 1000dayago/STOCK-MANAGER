@@ -1519,3 +1519,7 @@ nav button[data-badge]::after, .nav-bottom button[data-badge]::after { content: 
 /* 사이클 카드 */
 .cyclecard .cyhead { margin: 4px 0 6px; } .cytab th, .cytab td { padding: 6px 8px; font-size: 13px; } .cytab td:first-child { white-space: nowrap; font-weight: 600; }
 .cytab .rise, .cyclecard .rise { color: var(--tone-rose); } .cytab .fall, .cyclecard .fall { color: var(--tone-sky); } .cyclecard .tmB, .cyclecard .tmS { color: #d97706; }
+/* 홈 탭 배지: 매도 신호 수(파랑, 오른쪽) · 오늘 살 후보 수(빨강, 왼쪽) — 앱 전체의 매수=빨강·매도=파랑 */
+nav button[data-badge]::after, .nav-bottom button[data-badge]::after { background: var(--tone-sky, #38a1db); }
+nav button[data-badge2], .nav-bottom button[data-badge2] { position: relative; }
+nav button[data-badge2]::before, .nav-bottom button[data-badge2]::before { content: attr(data-badge2); position: absolute; top: 2px; left: 18%; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--tone-rose, #e5484d); color: #fff; font-size: 10.5px; line-height: 16px; text-align: center; font-weight: 700; z-index: 1; }
