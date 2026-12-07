@@ -891,6 +891,11 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('주 전략이 아닌 체크한 전략 2개의 신호가 서로 다른 색으로 차트에 겹쳐 전달됨', o1.n === 2 && o1.cols === 2 && o1.arr, o1);
         await page.click('#multiChips .chip:not(.on), #multiChips .chip.on >> nth=1'); await page.waitForTimeout(500);
         ok('주 전략이 아닌 칩을 누르면 그 전략만 꺼지고(체크 토글) 겹침 목록이 1개로 줄어듦', await page.evaluate(() => SM.app.getBtStrats().length === 1 && SM.app.ui.bt.multi.on.length === 2));
+        await page.click('#multiChips .chip[data-sid="seed-k-bb"]'); await page.waitForSelector('#multiStrat .chip'); await page.waitForTimeout(600);
+        const po = await page.evaluate(() => ({ off: SM.app.ui.bt.multi.primOff, primOn: document.querySelector('#multiChips .chip:last-child, #multiChips .chip').classList.contains('on'), chipsOn: [...document.querySelectorAll('#multiChips .chip')].filter((b) => b.classList.contains('on')).length, rings: (SM.app.getBtStrats() || []).length, hasResult: !!document.querySelector('.sim-h') }));
+        ok('주 전략도 체크를 끌 수 있음: 끄면 칩이 해제되고 차트에는 다른 전략의 고리만 남으며 아래 결과는 그대로', po.off === true && po.rings === 1 && po.chipsOn === 1 && po.hasResult, po);
+        await page.click('#multiChips .chip[data-sid="seed-k-bb"]'); await page.waitForSelector('#multiStrat .chip'); await page.waitForTimeout(400);
+        ok('주 전략 칩을 다시 누르면 켜져서 사이클·B·S가 다시 그려짐', await page.evaluate(() => SM.app.ui.bt.multi.primOff === false && [...document.querySelectorAll('#multiChips .chip')].filter((b) => b.classList.contains('on')).length === 2));
         await page.evaluate(() => { const el = document.querySelector('.multiprim select'); el.value = 'seed-k-ma20'; el.dispatchEvent(new Event('change', { bubbles: true })); });
         await page.waitForFunction(() => SM.app.ui.bt.strategyId === 'seed-k-ma20', null, { timeout: 30000 }); await page.waitForSelector('#chartHost canvas.stockchart'); await page.waitForTimeout(1500);
         ok('‘주 전략’을 바꾸면 그 전략이 주(사이클·B·S 전체)가 되어 다시 돌고 칩의 ‘주’ 표시도 옮겨감', await page.evaluate(() => [...document.querySelectorAll('#multiChips .chip')].some((b) => /주/.test(b.textContent) && /20일선/.test(b.textContent))));

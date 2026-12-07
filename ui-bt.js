@@ -1525,13 +1525,13 @@
   const multiOk = () => { const m = bt.multi; return !!m && String(bt.datasetId || '') === repoId(m.code) && m.cand.length > 1; };
   const multiChips = (cols) => {
     const m = bt.multi, prim = bt.strategyId; if (!m) return '';
-    return m.cand.map((sid) => { const sv = strategies().find((x) => x.id === sid); if (!sv) return ''; const isP = sid === prim, on = isP || m.on.includes(sid), col = isP ? '#2563eb' : (cols && cols[sid]) || '';
+    return m.cand.map((sid) => { const sv = strategies().find((x) => x.id === sid); if (!sv) return ''; const isP = sid === prim, on = isP ? !m.primOff : m.on.includes(sid), col = isP ? '#2563eb' : (cols && cols[sid]) || '';
       return `<button type="button" class="chip ${on ? 'on' : 'off'}" data-act="multiToggle" data-sid="${esc(sid)}" ${on && col ? `style="--sc:${col}"` : ''}>${on && col ? '<i class="scdot"></i>' : ''}${esc(shortName(sv).split(' → ')[0])}${isP ? ' · 주' : ''}</button>`; }).join('');
   };
   function multiHtml() {
     if (!multiOk()) return '';
     const m = bt.multi, opts = m.cand.map((sid) => { const sv = strategies().find((x) => x.id === sid); return sv ? `<option value="${esc(sid)}" ${sid === bt.strategyId ? 'selected' : ''}>${esc(shortName(sv).split(' → ')[0])}</option>` : ''; }).join('');
-    return `<div class="multistrat" id="multiStrat"><div class="lbl">이 종목을 후보로 올린 전략 <small class="muted">· 체크하면 한 차트에 겹쳐 보입니다</small></div><div class="chips chartchips" id="multiChips">${multiChips({})}</div><label class="multiprim"><span class="muted">주 전략(사이클·B·S 전체, 아래 결과)</span><select class="inp" data-change="multiPrimary">${opts}</select></label><p class="hint keep">주 전략은 파란 원 B·S와 사이클 띠로, 나머지 체크한 전략은 <b>색 고리</b> B·S로 겹쳐 그립니다. 전략마다 색·높이가 다릅니다.</p></div>`;
+    return `<div class="multistrat" id="multiStrat"><div class="lbl">이 종목을 후보로 올린 전략 <small class="muted">· 체크하면 한 차트에 겹쳐 보입니다</small></div><div class="chips chartchips" id="multiChips">${multiChips({})}</div><label class="multiprim"><span class="muted">주 전략(아래 결과의 기준 · 차트에 사이클·B·S 전체로 그릴 전략)</span><select class="inp" data-change="multiPrimary">${opts}</select></label><p class="hint keep">체크한 주 전략은 파란 원 B·S와 사이클 띠로, 나머지 체크한 전략은 <b>색 고리</b> B·S로 겹쳐 그립니다. <b>주 전략도 체크를 끌 수 있습니다</b>(차트에서만 숨고 아래 결과는 그대로이니, 다른 전략끼리 비교할 때 끄면 됩니다). 전략마다 색·높이가 다릅니다.</p></div>`;
   }
   // 전략 하나의 B·S 날짜 목록(겹쳐 그리기용)
   A.simMarksFor = (d, cfg, settings) => { let r; try { r = SM.runBacktest(d, cfg, settings); } catch (e) { return null; } if (!r || r.error) return null; const buys = [], sells = []; for (const cy of (r.cycles || []).concat(r.openCycle ? [r.openCycle] : [])) { for (const b of cy.buys || []) buys.push(b.date); if (!cy.open && cy.endDate) sells.push(cy.endDate); } return { buys, sells }; };
@@ -1543,10 +1543,10 @@
     A.setBtStrats(list); const el = document.getElementById('multiChips'); if (el) el.innerHTML = multiChips(cols);
   };
   Object.assign(A.handlers, {
-    multiToggle: (el) => { const m = bt.multi; if (!m) return; const sid = el.dataset.sid; if (sid === bt.strategyId) return toast('주 전략은 항상 표시됩니다. 다른 전략을 주 전략으로 보려면 아래 ‘주 전략’에서 바꾸세요'); m.on = m.on.includes(sid) ? m.on.filter((x) => x !== sid) : m.on.concat(sid); A.fillMulti(); },
+    multiToggle: (el) => { const m = bt.multi; if (!m) return; const sid = el.dataset.sid; if (sid === bt.strategyId) { m.primOff = !m.primOff; A.render(); return; } m.on = m.on.includes(sid) ? m.on.filter((x) => x !== sid) : m.on.concat(sid); A.fillMulti(); }, // 주 전략도 체크를 끌 수 있음: 차트의 사이클·B·S만 숨기고 아래 결과(수익률 등)는 그대로
   });
   Object.assign(A.changeHandlers, {
-    multiPrimary: async (el) => { const sv = strategies().find((x) => x.id === el.value); if (!sv || !sv.cfg || !bt.multi) return; if (!bt.multi.on.includes(el.value)) bt.multi.on.push(el.value); bt.strategyId = sv.id; bt.cfg = Object.assign(clone(sv.cfg), { from: (bt.cfg && bt.cfg.from) || '', to: '' }); bt.result = null; bt.val = null; bt.cmp = null; A.render(); await A.handlers.btRun(); },
+    multiPrimary: async (el) => { const sv = strategies().find((x) => x.id === el.value); if (!sv || !sv.cfg || !bt.multi) return; if (!bt.multi.on.includes(el.value)) bt.multi.on.push(el.value); bt.multi.primOff = false; bt.strategyId = sv.id; bt.cfg = Object.assign(clone(sv.cfg), { from: (bt.cfg && bt.cfg.from) || '', to: '' }); bt.result = null; bt.val = null; bt.cmp = null; A.render(); await A.handlers.btRun(); },
   });
   /* ---------- 매수 사유(자동): 체크한 전략들의 매수 조건이 신호일(매수일 직전 거래일)에 어떻게 참이었는지 문장으로 ---------- */
   A.buyWhy = async (st, lot) => {
@@ -1785,7 +1785,7 @@
     const targetPct = (SM.exprLeaves(SM.exprOf(cfg.exits)).find((c) => c.type === 'avgPct' && c.dir !== 'down') || {}).pct;
     if (A.mountChart && document.getElementById('chartHost')) {
       const dsId = String(bt.datasetId || ''), code = dsId.startsWith('repo:') ? dsId.slice(5) : '';
-      const mounted = A.mountChart({ ds: { name: stored.name || '시뮬레이션 데이터', data }, code, onMarker: (h) => A.btOpenCycle(h), cycles: r.cycles.concat(r.openCycle ? [r.openCycle] : []), target: targetPct != null ? Number(targetPct) : 0 });
+      const mounted = A.mountChart({ ds: { name: stored.name || '시뮬레이션 데이터', data }, code, onMarker: (h) => A.btOpenCycle(h), cycles: multiOk() && bt.multi.primOff ? [] : r.cycles.concat(r.openCycle ? [r.openCycle] : []), target: multiOk() && bt.multi.primOff ? 0 : (targetPct != null ? Number(targetPct) : 0) });
       if (mounted && mounted.then) mounted.then(() => { if (rp.on && A.chartReveal) A.chartReveal(rp.cur); rpApplyRange(); rpDrawTL(); }); // 다시 그려져도 재생 위치·구간 유지
     }
     if (A.fillMulti) A.fillMulti();
