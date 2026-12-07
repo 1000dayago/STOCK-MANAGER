@@ -62,7 +62,7 @@
   }
 
   /* ---------- 헤더/내비 ---------- */
-  const VIEWS = [['home', '홈', 'home'], ['stocks', '종목', 'stocks'], ['pnl', '손익', 'bars'], ['calc', '계산기', 'calc'], ['backtest', '시뮬레이션', 'lab'], ['settings', '설정', 'sliders']];
+  const VIEWS = [['home', '홈', 'home'], ['stocks', '종목', 'stocks'], ['pnl', '손익', 'bars'], ['backtest', '시뮬레이션', 'lab'], ['settings', '설정', 'sliders']];
   function syncBadge() {
     const s = SM.sync.S;
     const map = { off: ['이 기기에만 저장', 'off'], connecting: ['연결 중', 'warn'], signedout: ['로그인 필요', 'warn'], syncing: ['동기화 중', 'warn'], synced: ['동기화됨', 'ok'], error: ['동기화 오류', 'err'] };
@@ -74,7 +74,7 @@
   function renderChrome(body) {
     const banner = A.banner ? A.banner() : '';
     const vtag = A.versionTag ? A.versionTag() : '';
-    const cur = VIEWS.find((v) => v[0] === ui.view) || VIEWS[0];
+    const cur = VIEWS.find((v) => v[0] === ui.view) || (ui.view === 'calc' ? ['calc', '계산기', 'calc'] : VIEWS[0]);
     const navBtns = VIEWS.map(([k, l, nm]) => `<button class="${ui.view === k ? 'on' : ''}" data-act="nav" data-v="${k}" title="${l}" ${ui.view === k ? 'aria-current="page"' : ''}><i>${ic(nm)}</i><span>${l}</span></button>`).join('');
     return `<div class="shell ${ui.sideRail ? 'rail' : ''}">
       <aside class="side"><div class="side-brand"><span class="logo">${ic('logo')}</span><b>주식 관리</b></div>
@@ -862,7 +862,8 @@ service cloud.firestore {
       <li>프로젝트 설정(톱니바퀴) → <b>일반 → 내 앱 → 웹 앱(&lt;/&gt;) 추가</b> 후 나오는 <code>firebaseConfig</code> 블록을 위 칸에 붙여 넣습니다.</li></ol></details></section>`;
     T.about = `${A.updateCard ? A.updateCard() : ''}
       <section class="card"><h2>이 앱에 대하여</h2><p class="hint">휴대폰에서는 브라우저 메뉴의 “홈 화면에 추가”로 앱처럼 설치할 수 있습니다. 백테스트용 가격 데이터는 용량 때문에 동기화되지 않고 기기별로 저장됩니다. 이 앱의 계산 결과는 참고용이며 투자 판단과 세금 신고의 책임은 사용자에게 있습니다.</p></section>`;
-    const tabs = [['basic', '기본 설정'], ['auto', '자동 수집'], ['sync', '동기화 · 백업'], ['about', '앱 정보']];
+    T.tools = `<section class="card"><h2>도구</h2><p class="hint">자주 쓰지 않는 계산 도구는 아래 메뉴에서 열립니다(데이터에는 영향이 없습니다).</p><div class="row gap wrap"><button class="btn primary" data-act="nav" data-v="calc">${ic('calc')}평단가 계산기 · 목표 평단 역산 · 손익분기 매도가</button></div></section>`;
+    const tabs = [['basic', '기본 설정'], ['auto', '자동 수집'], ['sync', '동기화 · 백업'], ['tools', '도구'], ['about', '앱 정보']];
     const cur = T[ui.setTab] !== undefined ? ui.setTab : 'basic';
     return `<div class="grpseg-wrap"><div class="seg2 grpseg" role="tablist">${tabs.map(([k, l]) => `<button role="tab" aria-selected="${cur === k}" class="${cur === k ? 'on' : ''}" data-act="setTab" data-v="${k}">${l}</button>`).join('')}</div></div>${T[cur]}`;
   };

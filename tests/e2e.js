@@ -74,7 +74,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
   /* 1) 설정 탭 + 버튼형 선택 */
   { const { ctx, page, errs } = await open(); await go(page, 'settings');
     const tabs = () => page.$$eval('.grpseg button', (e) => e.map((x) => x.textContent.trim() + (x.classList.contains('on') ? '*' : '')));
-    ok('설정: 4개 탭, 기본 설정이 먼저', (await tabs()).join() === '기본 설정*,자동 수집,동기화 · 백업,앱 정보');
+    ok('설정: 5개 탭(기본 설정이 먼저, 도구 포함)', (await tabs()).join() === '기본 설정*,자동 수집,동기화 · 백업,도구,앱 정보');
     await page.click('[data-act=setTab][data-v=auto]'); ok('자동 수집 탭에 수집 카드만', (await page.$('#autoCard')) !== null && (await page.$('#syncCard')) === null);
     await page.click('[data-act=setTab][data-v=sync]'); ok('동기화·백업 탭', (await page.$('#syncCard')) !== null);
     await page.click('[data-act=setTab][data-v=basic]'); await page.waitForSelector('[data-setting=upColor] + .segsel');
@@ -847,6 +847,21 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         const q = await page.textContent('main');
         ok('손익 탭 체결 품질: 신호 종가 24,750 대비 체결 25,000은 +1.01%로 계산됨', /체결 품질/.test(q) && /\+1\.01%/.test(q), q.slice(q.indexOf('체결 품질'), q.indexOf('체결 품질') + 120));
         await page.evaluate(() => { const A = SM.app, S = A.getState(); S.stocks = S.stocks.filter((x) => x.code !== '111111' && !(x.name === '기아')); A.ui.stockTab = 'held'; A.ui.view = 'home'; A.save(); });
+      }
+      { // 화면 정리: 계산기는 아래 메뉴에서 빠지고 설정 › 도구로, 시뮬레이션의 날짜별 신호·가상 매매는 ‘기타’ 뒤로(기능·기록은 그대로)
+        await page.evaluate(() => { const A = SM.app; A.ui.view = 'home'; A.render(); });
+        const nav = await page.evaluate(() => [...document.querySelectorAll('.nav-bottom button')].map((b) => b.textContent.trim()));
+        ok('아래 메뉴는 5개(홈·종목·손익·시뮬레이션·설정), 계산기는 메뉴에서 빠짐', nav.join() === '홈,종목,손익,시뮬레이션,설정', nav);
+        await page.evaluate(() => { const A = SM.app; A.ui.view = 'settings'; A.ui.setTab = 'tools'; A.render(); });
+        await page.click('[data-act=nav][data-v=calc]'); await page.waitForSelector('[data-calc]', { state: 'attached' });
+        ok('설정 › 도구에서 평단가 계산기가 열리고 계산 입력칸이 그대로 있음(제목 ‘계산기’)', /계산기/.test(await page.textContent('h1.ptitle')) && (await page.$$('[data-calc]')).length > 3);
+        await page.evaluate(() => { const A = SM.app; A.ui.bt.simMore = false; A.ui.bt.simTab = 'bt'; A.ui.view = 'backtest'; A.render(); });
+        const t1 = await page.evaluate(() => [...document.querySelectorAll('.grpseg [data-act=simTab], .grpseg [data-act=simMore]')].map((b) => b.textContent.trim()));
+        ok('시뮬레이션 탭: 백테스트·따라하기·성적표와 ‘기타 ▾’만 보임', t1.join() === '백테스트,따라하기,성적표,기타 ▾', t1);
+        await page.click('[data-act=simMore]'); const t2 = await page.evaluate(() => [...document.querySelectorAll('.grpseg [data-act=simTab]')].map((b) => b.textContent.trim()));
+        ok('‘기타’를 누르면 날짜별 신호·가상 매매가 나타남', t2.join() === '백테스트,따라하기,성적표,날짜별 신호,가상 매매', t2);
+        await page.click('[data-act=simTab][data-v=paper]'); ok('가상 매매 현황 화면도 그대로 열림', (await page.$('.grpseg [data-act=simTab][data-v=paper].on')) !== null);
+        await page.evaluate(() => { const A = SM.app; A.ui.bt.simMore = false; A.ui.bt.simTab = 'bt'; A.ui.view = 'home'; A.render(); });
       }
       { // 후보 줄 바로 가기: + 보유 매수(기록 창, 취소하면 종목이 남지 않음) / + 관심 / 내 보유 매도 기록
         await page.evaluate(() => { const A = SM.app, S = A.getState(); S.stocks = S.stocks.filter((x) => !['111111', '222222'].includes(x.code)); A.save(); A.ui.view = 'home'; A.render(); });

@@ -2084,7 +2084,8 @@
 
   A.renderers.backtest = function () {
     const tb = (v, t) => `<button class="${(bt.simTab || 'bt') === v ? 'on' : ''}" data-act="simTab" data-v="${v}">${t}</button>`;
-    const tabs = `<div class="grpseg-wrap"><div class="seg2 grpseg">${tb('bt', '전략 백테스트')}${tb('follow', '전략 따라하기')}${tb('score', '신호 성적표')}${tb('sig', '날짜별 신호')}${tb('paper', '가상 매매')}</div></div>`;
+    const more = !!bt.simMore || ['sig', 'paper'].includes(bt.simTab); // 자주 쓰지 않는 ‘날짜별 신호·가상 매매’는 ‘기타’ 뒤에 접어 둠(기능·기록은 그대로)
+    const tabs = `<div class="grpseg-wrap"><div class="seg2 grpseg">${tb('bt', '백테스트')}${tb('follow', '따라하기')}${tb('score', '성적표')}${more ? tb('sig', '날짜별 신호') + tb('paper', '가상 매매') : ''}${['sig', 'paper'].includes(bt.simTab) ? '' : `<button type="button" data-act="simMore" aria-expanded="${more}">${more ? '접기' : '기타 ▾'}</button>`}</div></div>`;
     return tabs + (bt.simTab === 'paper' ? A.paperOverview() : bt.simTab === 'sig' ? sgView() : bt.simTab === 'follow' ? '<div id="followCard"></div>' : bt.simTab === 'score' ? '<div id="scoreCard">' + scoreHtml() + '</div>' : A.renderers.btMain());
   };
   /* ---------- 신호 성적표: 기록을 시작한 날부터 ‘전략이 내일 사라고 한 종목’을 5·10·20거래일 뒤 채점한 결과(GitHub Actions가 매일 갱신)와 과거 기준선 비교 ---------- */
@@ -2107,7 +2108,7 @@
     try { sc.res = await SM.data.scorecard(!!force); } catch (e) { sc.res = null; }
     sc.busy = false; sc.loaded = true; const el = document.getElementById('scoreCard'); if (el) el.innerHTML = scoreHtml();
   };
-  Object.assign(A.handlers, { scoreRefresh: () => A.fillScore(true) });
+  Object.assign(A.handlers, { scoreRefresh: () => A.fillScore(true), simMore: () => { bt.simMore = !bt.simMore; A.render(); } });
   A.afterRender.backtest = ((orig) => function () { if (bt.simTab === 'follow' && A.fillFollow) A.fillFollow(false); if (bt.simTab === 'score') A.fillScore(false); if ((bt.simTab || 'bt') === 'bt' && orig) orig(); const c = document.getElementById('pfChart'); if (c && pf.res && pf.res.equity) SM.drawLine(c, pf.res.equity.map((e) => e.d), pf.res.equity.map((e) => e.v), 160, {}); })(A.afterRender.backtest);
 
   /* ---------- 날짜별 신호: 고른 날짜에 자동 수집 종목 × 저장된 전략의 매수·매도 신호 ---------- */
