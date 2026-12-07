@@ -328,11 +328,15 @@
         }
       }
       // 전략 신호(종목 화면에서 고른 전략): 속 빈 파란 고리 B/S(내 기록보다 작고 아래·위로 어긋나게), 마지막 봉에는 ‘내일 B/S’
-      if (S.cfg.strat) {
+      const stratList = S.cfg.strats || (S.cfg.strat ? [S.cfg.strat] : []);
+      if (stratList.length) {
         const ring = (x, y, ch, col, dash) => { ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.strokeStyle = col; ctx.lineWidth = 2; if (dash) ctx.setLineDash([3, 2]); ctx.beginPath(); ctx.arc(x, y, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore(); ctx.fillStyle = col; ctx.font = 'bold 9px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(ch, x, y + 0.5); ctx.textAlign = 'left'; };
-        for (const d0 of S.cfg.strat.buys || []) { const i = firstIdxOnOrAfter(b.d, d0); if (i < from || i > to) continue; ring(X(i), Y(b.l[i]) + 28, 'B', STRAT_COL); }
-        for (const d0 of S.cfg.strat.sells || []) { const i = firstIdxOnOrAfter(b.d, d0); if (i < from || i > to) continue; ring(X(i), Y(b.h[i]) - 28, 'S', STRAT_COL); }
-        const tm = S.cfg.strat.tomorrow; if (tm && n - 1 >= from && n - 1 <= to) { const i = n - 1, x = X(i), y = tm === 'B' ? Y(b.l[i]) + 28 : Y(b.h[i]) - 28; ring(x, y, tm, '#d97706', true); ctx.fillStyle = '#d97706'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'right'; ctx.fillText('내일 ' + tm, x - 10, y + 0.5); ctx.textAlign = 'left'; }
+        stratList.forEach((sm, k) => { // 전략마다 색과 높이를 달리해 겹치지 않게(최대 4개)
+          const col = sm.col || STRAT_COL, off = 28 + k * 15;
+          for (const d0 of sm.buys || []) { const i = firstIdxOnOrAfter(b.d, d0); if (i < from || i > to) continue; ring(X(i), Y(b.l[i]) + off, 'B', col); }
+          for (const d0 of sm.sells || []) { const i = firstIdxOnOrAfter(b.d, d0); if (i < from || i > to) continue; ring(X(i), Y(b.h[i]) - off, 'S', col); }
+          const tm = sm.tomorrow; if (tm && n - 1 >= from && n - 1 <= to) { const i = n - 1, x = X(i), y = tm === 'B' ? Y(b.l[i]) + off : Y(b.h[i]) - off; ring(x, y, tm, '#d97706', true); if (k === 0) { ctx.fillStyle = '#d97706'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'right'; ctx.fillText('내일 ' + tm, x - 10, y + 0.5); ctx.textAlign = 'left'; } }
+        });
       }
       // 최고·최저 표시 (현재 종가 대비 %)
       const ex = extremes(b.h, b.l, from, to);

@@ -1523,3 +1523,12 @@ nav button[data-badge]::after, .nav-bottom button[data-badge]::after { content: 
 nav button[data-badge]::after, .nav-bottom button[data-badge]::after { background: var(--tone-sky, #38a1db); }
 nav button[data-badge2], .nav-bottom button[data-badge2] { position: relative; }
 nav button[data-badge2]::before, .nav-bottom button[data-badge2]::before { content: attr(data-badge2); position: absolute; top: 2px; left: 18%; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--tone-rose, #e5484d); color: #fff; font-size: 10.5px; line-height: 16px; text-align: center; font-weight: 700; z-index: 1; }
+/* 여러 전략 체크 */
+.stratsel .lbl { font-weight: 600; margin: 8px 0 4px; } .stratlist { display: grid; gap: 2px; margin: 2px 0 6px; }
+.stratchk { display: flex; align-items: flex-start; gap: 6px; font-size: 13.5px; padding: 3px 0; } .stratchk input { margin-top: 3px; }
+.stratmore summary { cursor: pointer; font-size: 13px; color: var(--muted, #667085); margin: 4px 0; }
+.rowstrats { display: grid; gap: 1px; margin-top: 6px; padding: 6px 8px; border-radius: 10px; background: var(--soft, #f4f6f8); }
+/* 여러 전략 칩·매수 사유·매수 시점 차트 */
+.chartchips .chip .scdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--sc, #2563eb); margin-right: 5px; border: 1px solid #fff; vertical-align: baseline; }
+.chartnext-col { display: grid; gap: 6px; margin-top: 6px; } .lwhy { margin-top: 4px; font-size: 12.5px; line-height: 1.5; }
+.lrow .ldet .lwhy { margin-top: 6px; }
