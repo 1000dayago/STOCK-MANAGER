@@ -200,6 +200,19 @@
     return url.length > 7500 ? { tooLong: true } : url;
   };
   // 지금 시각 기준으로 저장소에 이미 있어야 하는 가장 최근 종가 날짜(한국시간): 평일 20:30 이후면 그날, 아니면 직전 평일. 휴일은 알 수 없어 평일만 구분
+  // 장중(한국시간 평일 08:55~15:45)인지. 공휴일은 모르므로 시세 서버 응답의 장 상태로 한 번 더 거릅니다
+  D.marketWindow = (nowMs) => { const k = new Date((nowMs == null ? Date.now() : nowMs) + 9 * 3600000), dow = k.getUTCDay(), m = k.getUTCHours() * 60 + k.getUTCMinutes(); return dow >= 1 && dow <= 5 && m >= 8 * 60 + 55 && m <= 15 * 60 + 45; };
+  // 표(데이터셋)의 마지막 봉을 장중 오늘 줄(date,open,high,low,close,volume)로 바꾸거나 오늘 봉을 덧붙인 새 데이터를 돌려줌(원본·저장본은 건드리지 않음)
+  D.withLiveBar = (data, line) => {
+    const x = String(line || '').split(','); if (!data || !data.d || x.length < 6) return data; const d0 = x[0].trim(), o = +x[1], h = +x[2], l = +x[3], c = +x[4], v = +x[5];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d0) || ![o, h, l, c].every((n) => n > 0)) return data;
+    const n = data.d.length, last = data.d[n - 1]; if (d0 < last) return data;
+    const out = {}; for (const k of Object.keys(data)) { const a = data[k]; out[k] = Array.isArray(a) && a.length === n ? a.slice() : a; }
+    const setAt = (i) => { out.o[i] = o; out.h[i] = h; out.l[i] = l; out.c[i] = c; if (out.v) out.v[i] = Number.isFinite(v) ? v : out.v[i]; };
+    if (d0 === last) setAt(n - 1);
+    else { for (const k of Object.keys(out)) if (Array.isArray(out[k]) && out[k].length === n) out[k].push(k === 'd' ? d0 : null); setAt(n); }
+    out.live = d0; return out;
+  };
   D.expectedClose = (nowMs) => {
     const now = nowMs == null ? Date.now() : nowMs, H = 3600000; let day = Date.UTC(new Date(now + 9 * H).getUTCFullYear(), new Date(now + 9 * H).getUTCMonth(), new Date(now + 9 * H).getUTCDate());
     for (let k = 0; k < 8; k++, day -= 24 * H) { const dow = new Date(day).getUTCDay(); if (dow === 0 || dow === 6) continue; if (day + 20.5 * H - 9 * H > now) continue; return new Date(day).toISOString().slice(0, 10); }

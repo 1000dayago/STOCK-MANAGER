@@ -11,6 +11,8 @@
     todoBudget: 0, // 오늘 할 일: 총 투자 한도(원, 0이면 제한 없음)
     todoPer: 0, // 종목당 최대 투입금(원, 0이면 제한 없음)
     quoteUrl: '', // 실시간 현재가 중계(Cloudflare Worker) 주소. 비밀이 아님(키 없음)
+    liveOn: true, // 앱을 열어 둔 동안(화면이 보일 때만) 장중에 현재가·오늘 봉 자동 갱신(중계 서버 주소가 있을 때)
+    liveSec: 30, // 자동 갱신 간격(초): 15·30·60·120
     todoLimit: 1, // 아침 체크리스트: 매수 지정가 여유 %(종가 대비)
     todoGap: 3, // 아침 체크리스트: 시초가가 종가보다 이 % 이상 높게 시작하면 매수 보류
     upColor: 'red',
@@ -76,6 +78,8 @@
       todoBudget: Number.isFinite(+o.todoBudget) && +o.todoBudget > 0 ? Math.round(+o.todoBudget) : 0,
       todoPer: Number.isFinite(+o.todoPer) && +o.todoPer > 0 ? Math.round(+o.todoPer) : 0,
       quoteUrl: cleanQuoteUrl(o.quoteUrl),
+      liveOn: o.liveOn === false ? false : true,
+      liveSec: [15, 30, 60, 120].includes(+o.liveSec) ? +o.liveSec : 30,
       todoLimit: Number.isFinite(+o.todoLimit) && +o.todoLimit >= 0 ? Math.min(10, +o.todoLimit) : 1,
       todoGap: Number.isFinite(+o.todoGap) && +o.todoGap >= 0 ? Math.min(30, +o.todoGap) : 3,
       candSid: typeof o.candSid === 'string' ? o.candSid.slice(0, 80) : '', // 전략별 후보 카드에서 고른 전략

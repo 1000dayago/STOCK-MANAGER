@@ -1188,6 +1188,16 @@ t('하락 추세 아님(trendOk): 60일선이 내려가고 종가가 아래면 �
   assert.equal(SM.entrySignalsAt(up, cfg, 90).length > 0, true, '상승 추세는 그대로 삼');
   for (const e of SM.EXAMPLES) { const c = e.mk(); assert.equal(c.trendMig, 1); if (e.id === 'k-dip5') { assert(!SM.exprLeaves(SM.exprOf(c.entries)).some((x) => x.type === 'trendOk'), '5일 급락은 하락 추세 조건 없음'); continue; } assert(SM.exprLeaves(SM.exprOf(c.entries)).some((x) => x.type === 'trendOk'), e.id); (c.rules || []).forEach((r) => assert(SM.exprLeaves(SM.exprOf(r)).some((x) => x.type === 'trendOk'), e.id + ' 규칙')); }
 });
+t('장중 자동 갱신: 장 시간(한국시간 평일 08:55~15:45) 판별, 오늘 봉 병합은 원본을 바꾸지 않고 마지막 봉 교체·새 봉 추가', () => {
+  const D = SM.data, kst = (y, mo, d, h, mi) => Date.UTC(y, mo - 1, d, h - 9, mi); // 한국시간 → UTC ms
+  assert.equal(D.marketWindow(kst(2026, 12, 7, 9, 0)), true, '월요일 09:00'); assert.equal(D.marketWindow(kst(2026, 12, 7, 15, 40)), true); assert.equal(D.marketWindow(kst(2026, 12, 7, 15, 50)), false, '마감 뒤');
+  assert.equal(D.marketWindow(kst(2026, 12, 7, 8, 30)), false, '개장 전'); assert.equal(D.marketWindow(kst(2026, 12, 5, 10, 0)), false, '토요일'); assert.equal(D.marketWindow(kst(2026, 12, 6, 10, 0)), false, '일요일');
+  const data = { d: ['2026-12-03', '2026-12-04'], o: [100, 101], h: [102, 103], l: [99, 100], c: [101, 102], v: [10, 20], frgn: [1, 2] };
+  const same = D.withLiveBar(data, '2026-12-04,101,110,100,108,35'); assert.equal(same.c[1], 108); assert.equal(same.h[1], 110); assert.equal(same.v[1], 35); assert.equal(same.d.length, 2); assert.equal(data.c[1], 102, '원본은 그대로'); assert.equal(same.live, '2026-12-04');
+  const add = D.withLiveBar(data, '2026-12-07,102,105,101,104,7'); assert.equal(add.d.length, 3); assert.equal(add.d[2], '2026-12-07'); assert.equal(add.c[2], 104); assert.equal(add.frgn.length, 3); assert.equal(add.frgn[2], null, '수급은 비어 있음'); assert.equal(data.d.length, 2);
+  assert.equal(D.withLiveBar(data, '2026-12-02,1,1,1,1,1'), data, '과거 날짜는 무시'); assert.equal(D.withLiveBar(data, '2026-12-07,0,0,0,0,0'), data, '값이 없으면 무시');
+  assert.equal(SM.DEFAULT_SETTINGS().liveOn, true); assert.equal(SM.normalizeState({ settings: { liveOn: false, liveSec: 7 } }).settings.liveOn, false); assert.equal(SM.normalizeState({ settings: { liveSec: 7 } }).settings.liveSec, 30, '허용 값이 아니면 30초'); assert.equal(SM.normalizeState({ settings: { liveSec: 60 } }).settings.liveSec, 60);
+});
 t('버전 비교', () => {
   assert.equal(SM.compareVersions('1.10.0', '1.9.9'), 1);
   assert.equal(SM.compareVersions('1.2.0', '1.2.0'), 0);

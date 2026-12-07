@@ -903,6 +903,27 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('전략 하나짜리 후보를 누르면 겹쳐 보기 칩 없이 전과 같이 열림', await page.evaluate(() => SM.app.ui.bt.multi === null && !document.getElementById('multiStrat')));
         await page.evaluate(() => { const A = SM.app; A.ui.bt.multi = null; A.setBtStrats(null); A.ui.view = 'home'; A.render(); });
       }
+      { // 장중 자동 갱신: 앱이 보이고 장중일 때만 현재가·오늘 봉 갱신(시세 서버는 가짜로 대체해 확인)
+        const r = await page.evaluate(async () => {
+          const A = SM.app, S = A.getState(), D = SM.data, st = SM.newStock({ name: '실시간시험', code: '444444', market: 'KR' }); SM.addLot(st, { date: '2026-12-01', qty: 3, price: 100, fx: 1 }, S.settings); S.stocks.push(st);
+          const saveF = { q: D.fetchQuotes, b: D.fetchBars, w: D.marketWindow, u: S.settings.quoteUrl, on: S.settings.liveOn }; let calls = 0;
+          S.settings.quoteUrl = 'https://q.example.workers.dev'; S.settings.liveOn = true; A.live.pausedUntil = 0;
+          D.fetchQuotes = async (base, codes) => { calls++; return { quotes: { '444444': { code: '444444', name: '실시간시험', price: 123, prev: 120, change: 3, pct: 2.5, status: 'OPEN', session: 'REGULAR', time: new Date().toISOString(), delay: '' } }, failed: [], at: '' }; };
+          D.fetchBars = async () => ({}); D.marketWindow = () => false;
+          await A.liveTick(); const closedCalls = calls, priceClosed = st.price;
+          D.marketWindow = () => true; await A.liveTick(); const openCalls = calls, priceOpen = st.price;
+          Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); await A.liveTick(); const hiddenCalls = calls;
+          Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+          D.fetchQuotes = async () => { throw new Error('연결 실패'); }; A.live.fails = 0; for (let i = 0; i < 3; i++) await A.liveTick(true); const paused = A.live.pausedUntil > Date.now();
+          A.live.pausedUntil = 0; Object.assign(D, { fetchQuotes: saveF.q, fetchBars: saveF.b, marketWindow: saveF.w }); S.settings.quoteUrl = saveF.u; S.settings.liveOn = saveF.on; S.stocks = S.stocks.filter((x) => x.code !== '444444'); A.save();
+          return { closedCalls, priceClosed, openCalls, priceOpen, hiddenCalls, paused };
+        });
+        ok('장중 자동 갱신: 장 시간이 아니면 조회하지 않고, 장중이면 현재가를 갱신(123)하며, 화면이 숨겨지면(다른 앱) 조회하지 않음', r.closedCalls === 0 && r.priceClosed !== 123 && r.openCalls === 1 && r.priceOpen === 123 && r.hiddenCalls === 1, r);
+        ok('연속 3번 실패하면 5분 동안 쉼(과도한 재시도·차단 방지)', r.paused === true, r);
+        await page.evaluate(() => { const A = SM.app; A.ui.view = 'settings'; A.ui.setTab = 'auto'; A.render(); });
+        ok('설정 › 자동 수집 › 실시간 현재가에 ‘앱을 열어 둔 동안 자동 갱신’ 체크와 간격 선택이 있음', await page.evaluate(() => !!document.querySelector('[data-change=liveOn]') && document.querySelector('[data-change=liveSec]').options.length === 4));
+        await page.evaluate(() => { const A = SM.app; A.ui.view = 'home'; A.render(); });
+      }
       { // 화면 정리: 계산기는 아래 메뉴에서 빠지고 설정 › 도구로, 시뮬레이션의 날짜별 신호·가상 매매는 ‘기타’ 뒤로(기능·기록은 그대로)
         await page.evaluate(() => { const A = SM.app; A.ui.view = 'home'; A.render(); });
         const nav = await page.evaluate(() => [...document.querySelectorAll('.nav-bottom button')].map((b) => b.textContent.trim()));

@@ -35,6 +35,7 @@
     const seg = (attr, items, cur) => `<div class="seg2 chartseg" role="group">${items.map(([v, l]) => `<button type="button" class="${String(cur) === String(v) ? 'on' : ''}" data-act="${attr}" data-v="${v}">${l}</button>`).join('')}</div>`;
     return `<details class="card sec chartcard" id="chartCard" data-sec="chart" ${open ? 'open' : ''}><summary><span class="st">차트 <small class="muted">가격 · 수급</small></span><span class="chev"></span></summary><div class="sec-b">
       <div class="chartbar">
+        <small class="livetag muted" id="liveTag"></small>
         <span class="chartname" id="chartName">${st && st.name ? `<b>${esc(st.name)}</b>${st.code ? `<small>${esc(st.code)}</small>` : ''}` : ''}</span>
         ${seg('chartTf', [['D', '일'], ['W', '주'], ['M', '월']], prefs.tf)}
         ${seg('chartMonths', MONTHS, prefs.months)}
@@ -75,6 +76,16 @@
   let btStrats = null; // 시뮬레이션 차트에서 체크한 다른 후보 전략들의 신호 [{ col, buys, sells }]
   A.setBtStrats = (l) => { btStrats = l && l.length ? l : null; if (chart && btCtx) chart.setConfig(Object.assign(curOpts() || {}, { strats: btStrats })); };
   A.getBtStrats = () => btStrats;
+  // 장중 오늘 봉: 열려 있는 차트(종목 상세·시뮬레이션)의 종목 오늘 일봉(시가·고가·저가·현재가·거래량)을 시세 서버에서 받아 마지막 봉에 반영(저장하지 않음). 사용자가 과거를 보고 있으면(마지막 봉이 화면 끝이 아니면) 건드리지 않음
+  A.chartLiveUpdate = async (base) => {
+    if (!chart || !chart.state || !chart.state.rawFull) return false;
+    const code = btCtx ? String(btCtx.code || '') : (() => { const st = stockOf(); return st && st.market === 'KR' ? String(st.code || '').trim() : ''; })(); if (!/^[0-9A-Z]{6}$/.test(code)) return false;
+    const m = await SM.data.fetchBars(base, [code], { n: 3 }).catch(() => ({})), b = m && m[code]; const row = b && (b.p || []).slice(-1)[0]; if (!row || !row.line) return false;
+    const raw = chart.state.rawFull, nd = SM.data.withLiveBar(raw, row.line); if (nd === raw) return false;
+    const bars = chart.state.bars; if (bars && chart.state.end < bars.d.length - 1) return false;
+    chart.setData(nd); A.liveBarAt = row.d; return true;
+  };
+  A.chartLastBar = () => (chart && chart.state && chart.state.bars ? { d: chart.state.bars.d[chart.state.bars.d.length - 1], c: chart.state.bars.c[chart.state.bars.c.length - 1] } : null);
   let btCtx = null; // 시뮬레이션 결과 화면에서 쓸 때: { ds:{name,data}, code, cycles, target }
   function btOpts(c) { return { ma: prefs.ma, bb: { on: prefs.bbOn, n: Math.max(2, Math.min(200, Math.round(+prefs.bbN) || 20)), k: Math.max(0.5, Math.min(5, +prefs.bbK || 2)) }, flow: prefs.flow, vol: prefs.vol, earn: prefs.earnView === 'line', chg: prefs.chg, chgScale: prefs.chgScale, earnStep: !!prefs.earnStep, showEvents: prefs.events, onMarkerClick: c.onMarker || null, avg: null, lots: [], cycles: c.cycles || [], cycleTarget: c.target || 0, strats: btStrats }; }
   function curOpts() { if (btCtx) return btOpts(btCtx); const st = stockOf(); return st ? optsFor(st) : null; }
@@ -140,7 +151,7 @@
     curQuarters = quarters || null;
     chart.setEarnings(curQuarters || []);
     try { const ev = await loadEvents(st, ds); if (my === loadSeq && chart) chart.setEvents(ev); } catch (e) { /* 이슈 없이 표시 */ }
-    renderEarnUi();
+    renderEarnUi(); if (A.liveKick) A.liveKick(); else if (A.liveTag) A.liveTag();
     const info = chart.state.bars, unit = ds.data.flowUnit === 'krw' ? '금액(원) 단위' : '수량(주) 단위';
     const hasFlow = ['frgn', 'inst', 'indiv'].some((k) => ds.data[k]);
     msg.innerHTML = `<small class="muted">데이터: ${esc(ds.name)} · ${ds.data.d[0]} ~ ${ds.data.d[ds.data.d.length - 1]} (${ds.data.d.length}일)${hasFlow ? ' · 수급 ' + unit : ' · 수급 없음(수급 패널은 숨겨집니다)'}${ds.data.splits && ds.data.splits.length ? ' · 액면분할 보정: ' + ds.data.splits.map((e) => e.date + ' ' + (e.factor >= 1 ? e.factor + '분할' : Math.round(1 / e.factor) + '병합')).join(', ') : ''}${quarters ? ` · 실적(DART) ${quarters[0].ym} ~ ${quarters[quarters.length - 1].ym} ${quarters.length}분기` : ' · 영업이익 패널 없음(DART 키로 재무가 수집된 종목만 표시)'}</small>`;

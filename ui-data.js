@@ -135,9 +135,12 @@
   const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   A.quoteCard = () => {
     const url = A.getState().settings.quoteUrl || '';
-    return `<section class="card" id="quoteCard" data-tone="sky"><h2>실시간 현재가 <small class="muted">선택 · 눌렀을 때만 조회</small></h2>
+    return `<section class="card" id="quoteCard" data-tone="sky"><h2>실시간 현재가 <small class="muted">선택 · 장중 자동 갱신 가능</small></h2>
       <p class="hint">브라우저 앱은 네이버 시세를 직접 받을 수 없어서, 내 무료 중계 서버(Cloudflare Worker)를 한 번 만들어 주소를 넣으면 홈·종목 화면의 <b>⟳ 실시간</b> 버튼으로 보유·관심 종목의 현재가를 갱신할 수 있습니다. 키·로그인은 필요 없고 시세 조회만 합니다. 비공식 주소를 쓰므로 바뀌면 동작하지 않을 수 있고, 주문 전에는 증권사 화면으로 확인하세요.</p>
       <label class="sg"><span>중계 서버 주소 (https://…workers.dev)</span><input class="inp" data-change="quoteUrl" value="${esc(url)}" placeholder="https://quote.내계정.workers.dev" inputmode="url" autocapitalize="off"></label>
+      <label class="chk"><input type="checkbox" data-change="liveOn" ${A.getState().settings.liveOn ? 'checked' : ''}> 앱을 열어 둔 동안 장중에 현재가·오늘 봉 자동 갱신</label>
+      <label class="sg"><span>갱신 간격</span><select class="inp" data-change="liveSec">${[15, 30, 60, 120].map((v) => `<option value="${v}" ${A.getState().settings.liveSec === v ? 'selected' : ''}>${v}초</option>`).join('')}</select></label>
+      <p class="hint keep">앱 화면이 켜져 있고 보이는 동안, <b>평일 장중(08:55~15:45)에만</b> 조회합니다. 앱을 닫거나 다른 앱·탭으로 가면 멈추고 돌아오면 다시 시작합니다(백그라운드에서는 돌지 않습니다). 비공식 시세라 몇 분 지연될 수 있고, 너무 짧게 하면 차단될 수 있어 30초 이상을 권합니다. 종가 기준 전략 신호(B·S, 후보)는 이 값으로 바뀌지 않습니다.</p>
       <div class="btns"><button class="btn primary" type="button" data-act="quoteTest" ${url ? '' : 'disabled'}>연결 시험 (삼성전자)</button><button class="btn" type="button" data-act="quoteCopyCode">${ic('note')}Worker 코드 복사</button></div>
       <details class="box"><summary>설치 방법 (처음 한 번, 약 5분)</summary><ol class="steps"><li>cloudflare.com 에서 무료 가입 → <b>Workers &amp; Pages</b> → <b>Create</b> → <b>Hello World</b> 로 Worker 만들기(이름 예: quote).</li><li><b>Edit code</b> 를 열고 안의 코드를 모두 지운 뒤, 위 <b>Worker 코드 복사</b>로 복사한 내용을 붙여 넣고 <b>Deploy</b>.</li><li>(권장) Worker 설정 › Variables 에 <code>ALLOW_ORIGIN</code> = 이 앱 주소(예: https://내계정.github.io)를 넣으면 내 앱에서만 응답합니다.</li><li>Worker 주소(…workers.dev)를 위 칸에 붙여 넣고 <b>연결 시험</b>을 눌러 삼성전자 현재가가 나오면 완료입니다.</li></ol></details>
       <h3>⚡ 지금 수집 · 오늘 종가</h3>
@@ -194,6 +197,44 @@
     } catch (e) { A.toast(e.message || '현재가를 새로 읽지 못했습니다', true); }
     finally { A.pxBusy = false; }
   };
+  /* ---------- 장중 자동 갱신(앱을 열어 둔 동안만): 평일 08:55~15:45, 화면이 보일 때, 중계 서버 주소가 있을 때 현재가·오늘 봉을 몇십 초마다 다시 받음 ---------- */
+  A.live = { timer: null, at: '', fails: 0, n: 0, busy: false, pausedUntil: 0 };
+  const liveBase = () => String(A.getState().settings.quoteUrl || '').trim();
+  const liveActive = () => { const s = A.getState().settings; return !!(s.liveOn && s.quoteUrl && !document.hidden && D.marketWindow() && Date.now() >= A.live.pausedUntil); };
+  A.liveTag = () => {
+    const el = document.getElementById('liveTag'); if (!el) return; const s = A.getState().settings;
+    if (!s.quoteUrl || !s.liveOn) { el.textContent = ''; return; }
+    if (!D.marketWindow()) { el.textContent = '장 마감 · 자동 갱신 멈춤'; return; }
+    if (Date.now() < A.live.pausedUntil) { el.textContent = '실시간 일시 중지(연결 실패)'; return; }
+    const t = A.live.at ? new Date(A.live.at) : null; el.textContent = t ? `● 실시간 ${hhmm(t)}:${String(t.getSeconds()).padStart(2, '0')} · ${s.liveSec}초마다` : '● 실시간 연결 중…';
+  };
+  // 화면을 다시 그려도 안전할 때만(입력 중이거나 창이 열려 있으면 다음 번으로 미룸)
+  const liveSafe = () => { const m = document.getElementById('modal-root'), a = document.activeElement; return !(m && m.children.length) && !(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) && !(a && a.isContentEditable); };
+  A.liveRefreshUi = () => {
+    const v = A.ui.view, tab = A.ui.stockTab; if (!liveSafe()) return;
+    if (v === 'home' || v === 'pnl' || (v === 'stocks' && tab === 'all')) { A.render(); return; }
+    if (v === 'stocks') { const st = A.curStock && A.curStock(); const inp = document.querySelector('input[data-change=price]'); if (st && inp && document.activeElement !== inp && st.price != null) inp.value = st.price; } // 종목 상세는 다시 그리지 않고 현재가 칸만(차트는 따로 갱신)
+  };
+  A.liveTick = async (force) => {
+    if (A.live.busy) return; const S = A.getState(), base = liveBase(); if (!base) return; if (!force && !liveActive()) { A.liveTag(); return; }
+    A.live.busy = true;
+    try {
+      const stocks = S.stocks.filter((s) => s.market === 'KR' && /^[0-9A-Z]{6}$/.test(String(s.code || '').trim())), codes = [...new Set(stocks.map((s) => String(s.code).trim().toUpperCase()))];
+      let n = 0; if (codes.length) { const r = await D.fetchQuotes(base, codes); for (const s of stocks) { const q = r.quotes[String(s.code).trim().toUpperCase()]; if (q) { A.quotes.map[q.code] = q; if (SM.applyLivePrice(s, q)) n++; } } A.quotes.at = new Date().toISOString(); }
+      A.live.at = new Date().toISOString(); A.live.fails = 0; A.live.n = n; if (n) A.save();
+      if (A.chartLiveUpdate) await A.chartLiveUpdate(base);
+      A.liveRefreshUi();
+    } catch (e) { A.live.fails++; if (A.live.fails >= 3) { A.live.pausedUntil = Date.now() + 5 * 60000; A.live.fails = 0; A.toast('장중 자동 갱신이 3번 연속 실패해 5분 쉬었다가 다시 시도합니다(설정 › 자동 수집에서 끌 수 있음)', true); } }
+    finally { A.live.busy = false; A.liveTag(); }
+  };
+  A.liveSync = () => { // 설정·화면 보임 상태에 맞춰 타이머를 다시 맞춤
+    if (A.live.timer) { clearInterval(A.live.timer); A.live.timer = null; } const s = A.getState().settings;
+    if (!s.liveOn || !s.quoteUrl || document.hidden) { A.liveTag(); return; }
+    A.live.timer = setInterval(() => A.liveTick(), Math.max(15, s.liveSec || 30) * 1000); A.liveTick(); A.liveTag();
+  };
+  A.liveKick = () => { if (liveActive() && !A.live.busy) A.liveTick(); else A.liveTag(); };
+  if (typeof document !== 'undefined') { document.addEventListener('visibilitychange', () => A.liveSync()); setTimeout(() => { try { A.liveSync(); } catch (e) { /* 설정이 아직 없으면 다음 변경 때 시작 */ } }, 2000); }
+  Object.assign(A.changeHandlers, { liveOn: (el) => { A.getState().settings.liveOn = !!el.checked; A.save(); A.liveSync(); A.render(); }, liveSec: (el) => { A.getState().settings.liveSec = [15, 30, 60, 120].includes(+el.value) ? +el.value : 30; A.save(); A.liveSync(); } });
   A.changeHandlers.quoteUrl = (el) => { const v = SM.cleanQuoteUrl(el.value); if (el.value.trim() && !v) { A.toast('https:// 로 시작하는 주소를 넣어 주세요', true); return; } A.getState().settings.quoteUrl = v; A.save(); A.toast(v ? '시세 서버 주소를 저장했습니다' : '시세 서버 주소를 지웠습니다'); A.render(); };
   A.autoCard = () => {
     const repo = D.repo();
