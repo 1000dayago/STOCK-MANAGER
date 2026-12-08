@@ -278,12 +278,15 @@
         ctx.stroke();
       }
       S.cfg.ma.forEach((p, k) => line(S.ind.ma[p], MA_COLORS[k % MA_COLORS.length], p >= 20 ? 1.6 : 1.1));
+      // 매수·매도 원 옆에 체결가 라벨(보이는 봉이 90개 이하일 때만 — 빽빽하면 숨김)
+      const showPx = to - from <= 90, fmtP = (v) => Math.round(v).toLocaleString('en-US');
+      const pxLab = (txt, x, y, col, align) => { ctx.save(); ctx.font = '10px -apple-system, "Noto Sans KR", sans-serif'; ctx.fillStyle = col || T.fg; ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x, y); ctx.restore(); };
       // 매수 순번 표시(보유 중인 순번의 매수일)
       for (const lt of S.cfg.lots || []) {
         let i = b.d.findIndex((d) => d >= lt.date); if (i < 0 || i < from || i > to) continue;
         const x = X(i), y = Y(b.l[i]) + 11; ctx.fillStyle = MY_BUY; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, Math.PI * 2); ctx.fill(); // 내 매수: 보라 원 안에 B, 아래에 순번(전략 신호는 속 빈 파란 고리)
         ctx.fillStyle = '#fff'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('B', x, y + 0.5);
-        ctx.font = '11px -apple-system, "Noto Sans KR", sans-serif'; ctx.fillStyle = T.fg; ctx.fillText(String(lt.no), x, y + 17); ctx.textAlign = 'left';
+        ctx.font = '11px -apple-system, "Noto Sans KR", sans-serif'; ctx.fillStyle = T.fg; ctx.fillText(String(lt.no), x, y + 17); ctx.textAlign = 'left'; if (showPx && lt.price) pxLab(fmtP(lt.price), x + 10, y, MY_BUY);
       }
       // 시뮬레이션 사이클: 사이클 구간 띠 · 평단·목표가 계단선 · 매수 ▲(사이클-순번) · 전량 매도 ▼
       for (const cy of (S.reveal ? SM.cyclesAsOf(S.cfg.cycles || [], S.reveal) : S.cfg.cycles) || []) {
@@ -306,7 +309,7 @@
           const x = X(i), y = Y(b.l[i]) + 11; ctx.fillStyle = '#2563eb'; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, Math.PI * 2); ctx.fill(); // 매수: 파란 원 안에 B
           S.hits.push({ x, y, r: 10, no: cy.no, seq: bu.seq, kind: 'B' });
           ctx.fillStyle = '#fff'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('B', x, y + 0.5);
-          ctx.font = '11px -apple-system, "Noto Sans KR", sans-serif'; ctx.fillStyle = T.fg; ctx.fillText(cycleLabel(cy.no, bu.seq), x, y + 17); ctx.textAlign = 'left';
+          ctx.font = '11px -apple-system, "Noto Sans KR", sans-serif'; ctx.fillStyle = T.fg; ctx.fillText(cycleLabel(cy.no, bu.seq), x, y + 17); ctx.textAlign = 'left'; if (showPx && bu.price) pxLab(fmtP(bu.price), x + 10, y, '#2563eb');
         }
         if (!cy.open && iE >= from && iE <= to) { // 전량 매도 ▼ + 수익률
           const x = X(iE), y = Y(b.h[iE]) - 11, good = (cy.ret || 0) >= 0; ctx.fillStyle = good ? T.up : T.down; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, Math.PI * 2); ctx.fill(); // 매도: 원 안에 S(이익이면 상승색, 손실이면 하락색)
@@ -318,11 +321,11 @@
       // 종목 화면의 매도 기록: 매도일 캔들 위에 S 원(손익률, 이익이면 상승색·손실이면 하락색). 같은 봉의 여러 매도는 합산
       if ((S.cfg.sells || []).length) {
         const byBar = new Map();
-        for (const sl of S.cfg.sells) { const i = firstIdxOnOrAfter(b.d, sl.date); if (i < from || i > to) continue; const o = byBar.get(i) || { pnl: 0, cost: 0, qty: 0 }; o.pnl += sl.pnl || 0; o.cost += sl.cost || 0; o.qty += sl.qty || 0; byBar.set(i, o); }
+        for (const sl of S.cfg.sells) { const i = firstIdxOnOrAfter(b.d, sl.date); if (i < from || i > to) continue; const o = byBar.get(i) || { pnl: 0, cost: 0, qty: 0 }; o.px = sl.price || o.px; o.pnl += sl.pnl || 0; o.cost += sl.cost || 0; o.qty += sl.qty || 0; byBar.set(i, o); }
         for (const [i, o] of byBar) {
           const x = X(i), y = Y(b.h[i]) - 11, good = o.pnl >= 0, ret = o.cost > 0 ? o.pnl / o.cost : null;
           ctx.fillStyle = MY_SELL; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, Math.PI * 2); ctx.fill(); // 내 매도: 자두색 원 안에 S
-          ctx.fillStyle = '#fff'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('S', x, y + 0.5);
+          ctx.fillStyle = '#fff'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('S', x, y + 0.5); ctx.textAlign = 'left'; if (showPx && o.px) pxLab(fmtP(o.px), x + 10, y, MY_SELL);
           if (ret != null) { ctx.font = '11px -apple-system, "Noto Sans KR", sans-serif'; ctx.fillStyle = good ? T.up : T.down; ctx.fillText((ret >= 0 ? '+' : '') + (ret * 100).toFixed(1) + '%', Math.min(W - PR - 20, Math.max(PL + 20, x)), y - 17); }
           ctx.font = '11px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'left';
         }
@@ -333,9 +336,9 @@
         const ring = (x, y, ch, col, dash) => { ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.strokeStyle = col; ctx.lineWidth = 2; if (dash) ctx.setLineDash([3, 2]); ctx.beginPath(); ctx.arc(x, y, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore(); ctx.fillStyle = col; ctx.font = 'bold 9px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(ch, x, y + 0.5); ctx.textAlign = 'left'; };
         stratList.forEach((sm, k) => { // 전략마다 색과 높이를 달리해 겹치지 않게(최대 4개)
           const col = sm.col || STRAT_COL, off = 28 + k * 15;
-          for (const d0 of sm.buys || []) { const i = firstIdxOnOrAfter(b.d, d0); if (i < from || i > to) continue; ring(X(i), Y(b.l[i]) + off, 'B', col); }
-          for (const d0 of sm.sells || []) { const i = firstIdxOnOrAfter(b.d, d0); if (i < from || i > to) continue; ring(X(i), Y(b.h[i]) - off, 'S', col); }
-          const tm = sm.tomorrow; if (tm && n - 1 >= from && n - 1 <= to) { const i = n - 1, x = X(i), y = tm === 'B' ? Y(b.l[i]) + off : Y(b.h[i]) - off; ring(x, y, tm, '#d97706', true); if (k === 0) { ctx.fillStyle = '#d97706'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'right'; ctx.fillText('내일 ' + tm, x - 10, y + 0.5); ctx.textAlign = 'left'; } }
+          (sm.buys || []).forEach((d0, q) => { const i = firstIdxOnOrAfter(b.d, d0); if (i < from || i > to) return; ring(X(i), Y(b.l[i]) + off, 'B', col); if (showPx && sm.buysPx && sm.buysPx[q]) pxLab(fmtP(sm.buysPx[q]), X(i) + 10, Y(b.l[i]) + off, col); });
+          (sm.sells || []).forEach((d0, q) => { const i = firstIdxOnOrAfter(b.d, d0); if (i < from || i > to) return; ring(X(i), Y(b.h[i]) - off, 'S', col); if (showPx && sm.sellsPx && sm.sellsPx[q]) pxLab(fmtP(sm.sellsPx[q]), X(i) + 10, Y(b.h[i]) - off, col); });
+          const tm = sm.tomorrow; if (tm && n - 1 >= from && n - 1 <= to) { const i = n - 1, x = X(i), y = tm === 'B' ? Y(b.l[i]) + off : Y(b.h[i]) - off; ring(x, y, tm, '#d97706', true); if (k === 0) { ctx.fillStyle = '#d97706'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'right'; ctx.fillText('내일 ' + tm, x - 10, y + 0.5); ctx.textAlign = 'left'; } if (sm.tmPx) pxLab((tm === 'B' ? '시가 체결 가정 · 종가 ' : '시가 체결 가정 · 종가 ') + fmtP(sm.tmPx), x - 10, y + (tm === 'B' ? 13 : -13), '#d97706', 'right'); }
         });
       }
       // 최고·최저 표시 (현재 종가 대비 %)

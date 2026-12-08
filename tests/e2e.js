@@ -888,9 +888,11 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('여러 전략 후보 종목을 누르면 시뮬레이션 차트로 이동하고 후보 전략 3개가 체크 칩으로 나오며 첫 전략이 주 전략', m1.view === 'backtest' && m1.tab === 'bt' && m1.ds === 'repo:003490' && m1.chips.length === 3 && m1.chips.every((c) => c.endsWith('*')) && /주/.test(m1.chips[0]) && m1.prim === 'seed-k-bb' && m1.multi === 3, m1);
         await page.waitForFunction(() => SM.app.getBtStrats && SM.app.getBtStrats() !== null || true, null, { timeout: 5000 }); await page.waitForTimeout(800);
         const o1 = await page.evaluate(() => { const l = SM.app.getBtStrats(); return { n: l ? l.length : 0, cols: l ? new Set(l.map((x) => x.col)).size : 0, arr: l ? l.every((x) => Array.isArray(x.buys) && Array.isArray(x.sells)) : false }; });
-        ok('주 전략이 아닌 체크한 전략 2개의 신호가 서로 다른 색으로 차트에 겹쳐 전달됨', o1.n === 2 && o1.cols === 2 && o1.arr, o1);
+        const sn = await page.evaluate(() => ({ txt: (document.getElementById('simNext') || {}).textContent || '', list: (SM.app.getBtStrats() || []).map((x) => ({ sid: x.sid, tm: x.tomorrow || null, hasPx: Array.isArray(x.buysPx) || x.sid === SM.app.ui.bt.strategyId })) }));
+        ok('시뮬레이션 차트 아래에 ‘내일 B/S’ 줄(또는 ‘내일 신호 없음’)이 있고, 주 전략의 내일 신호가 차트 표시 목록에 포함됨', /내일/.test(sn.txt) && sn.list.some((x) => x.sid === 'seed-k-bb') && sn.list.every((x) => x.hasPx), sn);
+        ok('차트 표시 목록: 주 전략(내일 신호만)과 체크한 다른 전략 2개의 신호가 서로 다른 색으로 겹쳐 전달됨', o1.n === 3 && o1.cols === 3 && o1.arr, o1);
         await page.click('#multiChips .chip:not(.on), #multiChips .chip.on >> nth=1'); await page.waitForTimeout(500);
-        ok('주 전략이 아닌 칩을 누르면 그 전략만 꺼지고(체크 토글) 겹침 목록이 1개로 줄어듦', await page.evaluate(() => SM.app.getBtStrats().length === 1 && SM.app.ui.bt.multi.on.length === 2));
+        ok('주 전략이 아닌 칩을 누르면 그 전략만 꺼지고(체크 토글) 겹침 목록이 주 전략 포함 2개로 줄어듦', await page.evaluate(() => SM.app.getBtStrats().length === 2 && SM.app.ui.bt.multi.on.length === 2));
         await page.click('#multiChips .chip[data-sid="seed-k-bb"]'); await page.waitForSelector('#multiStrat .chip'); await page.waitForTimeout(600);
         const po = await page.evaluate(() => ({ off: SM.app.ui.bt.multi.primOff, primOn: document.querySelector('#multiChips .chip:last-child, #multiChips .chip').classList.contains('on'), chipsOn: [...document.querySelectorAll('#multiChips .chip')].filter((b) => b.classList.contains('on')).length, rings: (SM.app.getBtStrats() || []).length, hasResult: !!document.querySelector('.sim-h') }));
         ok('주 전략도 체크를 끌 수 있음: 끄면 칩이 해제되고 차트에는 다른 전략의 고리만 남으며 아래 결과는 그대로', po.off === true && po.rings === 1 && po.chipsOn === 1 && po.hasResult, po);
@@ -952,6 +954,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.waitForSelector('#todoCard .sitem');
         const tt = await page.textContent('#todoCard');
         ok('오늘 할 일: 보유 종목의 매수 후보에 ‘추가 매수’ 표시, 같은 종목의 매도 줄에 ‘매수 신호도 있음’, 매수 줄에 ‘매도 신호도 있음’, 전략 기록 없는 매수분 포함 안내', /추가 매수/.test(tt) && /매수\(추가\) 신호도 있음/.test(tt) && /매도 신호도 있음/.test(tt) && /전략 기록이 없는 매수분 포함/.test(tt), tt.slice(0, 400));
+        ok('후보·매도 줄에 예상 매수가·예상 매도가(내일 시가 기준, 종가·지정가 참고)가 보임', /예상 매수가/.test(tt) && /예상 매도가/.test(tt) && /내일 시가/.test(tt) && /지정가 참고 ≤ 909원/.test(tt), tt.slice(0, 600));
         await page.evaluate(() => SM.app.setBadge(2, 5));
         ok('홈 탭 배지: 매도 수(오른쪽)·매수 후보 수(왼쪽)가 따로 표시됨', await page.evaluate(() => { const b = document.querySelector('.nav-bottom [data-act=nav][data-v=home]'); return b.getAttribute('data-badge') === '2' && b.getAttribute('data-badge2') === '5'; }));
         await page.evaluate(() => { const A = SM.app, S = A.getState(); A.setBadge(0, 0); S.stocks = S.stocks.filter((x) => x.code !== '222222'); A.todo.res = null; A.todo.at = 0; A.save(); A.ui.view = 'home'; });
