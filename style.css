@@ -1547,3 +1547,5 @@ section.card.folded > *:not(.cfhead) { display: none !important; }
 section.card.folded { padding-bottom: 6px; }
 section.card.folded .cfhead { margin-bottom: 0; }
 h2 .qm { flex: none; }
+
+.chip .cno { display: inline-block; min-width: 16px; margin-right: 4px; padding: 0 4px; border-radius: 8px; background: var(--sc, #64748b); color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
