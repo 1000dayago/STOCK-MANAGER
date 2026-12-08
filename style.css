@@ -1549,3 +1549,11 @@ section.card.folded .cfhead { margin-bottom: 0; }
 h2 .qm { flex: none; }
 
 .chip .cno { display: inline-block; min-width: 16px; margin-right: 4px; padding: 0 4px; border-radius: 8px; background: var(--sc, #64748b); color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
+
+/* 원 정보 말풍선 */
+.chtip { position: fixed; z-index: 90; max-width: 280px; padding: 8px 10px; border-radius: 10px; background: var(--card, #fff); color: var(--fg, #111); border: 1px solid var(--line, #ddd); box-shadow: 0 6px 20px rgba(0,0,0,.2); font-size: 12.5px; line-height: 1.45; pointer-events: none; }
+.chtip b { display: block; margin-bottom: 2px; }
+/* 내일 할 일 카드 */
+.chartnext-col:has(.chartnext-row) { border-left: 4px solid #d97706; background: color-mix(in srgb, #d97706 8%, var(--card, #fff)); padding: 8px 10px; border-radius: 10px; }
+.chartnext-col .chartnext-row { font-size: 13.5px; }
+.chartnext-col .chartnext-row b { font-size: 14px; }

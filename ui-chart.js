@@ -85,6 +85,7 @@
     const bars = chart.state.bars; if (bars && chart.state.end < bars.d.length - 1) return false;
     chart.setData(nd); A.liveBarAt = row.d; return true;
   };
+  A.chartHits = () => (chart && chart.state ? chart.state.hits || [] : []); // 화면의 원(B·S·내일) 위치와 말풍선 내용(시험용)
   A.chartLastBar = () => (chart && chart.state && chart.state.bars ? { d: chart.state.bars.d[chart.state.bars.d.length - 1], c: chart.state.bars.c[chart.state.bars.c.length - 1] } : null);
   let btCtx = null; // 시뮬레이션 결과 화면에서 쓸 때: { ds:{name,data}, code, cycles, target }
   function btOpts(c) { return { ma: prefs.ma, bb: { on: prefs.bbOn, n: Math.max(2, Math.min(200, Math.round(+prefs.bbN) || 20)), k: Math.max(0.5, Math.min(5, +prefs.bbK || 2)) }, flow: prefs.flow, vol: prefs.vol, earn: prefs.earnView === 'line', chg: prefs.chg, chgScale: prefs.chgScale, earnStep: !!prefs.earnStep, showEvents: prefs.events, onMarkerClick: c.onMarker || null, avg: null, lots: [], cycles: c.cycles || [], cycleTarget: c.target || 0, strats: btStrats }; }
@@ -92,7 +93,7 @@
   function optsFor(st) {
     const sm = SM.stockSummary(st, A.getState().settings);
     const avg = st.market === 'US' ? (sm && sm.avgLocal) : sm && sm.avg;
-    const lots = st.lots.filter((l) => SM.lotRem(st, l) > 0).map((l) => ({ date: l.date, no: l.no, price: l.price }));
+    const lots = st.lots.filter((l) => SM.lotRem(st, l) > 0).map((l) => ({ date: l.date, no: l.no, price: l.price, qty: SM.lotRem(st, l) }));
     // 매도 기록: 날짜별로 합쳐 S 원으로 표시(손익률 = 손익 ÷ 원가, 현지 통화 기준)
     const sells = (st.sales || []).map((x) => ({ date: x.date, price: x.price, qty: x.qty, pnl: x.pnlLocal, cost: (x.lines || []).reduce((a, l) => a + (l.costLocal || 0), 0), lots: (x.lines || []).map((l) => l.lotNo) })).filter((x) => x.date);
     return { onZoomDone: zoomBtnOff, showEvents: prefs.events, sells, strats: chartMarks && chartMarks.stockId === st.id ? chartMarks.list : null, ma: prefs.ma, bb: { on: prefs.bbOn, n: Math.max(2, Math.min(200, Math.round(+prefs.bbN) || 20)), k: Math.max(0.5, Math.min(5, +prefs.bbK || 2)) }, flow: prefs.flow, vol: prefs.vol, earn: prefs.earnView === 'line', chg: prefs.chg, chgScale: prefs.chgScale, earnStep: !!prefs.earnStep, avg: sm && sm.qty > 0 && avg ? avg : null, lots };

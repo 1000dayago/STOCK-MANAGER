@@ -279,13 +279,13 @@
       }
       S.cfg.ma.forEach((p, k) => line(S.ind.ma[p], MA_COLORS[k % MA_COLORS.length], p >= 20 ? 1.6 : 1.1));
       // 매수·매도 원 옆에 체결가 라벨(보이는 봉이 90개 이하일 때만 — 빽빽하면 숨김)
-      const showPx = to - from <= 90, fmtP = (v) => Math.round(v).toLocaleString('en-US');
+      const showPx = false /* 가격은 원에 마우스를 올리거나 길게 누르면 말풍선으로 */, fmtP = (v) => Math.round(v).toLocaleString('en-US');
       const pxLab = (txt, x, y, col, align) => { ctx.save(); ctx.font = '10px -apple-system, "Noto Sans KR", sans-serif'; ctx.fillStyle = col || T.fg; ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x, y); ctx.restore(); };
       // 매수 순번 표시(보유 중인 순번의 매수일)
       for (const lt of S.cfg.lots || []) {
         let i = b.d.findIndex((d) => d >= lt.date); if (i < 0 || i < from || i > to) continue;
         const x = X(i), y = Y(b.l[i]) + 11; ctx.fillStyle = MY_BUY; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, Math.PI * 2); ctx.fill(); // 내 매수: 보라 원 안에 B, 아래에 순번(전략 신호는 속 빈 파란 고리)
-        ctx.fillStyle = '#fff'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('B', x, y + 0.5);
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('B', x, y + 0.5); S.hits.push({ x, y, r: 12, tip: { t: `내 매수 ${lt.no}번`, c: MY_BUY, l: [lt.date + ' 매수', lt.price ? `매수가 ${fmtP(lt.price)}원` : '', lt.qty ? `남은 수량 ${lt.qty}주` : ''] } });
         ctx.font = '11px -apple-system, "Noto Sans KR", sans-serif'; ctx.fillStyle = T.fg; ctx.fillText(String(lt.no), x, y + 17); ctx.textAlign = 'left'; if (showPx && lt.price) pxLab(fmtP(lt.price), x + 10, y, MY_BUY);
       }
       // 시뮬레이션 사이클: 사이클 구간 띠 · 평단·목표가 계단선 · 매수 ▲(사이클-순번) · 전량 매도 ▼
@@ -307,13 +307,13 @@
         for (const bu of bs) {
           const i = firstIdxOnOrAfter(b.d, bu.date); if (i < from || i > to) continue;
           const x = X(i), y = Y(b.l[i]) + 11; ctx.fillStyle = '#2563eb'; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, Math.PI * 2); ctx.fill(); // 매수: 파란 원 안에 B
-          S.hits.push({ x, y, r: 10, no: cy.no, seq: bu.seq, kind: 'B' });
+          S.hits.push({ x, y, r: 12, no: cy.no, seq: bu.seq, kind: 'B', tip: { t: `${cycleLabel(cy.no, bu.seq)} 사이클 매수`, c: '#2563eb', l: [bu.date + ' 매수', bu.price ? `매수가 ${fmtP(bu.price)}원` : '', bu.avg ? `평단 ${fmtP(bu.avg)}원` : '', '누르면 사이클 상세'] } });
           ctx.fillStyle = '#fff'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('B', x, y + 0.5);
           ctx.font = '11px -apple-system, "Noto Sans KR", sans-serif'; ctx.fillStyle = T.fg; ctx.fillText(cycleLabel(cy.no, bu.seq), x, y + 17); ctx.textAlign = 'left'; if (showPx && bu.price) pxLab(fmtP(bu.price), x + 10, y, '#2563eb');
         }
         if (!cy.open && iE >= from && iE <= to) { // 전량 매도 ▼ + 수익률
           const x = X(iE), y = Y(b.h[iE]) - 11, good = (cy.ret || 0) >= 0; ctx.fillStyle = good ? T.up : T.down; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, Math.PI * 2); ctx.fill(); // 매도: 원 안에 S(이익이면 상승색, 손실이면 하락색)
-          S.hits.push({ x, y, r: 10, no: cy.no, seq: 0, kind: 'S' });
+          S.hits.push({ x, y, r: 12, no: cy.no, seq: 0, kind: 'S', tip: { t: `${cy.no}사이클 매도`, c: good ? T.up : T.down, l: [cy.endDate + ' 전량 매도', cy.sellPrice ? `매도가 ${fmtP(cy.sellPrice)}원` : '', cy.ret != null ? `손익 ${cy.ret >= 0 ? '+' : ''}${(cy.ret * 100).toFixed(1)}%` : '', cy.days != null ? `보유 ${cy.days}일` : '', '누르면 사이클 상세'] } });
           ctx.fillStyle = '#fff'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('S', x, y + 0.5); ctx.font = '11px -apple-system, "Noto Sans KR", sans-serif'; ctx.fillStyle = good ? T.up : T.down;
           ctx.fillText(`${cy.no}✓${cy.ret != null ? ' ' + (cy.ret >= 0 ? '+' : '') + (cy.ret * 100).toFixed(1) + '%' : ''}`, Math.min(W - PR - 24, Math.max(PL + 24, x)), y - 17); ctx.textAlign = 'left';
         }
@@ -325,7 +325,7 @@
         for (const [i, o] of byBar) {
           const x = X(i), y = Y(b.h[i]) - 11, good = o.pnl >= 0, ret = o.cost > 0 ? o.pnl / o.cost : null;
           ctx.fillStyle = MY_SELL; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, Math.PI * 2); ctx.fill(); // 내 매도: 자두색 원 안에 S
-          ctx.fillStyle = '#fff'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('S', x, y + 0.5); ctx.textAlign = 'left'; if (showPx && o.px) pxLab(fmtP(o.px), x + 10, y, MY_SELL);
+          ctx.fillStyle = '#fff'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('S', x, y + 0.5); ctx.textAlign = 'left'; S.hits.push({ x, y, r: 12, tip: { t: '내 매도', c: MY_SELL, l: [b.d[i] + ' 매도', o.px ? `매도가 ${fmtP(o.px)}원` : '', o.qty ? `${o.qty}주` : '', ret != null ? `손익 ${ret >= 0 ? '+' : ''}${(ret * 100).toFixed(1)}%` : ''] } });
           if (ret != null) { ctx.font = '11px -apple-system, "Noto Sans KR", sans-serif'; ctx.fillStyle = good ? T.up : T.down; ctx.fillText((ret >= 0 ? '+' : '') + (ret * 100).toFixed(1) + '%', Math.min(W - PR - 20, Math.max(PL + 20, x)), y - 17); }
           ctx.font = '11px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'left';
         }
@@ -333,13 +333,13 @@
       // 전략 신호(종목 화면에서 고른 전략): 속 빈 파란 고리 B/S(내 기록보다 작고 아래·위로 어긋나게), 마지막 봉에는 ‘내일 B/S’
       const stratList = S.cfg.strats || (S.cfg.strat ? [S.cfg.strat] : []);
       if (stratList.length) {
-        const ring = (x, y, ch, col, dash) => { ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.strokeStyle = col; ctx.lineWidth = dash ? 2.2 : 2; if (dash) ctx.setLineDash([3, 2]); ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore(); ctx.fillStyle = col; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(ch, x, y + 0.5); ctx.textAlign = 'left'; };
+        const ring = (x, y, ch, col, dash, tip) => { if (tip) S.hits.push({ x, y, r: 12, tip }); ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.strokeStyle = col; ctx.lineWidth = dash ? 2.2 : 2; if (dash) ctx.setLineDash([3, 2]); ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore(); ctx.fillStyle = col; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(ch, x, y + 0.5); ctx.textAlign = 'left'; };
         const retLab = (x, y, ret, px, col) => { /* 매도 손익은 글자로: 수익 빨강/손해 파랑(설정 색 따라감) + 가격 */ let w = 0; if (ret != null && isFinite(ret)) { const t = (ret >= 0 ? '+' : '') + (ret * 100).toFixed(1) + '%'; ctx.save(); ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; w = ctx.measureText(t).width + 4; ctx.restore(); pxLab(t, x + 12, y, ret >= 0 ? T.up : T.down); } if (showPx && px) pxLab(fmtP(px), x + 12 + w, y, col); };
         stratList.forEach((sm, k) => { // 전략마다 색과 높이를 달리해 겹치지 않게(최대 4개)
           const col = sm.col || STRAT_COL, off = 30 + k * 19, no = String(sm.no || k + 1);
-          (sm.buys || []).forEach((d0, q) => { const i = firstIdxOnOrAfter(b.d, d0); if (i < from || i > to) return; ring(X(i), Y(b.l[i]) + off, no + 'B', col); if (showPx && sm.buysPx && sm.buysPx[q]) pxLab(fmtP(sm.buysPx[q]), X(i) + 12, Y(b.l[i]) + off, col); });
-          (sm.sells || []).forEach((d0, q) => { const i = firstIdxOnOrAfter(b.d, d0); if (i < from || i > to) return; ring(X(i), Y(b.h[i]) - off, no + 'S', col); retLab(X(i), Y(b.h[i]) - off, sm.sellsRet ? sm.sellsRet[q] : null, sm.sellsPx && sm.sellsPx[q], col); });
-          const tm = sm.tomorrow; if (tm && n - 1 >= from && n - 1 <= to) { const i = n - 1, x = X(i), y = tm === 'B' ? Y(b.l[i]) + off : Y(b.h[i]) - off; ring(x, y, no + tm, '#d97706', true); ctx.fillStyle = '#d97706'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'right'; ctx.fillText('내일', x - 12, y + 0.5); ctx.textAlign = 'left'; if (sm.tmPx) pxLab((tm === 'B' ? '시가 체결 가정 · 종가 ' : '시가 체결 가정 · 종가 ') + fmtP(sm.tmPx), x - 10, y + (tm === 'B' ? 16 : -16), '#d97706', 'right'); }
+          (sm.buys || []).forEach((d0, q) => { const i = firstIdxOnOrAfter(b.d, d0); if (i < from || i > to) return; ring(X(i), Y(b.l[i]) + off, no + 'B', col, false, { t: `${no}B · ${sm.name || '전략'}`, c: col, l: [b.d[i] + ' 매수 신호(다음 날 시가 체결 가정)', sm.buysPx && sm.buysPx[q] ? `체결가 ${fmtP(sm.buysPx[q])}원` : '', sm.bf ? '전략: ' + sm.bf : ''] }); if (showPx && sm.buysPx && sm.buysPx[q]) pxLab(fmtP(sm.buysPx[q]), X(i) + 12, Y(b.l[i]) + off, col); });
+          (sm.sells || []).forEach((d0, q) => { const i = firstIdxOnOrAfter(b.d, d0); if (i < from || i > to) return; ring(X(i), Y(b.h[i]) - off, no + 'S', col, false, { t: `${no}S · ${sm.name || '전략'}`, c: col, l: [b.d[i] + ' 매도', sm.sellsPx && sm.sellsPx[q] ? `매도가 ${fmtP(sm.sellsPx[q])}원` : '', sm.sellsRet && sm.sellsRet[q] != null ? `손익 ${sm.sellsRet[q] >= 0 ? '+' : ''}${(sm.sellsRet[q] * 100).toFixed(1)}%` : '', sm.bf ? '전략: ' + sm.bf : ''] }); retLab(X(i), Y(b.h[i]) - off, sm.sellsRet ? sm.sellsRet[q] : null, sm.sellsPx && sm.sellsPx[q], col); });
+          const tm = sm.tomorrow; if (tm && n - 1 >= from && n - 1 <= to) { const i = n - 1, x = X(i), y = tm === 'B' ? Y(b.l[i]) + off : Y(b.h[i]) - off; ring(x, y, no + tm, '#d97706', true, { t: `내일 ${tm === 'B' ? '매수' : '매도'} 예상 · ${no}번 ${sm.name || '전략'}`, c: '#d97706', l: [sm.tmPx ? `예상 체결가 ≈ 내일 시가 (종가 ${fmtP(sm.tmPx)}원 기준)` : '', tm === 'B' && sm.tmQty ? `후보 ${sm.tmQty}주${sm.tmPx ? ' · 약 ' + fmtP(sm.tmQty * sm.tmPx) + '원' : ''}` : '', tm === 'S' && sm.tmText ? sm.tmText : '', sm.bf ? '전략: ' + sm.bf : '', '종가 기준 신호 · 실제 체결가는 달라질 수 있음'] }); ctx.fillStyle = '#d97706'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'right'; ctx.fillText('내일', x - 12, y + 0.5); ctx.textAlign = 'left'; if (sm.tmPx) pxLab((tm === 'B' ? '시가 체결 가정 · 종가 ' : '시가 체결 가정 · 종가 ') + fmtP(sm.tmPx), x - 10, y + (tm === 'B' ? 16 : -16), '#d97706', 'right'); }
         });
       }
       // 최고·최저 표시 (현재 종가 대비 %)
@@ -560,12 +560,24 @@
     /* ---- 조작: 드래그 이동 · 핀치/휠 확대 · 탭(터치)·호버(마우스) 십자선 ---- */
     const ptrs = new Map(); let pan = null, pinch = null, moved = false, dragCross = false, zsel = null;
     const xToIdx = (clientX) => { const r = canvas.getBoundingClientRect(), g = S.geom; if (!g) return null; return Math.max(g.from, Math.min(g.to, g.from + Math.floor((clientX - r.left - g.PL) / g.bw))); };
-    const hitAt = (e) => { const r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, pad = e.pointerType === 'mouse' ? 2 : 8; let best = null, bd = 1e9; for (const h of S.hits || []) { const d = Math.hypot(h.x - px, h.y - py); if (d <= h.r + pad && d < bd) { best = h; bd = d; } } return best; };
-    const setWindow = (count, end) => { const n = S.bars.d.length, w = windowRange(n, count, end); S.count = w.count; S.end = w.to; draw(); if (S.cfg.onChange) S.cfg.onChange(); };
+    const hitAt = (e) => { const r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, pad = e.pointerType === 'mouse' ? 3 : 10; let best = null, bd = 1e9; for (const h of S.hits || []) { const d = Math.hypot(h.x - px, h.y - py); if (d <= h.r + pad && d < bd) { best = h; bd = d; } } return best; };
+    /* ---- 원(B·S·내일) 정보 말풍선: PC는 마우스 올리기, 터치는 길게 누르기(0.45초) ---- */
+    let tipEl = null, lp = 0, lpPos = null, lpShown = false;
+    const hideTip = () => { if (tipEl) { tipEl.remove(); tipEl = null; } };
+    const showTip = (h) => {
+      if (!h || !h.tip) return; hideTip(); const t = h.tip, el = document.createElement('div'); el.className = 'chtip'; el.setAttribute('role', 'tooltip');
+      el.innerHTML = `<b style="color:${t.c || 'inherit'}">${escHtml(t.t)}</b>` + (t.l || []).filter(Boolean).map((x) => `<div>${escHtml(x)}</div>`).join(''); document.body.appendChild(el); tipEl = el;
+      const r = canvas.getBoundingClientRect(), w = el.offsetWidth, ht = el.offsetHeight, cx = r.left + h.x, cy = r.top + h.y;
+      el.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, cx - w / 2)) + 'px'; el.style.top = (cy - ht - 16 >= 8 ? cy - ht - 16 : cy + 18) + 'px';
+    };
+    const clearLp = () => { if (lp) { clearTimeout(lp); lp = 0; } lpPos = null; };
+    window.addEventListener('scroll', hideTip, { passive: true });
+    const setWindow = (count, end) => { hideTip(); const n = S.bars.d.length, w = windowRange(n, count, end); S.count = w.count; S.end = w.to; draw(); if (S.cfg.onChange) S.cfg.onChange(); };
     canvas.addEventListener('contextmenu', (e) => e.preventDefault()); // 우클릭 드래그를 확대·축소에 씀
     canvas.addEventListener('pointerdown', (e) => {
       if (!S.bars) return;
-      canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = false;
+      hideTip(); clearLp(); lpShown = false; try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 포인터가 이미 끝난 경우 */ } ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = false;
+      if (e.pointerType !== 'mouse' && ptrs.size === 1) { const hh = hitAt(e); if (hh && hh.tip) { lpPos = { x: e.clientX, y: e.clientY }; lp = setTimeout(() => { lp = 0; lpShown = true; moved = true; pan = null; showTip(hh); }, 450); } }
       if (ptrs.size === 1 && (S.zoomSel || (e.pointerType === 'mouse' && (e.shiftKey || e.button === 2)))) { zsel = { x0: e.clientX }; moved = true; pan = null; return; } // 구간 확대 선택(버튼, Shift+드래그, 마우스 우클릭 드래그)
       if (ptrs.size === 1) pan = { x: e.clientX, end: S.end, count: S.count };
       if (ptrs.size === 1 && S.cross != null && S.geom && S.cross >= S.geom.from && S.cross <= S.geom.to) { // 십자선 근처를 잡으면 차트 이동 대신 선을 끌어 옮김
@@ -577,6 +589,7 @@
     canvas.addEventListener('pointermove', (e) => {
       if (!S.bars || !S.geom) return;
       if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (lpPos && Math.hypot(e.clientX - lpPos.x, e.clientY - lpPos.y) > 8) clearLp(); if (lpShown) return;
       if (zsel && ptrs.size === 1) { const r = canvas.getBoundingClientRect(); S.selRect = { x0: zsel.x0 - r.left, x1: e.clientX - r.left }; draw(); return; }
       if (dragCross && ptrs.size === 1) { const i = xToIdx(e.clientX); if (i !== S.cross) { S.cross = i; draw(); } return; }
       if (pinch && ptrs.size === 2) { const [a, c] = [...ptrs.values()], d = Math.hypot(a.x - c.x, a.y - c.y); moved = true; if (pinch.d > 0) { const cnt = pinch.count * (pinch.d / Math.max(1, d)); if (pinch.anchor) zoomTo(pinch.anchor, cnt); else setWindow(cnt, pinch.end); } return; }
@@ -586,7 +599,7 @@
         if (moved) { S.cross = null; setWindow(pan.count, pan.end - Math.round(dx / S.geom.bw)); }
         return;
       }
-      if (e.pointerType === 'mouse' && !ptrs.size) { canvas.style.cursor = hitAt(e) && S.cfg.onMarkerClick ? 'pointer' : 'crosshair'; const i = xToIdx(e.clientX); if (i !== S.cross) { S.cross = i; draw(); } }
+      if (e.pointerType === 'mouse' && !ptrs.size) { const hh = hitAt(e); canvas.style.cursor = hh && hh.kind && S.cfg.onMarkerClick ? 'pointer' : 'crosshair'; if (hh && hh.tip) showTip(hh); else hideTip(); const i = xToIdx(e.clientX); if (i !== S.cross) { S.cross = i; draw(); } }
     });
     const finishZoom = (e) => { // 오른쪽→왼쪽으로 끌면 그 구간을 화면 가득, 왼쪽→오른쪽으로 끌면 원래 보던 화면으로
       const dx = e.clientX - zsel.x0, x0 = zsel.x0; zsel = null; S.selRect = null;
@@ -597,18 +610,18 @@
       S.zoomSel = false; if (S.cfg.onZoomDone) S.cfg.onZoomDone(); draw();
     };
     const up = (e) => {
-      if (!ptrs.has(e.pointerId)) return;
+      if (!ptrs.has(e.pointerId)) return; clearLp(); if (lpShown) { ptrs.delete(e.pointerId); if (!ptrs.size) { pan = null; dragCross = false; pinch = null; } return; }
       if (zsel) { ptrs.delete(e.pointerId); finishZoom(e); if (!ptrs.size) { pan = null; dragCross = false; } return; }
       if (ptrs.size === 1 && !moved && S.bars) {
         const hit = hitAt(e);
         if (S.pick) { const i = xToIdx(e.clientX), which = S.pick, cb = S.pickCb; S.pick = null; S.pickCb = null; S.cross = i; canvas.style.cursor = 'crosshair'; draw(); if (cb && S.bars.d[i]) cb(S.bars.d[i], which); } // S·E 지정: 누른 봉의 날짜를 한 번 돌려줌
-        else if (hit && S.cfg.onMarkerClick) S.cfg.onMarkerClick({ no: hit.no, seq: hit.seq, kind: hit.kind }); // B·S 원을 누르면 그 사이클을 펼쳐 보여 줌
+        else if (hit && hit.kind && S.cfg.onMarkerClick) S.cfg.onMarkerClick({ no: hit.no, seq: hit.seq, kind: hit.kind }); // B·S 원을 누르면 그 사이클을 펼쳐 보여 줌
         else { const i = xToIdx(e.clientX); S.cross = S.cross === i && e.pointerType !== 'mouse' ? null : i; draw(); }
       }
       ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; if (!ptrs.size) { pan = null; dragCross = false; }
     };
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
-    canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && S.cross != null && !ptrs.size) { S.cross = null; draw(); } });
+    canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { hideTip(); if (S.cross != null && !ptrs.size) { S.cross = null; draw(); } } });
     // 확대·축소: 커서(또는 두 손가락 중심) 아래에 있던 봉이 같은 자리에 그대로 있도록 창을 옮김
     const anchorOf = (clientX) => { const r = canvas.getBoundingClientRect(), g = S.geom; return { idx: g.from + (clientX - r.left - g.PL) / g.bw, pos: (clientX - r.left - g.PL) / g.bw, count: S.count }; };
     const zoomTo = (a, count) => {
