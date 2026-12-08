@@ -808,7 +808,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
       { // 새 화면: 종목 전체 보드·가격 사다리·시장 국면·알림 배지·신호 성적표·체결 품질
         await page.evaluate(() => { const A = SM.app, S = A.getState(); S.stocks = S.stocks.filter((x) => x.code !== '111111' && !(x.name === '기아')); const k = SM.newStock({ name: '기아', code: '003490', market: 'KR' }); SM.addLot(k, { date: '2026-11-20', qty: 10, price: 25000, fx: 1, strat: { id: 'seed-k-bb', name: '볼린저 하단' } }, S.settings); const sv = S.strategies.find((x) => x.id === 'seed-k-bb'); if (sv) A.attachSavedStrategy(k, sv); k.price = 24000; S.stocks.push(k); const w = SM.newStock({ name: '관심시험', code: '111111', market: 'KR', watch: true }); S.stocks.push(w); A.save(); A.ui.stockId = k.id; A.ui.stockTab = 'held'; A.ui.view = 'stocks'; A.render(); window.scrollTo(0, 0); });
         await page.waitForSelector('[data-ladder] .pl-list', { timeout: 90000 });
-        const lad = await page.textContent('[data-ladder]');
+        const lad = (await page.textContent('[data-ladder]')) + ' ' + (await page.$$eval('[data-ladder] .qm', (a) => a.map((x) => x.dataset.t).join(' ')));
         ok('종목 상세 가격 사다리: 현재가·내 평단이 가격순 줄로 나오고 어디서 사고 파는지 안내가 있음', /현재가/.test(lad) && /내 평단/.test(lad) && /주문 가격이 아닙니다/.test(lad), lad.slice(0, 200));
         await page.waitForSelector('#chartStrat .chartchips .chip', { state: 'attached', timeout: 30000 });
         await page.waitForFunction(() => { const n = document.querySelector('#chartStrat .chartnext'); return n && !/계산하는 중/.test(n.textContent); }, null, { timeout: 90000 });

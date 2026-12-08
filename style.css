@@ -1537,3 +1537,13 @@ nav button[data-badge2]::before, .nav-bottom button[data-badge2]::before { conte
 .multiprim { display: grid; gap: 3px; margin-top: 6px; font-size: 12.5px; } .multistrat .hint { margin-top: 6px; }
 .stratextra { display: grid; gap: 3px; margin-top: 6px; font-size: 12.5px; }
 .pxinfo { font-size: 12.5px; margin-top: 6px; line-height: 1.5; } .simnext { margin: 6px 0 2px; font-size: 12.5px; }
+
+/* 화면 단순화: ? 설명 · 카드 접기 */
+section.card > h2, section.card .sec-h > h2, section.card > .row > h2 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cfold { margin-left: auto; border: 0; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; padding: 4px 8px; cursor: pointer; transition: transform .15s; border-radius: 8px; }
+.cfold:hover { background: var(--line); }
+section.card.folded .cfold { transform: rotate(-90deg); }
+section.card.folded > *:not(.cfhead) { display: none !important; }
+section.card.folded { padding-bottom: 6px; }
+section.card.folded .cfhead { margin-bottom: 0; }
+h2 .qm { flex: none; }
