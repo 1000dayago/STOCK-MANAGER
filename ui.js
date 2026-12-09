@@ -514,15 +514,16 @@
     const pset = ctx.paper ? SM.paperSettings(state.settings, st.paper.fee) : state.settings;
     const g = (n) => (form.elements[n] ? form.elements[n].value : '');
     const cur = SM.curOf(st);
-    const byAmt = !!(form.elements.byAmount && form.elements.byAmount.checked);
-    const amtRow = form.querySelector('.amtrow');
-    if (amtRow) amtRow.hidden = !byAmt;
-    form.elements.qty.readOnly = byAmt;
+    // 수량 ↔ 금액 양방향: 마지막에 직접 입력한 칸이 기준(수량을 쓰면 총금액이, 금액을 쓰면 수량이 자동 계산)
+    const byAmt = form.dataset.drv === 'amt';
     let qtyNote = '';
     if (byAmt) {
       const r = SM.qtyForAmount(st, g('amount'), g('price'), pset, g('fee'));
       form.elements.qty.value = r.qty > 0 ? String(r.qty) : '';
       qtyNote = r.qty > 0 ? `금액 ${fmtMoney(num(g('amount')), cur)} → ${qn(r.qty)}주 (사용 ${fmtMoney(r.used, cur)}, 남는 금액 ${fmtMoney(r.rest, cur)})` : (num(g('amount')) > 0 && num(g('price')) > 0 ? '입력한 금액으로는 1주도 살 수 없습니다.' : '금액과 매수가를 입력하면 수량이 자동 계산됩니다.');
+    } else if (form.elements.amount) {
+      const q = num(g('qty')), px = num(g('price')); form.elements.amount.value = q > 0 && px > 0 ? String(Math.round(q * px * 100) / 100) : '';
+      if (q > 0 && px > 0) qtyNote = `${qn(q)}주 × ${fmtMoney(px, cur)} = 총 ${fmtMoney(q * px, cur)}`;
     }
     const res = SM.lotPreview(tg, { price: g('price'), qty: g('qty'), fee: g('fee'), fx: g('fx'), date: g('date') }, pset, ctx.lotId);
     if (ctx.paper && g('date') && g('date') < todayStr()) res.warnings.push('과거 날짜로 입력하면 “사후 입력”으로 표시됩니다. 결과를 알고 입력하는 매매라서 앞으로의 판단을 검증하는 용도로는 의미가 약합니다.');
@@ -549,8 +550,8 @@
       ${opt.hint ? `<p class="hint warn">${esc(opt.hint)}</p>` : ''}
       <div class="grid2"><label>매수일<input type="date" name="date" value="${lot ? lot.date : (pf.date || todayStr())}" required></label>
       <label>매수가 (${cur})<input name="price" value="${lot ? lot.price : (pf.price || '')}" inputmode="decimal" required></label>
-      <label>수량(주)<input name="qty" value="${lot ? lot.qty : (pf.qty || '')}" inputmode="decimal" required></label>
-      <label class="amtrow" hidden>금액 (${cur})<input name="amount" inputmode="decimal" placeholder="예: ${us ? '1000' : '1000000'}"></label>
+      <label>수량(주) <small class="muted">입력하면 총금액 계산</small><input name="qty" value="${lot ? lot.qty : (pf.qty || '')}" inputmode="decimal" required></label>
+      <label class="amtrow">금액 (${cur}) <small class="muted">입력하면 수량 자동 계산</small><input name="amount" inputmode="decimal" placeholder="예: ${us ? '1000' : '1000000'}"></label>
       ${us ? `<label>매수 환율 (원/$)<input name="fx" value="${lot ? lot.fx : state.settings.fxNow}" inputmode="decimal"></label>` : ''}
       <label>매수 수수료 (${cur})<input name="fee" value="${lot ? lot.fee : ''}" inputmode="decimal" placeholder="비우면 설정 요율로 자동"></label>
       <label>메모<input name="note" value="${esc(lot ? lot.note : '')}" placeholder="선택"></label></div>
@@ -568,7 +569,6 @@
         return `<div class="stratsel"><div class="lbl">참고 전략 <small class="muted">(선택 · 체크한 전략이 모두 이 매수에 저장됩니다)</small></div>${rows ? `<div class="stratlist"><small class="muted">이 종목에 연결된 전략</small>${rows}</div>` : ''}${saved.length ? `<label class="stratextra"><span class="muted">저장된 전략 중 하나 더 고르기(선택)</span><select name="stratChk" class="inp"><option value="">고르지 않음</option>${saved.map((x) => `<option value="s:${esc(x.id)}" ${extraChosen.includes('s:' + x.id) ? 'selected' : ''}>${nmOf(x)}</option>`).join('')}</select></label>` : ''}</div>`;
       })()}
       ${paper ? `<div class="row gap wrap closerow"><button type="button" class="btn sm" data-act="paperClose">${ic('download')}이 날짜의 종가 채우기</button><small class="muted" id="closeMsg">연결된 가격 데이터나 자동 수집 시세가 있는 종목에서 쓸 수 있습니다.</small></div>` : ''}
-      ${lot ? '' : '<label class="chk"><input type="checkbox" name="byAmount"> 금액으로 입력 (수량을 자동 계산)</label>'}
       <div id="lotPrev" class="prev" aria-live="polite"></div>
       ${lot && lot.parts ? '<p class="hint warn">병합된 순번을 수정하면 “병합 취소”로 되돌릴 수 없게 됩니다.</p>' : ''}
       ${paper ? '' : `<label class="chk"><input type="checkbox" name="writeNote" ${lot ? '' : 'checked'}> 저장 후 매수 사유 작성하기 (서식·표·사진 가능)</label>`}
@@ -1178,9 +1178,10 @@ service cloud.firestore {
       sellRefresh();
     }
   });
+  document.addEventListener('focusin', (e) => { const el = e.target; if (el && el.name === 'amount' && el.closest && el.closest('#mform') && A.lotPrev) setTimeout(() => { try { el.select(); } catch (x) { /* 무시 */ } }, 0); }); // 수량으로 채워진 금액 칸을 누르면 전체 선택 → 바로 새 금액을 입력
   document.addEventListener('input', (e) => {
     const el = e.target;
-    if (A.lotPrev && el.closest && el.closest('#mform')) { lotPrevRefresh(); return; }
+    if (A.lotPrev && el.closest && el.closest('#mform')) { const fm = document.getElementById('mform'); if (fm && (el.name === 'amount' || el.name === 'qty')) fm.dataset.drv = el.name === 'amount' ? 'amt' : 'qty'; lotPrevRefresh(); return; }
     if (A.sell && el.closest && el.closest('#mform')) { sellRefresh(); return; }
     if (el.dataset && el.dataset.calc) {
       const k = el.dataset.calc;

@@ -1310,6 +1310,19 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('아직 영업이익을 받지 않은 넓은 수집 종목: 차트 위에 ‘차례를 기다리는 중 + 관심에 넣고 수집 대상 반영’ 안내', /수집 대상 반영/.test(await page.textContent('#earnNote')));
     ok('9) 오류 없음', errs.length === 0, errs); await ctx.close(); }
 
+  /* 10) 매수 창: 수량 ↔ 금액 양방향 자동 계산 */
+  { const { ctx, page, errs } = await open(412, 915);
+    await addStocks(page);
+    await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); A.ui.view = 'stocks'; A.ui.stockId = st.id; A.render(); A.handlers.addLot ? A.handlers.addLot({ dataset: { id: st.id } }) : null; });
+    await page.waitForSelector('#mform [name=amount]', { timeout: 8000 });
+    await page.fill('#mform [name=price]', '10000'); await page.fill('#mform [name=qty]', '7');
+    const q1 = await page.evaluate(() => ({ amt: document.querySelector('#mform [name=amount]').value, prev: document.getElementById('lotPrev').textContent }));
+    ok('수량을 입력하면 금액 칸에 총금액(수량×매수가)이 자동으로 들어가고 안내도 나옴', q1.amt.replace(/,/g, '') === '70000' && /70,000/.test(q1.prev), q1);
+    await page.click('#mform [name=amount]'); await page.waitForTimeout(100); await page.keyboard.type('255000');
+    const q2 = await page.evaluate(() => ({ qty: document.querySelector('#mform [name=qty]').value, prev: document.getElementById('lotPrev').textContent }));
+    ok('금액을 입력하면 수량이 자동 계산됨(255,000원 ÷ 10,000원 = 25주)', q2.qty.replace(/,/g, '') === '25' && /25주/.test(q2.prev), q2);
+    ok('10) 오류 없음', errs.length === 0, errs); await ctx.close(); }
+
   await browser.close(); srv.close();
   console.log(`\n${pass} passed${fail ? ', ' + fail + ' failed' : ''}`);
 })().catch((e) => { console.error('브라우저 테스트 중 오류:', e.message); process.exit(1); });
