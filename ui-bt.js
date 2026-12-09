@@ -1504,7 +1504,7 @@
     const list = (st.strats || []).filter((q) => q.cfg);
     if (!list.length) { A.setChartMarks && A.setChartMarks(null); A.fillCycles(st, []); el.innerHTML = `<p class="hint keep">이 종목에 연결된 전략이 없습니다. ‘적용 전략’에서 전략을 연결하면 여기서 그 전략들의 B·S와 내일 신호를 내 기록 위에 겹쳐 볼 수 있습니다.</p>`; return; }
     const sel = selOf(st), key = sel.join('|');
-    const chip = (v, t, on, col, no) => `<button type="button" class="chip ${on ? 'on' : 'off'}" data-act="chartStratPick" data-v="${esc(v)}" ${on && col ? `style="--sc:${col}"` : ''}>${on && col ? '<i class="scdot"></i>' : ''}${no ? '<b class="cno">' + no + '</b>' : ''}${esc(t)}</button>`, legend = '<small class="muted">● 보라 B·자두 S = 내 매수·매도 &nbsp; ○ 번호 고리 = 전략 신호(1B·2S는 칩의 번호와 같음, 색 유지) &nbsp; S 옆 +%/−% = 그 매도의 손익 &nbsp; 점선 = 내일 &nbsp; <b>원에 마우스를 올리거나 길게 누르면 가격·정보</b></small>';
+    const chip = (v, t, on, col, no) => `<button type="button" class="chip ${on ? 'on' : 'off'}" data-act="chartStratPick" data-v="${esc(v)}" ${on && col ? `style="--sc:${col}"` : ''}>${on && col ? '<i class="scdot"></i>' : ''}${esc(t)}</button>`, legend = '<small class="muted">● 보라 B·자두 S = 내 매수·매도 &nbsp; ○ 색 고리 = 전략 신호(칩의 색과 같음) &nbsp; S 옆 +%/−% = 그 매도의 손익 &nbsp; 점선 = 내일 &nbsp; <b>원에 마우스를 올리거나 길게 누르면 가격·정보</b></small>';
     const head = `<div class="chips chartchips" role="group" aria-label="전략(여러 개 체크 가능, 최대 4개)">${chip('', '전략 없음', !sel.length)}${list.map((q) => { const i = sel.indexOf(q.id || ''); return chip(q.id || '', shortName({ name: q.name }).split(' → ')[0], i >= 0, STRAT_COLS[i], i >= 0 ? i + 1 : 0); }).join('')}</div>`;
     el.innerHTML = head + `<div class="chartnext muted">${sel.length ? '전략 신호를 계산하는 중…' : legend}</div>`;
     if (!sel.length) { A.setChartMarks(null); A.fillCycles(st, []); return; }
@@ -1530,7 +1530,7 @@
   const multiChips = (cols) => {
     const m = bt.multi, prim = bt.strategyId; if (!m) return '';
     return m.cand.map((sid) => { const sv = strategies().find((x) => x.id === sid); if (!sv) return ''; const isP = sid === prim, on = isP ? !m.primOff : m.on.includes(sid), col = isP ? '#2563eb' : (cols && cols[sid]) || '';
-      return `<button type="button" class="chip ${on ? 'on' : 'off'}" data-act="multiToggle" data-sid="${esc(sid)}" ${on && col ? `style="--sc:${col}"` : ''}>${on && col ? '<i class="scdot"></i>' : ''}${on ? '<b class="cno">' + (isP ? 1 : (cols && cols[sid] ? (STRAT_COLS.indexOf(cols[sid]) + 1) : '')) + '</b>' : ''}${esc(shortName(sv).split(' → ')[0])}${isP ? ' · 주' : ''}</button>`; }).join('');
+      return `<button type="button" class="chip ${on ? 'on' : 'off'}" data-act="multiToggle" data-sid="${esc(sid)}" ${on && col ? `style="--sc:${col}"` : ''}>${on && col ? '<i class="scdot"></i>' : ''}${esc(shortName(sv).split(' → ')[0])}${isP ? ' · 주' : ''}</button>`; }).join('');
   };
   function multiHtml() {
     if (!multiOk()) return '';
