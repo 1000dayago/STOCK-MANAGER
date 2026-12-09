@@ -591,8 +591,8 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.click('[data-act=ordDone]'); await page.waitForTimeout(150);
         await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); });
         ok('홈 내 종목에 그룹 이름 줄이 보이고 종목이 정한 순서로 나옴', (await page.$$('.scards .grphead')).length === 1 && /자동차/.test(await page.textContent('.scards .grphead')) && (await page.$$eval('.scards .scard b', (e) => e[0].textContent.trim())) .startsWith((await heldNames()).split(',').filter((x) => !x.startsWith('['))[0]), await heldNames());
-        await page.evaluate(() => { SM.app.ui.view = 'stocks'; SM.app.ui.stockTab = 'held'; SM.app.render(); });
-        ok('종목 화면 보유 탭에도 그룹 이름과 순서가 반영됨', (await page.$$('.tabs .tabgrp')).length === 1 && /자동차/.test(await page.textContent('.tabs .tabgrp')));
+        await page.evaluate(() => { SM.app.ui.view = 'stocks'; SM.app.ui.stockTab = 'held'; SM.app.ui.heldOpen = true; SM.app.render(); });
+        ok('종목 화면 보유 탭에도 그룹 이름과 순서가 반영됨(세로 목록)', (await page.$$('.hlist .hgrp')).length === 1 && /자동차/.test(await page.textContent('.hlist .hgrp')) && (await page.$$('.hlist .hrow')).length >= 2);
         ok('관심 종목 목록에 “내가 정한 순서” 정렬과 순서·그룹 버튼이 있음', await page.evaluate(() => { SM.app.ui.stockTab = 'watch'; SM.app.render(); return !!document.querySelector('[data-change=watchSort] option[value=manual]') && !!document.querySelector('[data-act=ordEdit][data-kind=watch]'); }));
         await page.evaluate(() => { const A = SM.app, S = A.getState(); S.stocks = S.stocks.filter((x) => !['005380', '000270', '006401'].includes(x.code)); S.layout = { held: [], watch: [] }; A.ui.stockTab = 'held'; A.ui.view = 'backtest'; A.save(); A.render(); });
       }

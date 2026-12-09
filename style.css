@@ -1565,3 +1565,12 @@ h2 .qm { flex: none; }
 .fdhead { margin: 8px 0 4px; font-size: 15px; } .fdsort { margin: 6px 0; }
 .fdtab td, .fdtab th { white-space: nowrap; } .fdtab tbody tr { cursor: pointer; } .fdtab tbody tr:hover { background: var(--line, #f1f5f9); } .fdtab tr.dim { opacity: .5; }
 .fdlist { display: grid; gap: 6px; margin-top: 6px; } .fdrow { padding: 9px 11px; border: 1px solid var(--line, #e5e7eb); border-radius: 10px; cursor: pointer; } .fdrow:hover { background: var(--line, #f1f5f9); } .fdrow.dim { opacity: .5; } .fdrow .fds { margin-top: 3px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; } .fdrow .fdn .chip { font-size: 11px; }
+
+/* 보유 종목 세로 목록 */
+.hlist .hhead, .hrow { display: grid; grid-template-columns: 1fr 86px 76px; gap: 6px; align-items: center; }
+.hlist .hhead { padding: 4px 10px; font-size: 11.5px; color: var(--muted); } .hlist .hhead span:nth-child(n+2), .hrow .hp, .hrow .hr { text-align: right; }
+.hrows { display: grid; gap: 4px; }
+.hrow { width: 100%; padding: 10px; border: 1px solid var(--line, #e5e7eb); border-radius: 10px; background: var(--card, #fff); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.hrow:hover { background: var(--line, #f1f5f9); } .hrow.on { border-color: var(--accent, #0d9488); background: color-mix(in srgb, var(--accent, #0d9488) 10%, var(--card, #fff)); }
+.hrow .hn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hrow .hp { font-variant-numeric: tabular-nums; } .hrow .hr { font-weight: 700; font-variant-numeric: tabular-nums; }
+.hgrp { font-size: 11.5px; font-weight: 700; color: var(--accent); padding: 6px 4px 0; }

@@ -306,7 +306,13 @@
     const nHeld = state.stocks.filter((x) => !x.watch).length, nWatch = state.stocks.length - nHeld;
     let h = segHtml(group);
     if (group === 'watch') h += A.watchList(G);
-    else h += `<div class="tabs">${SM.orderedList(state, 'held').map((ent) => (ent.sep ? `<span class="tabgrp">${esc(ent.name || '그룹')}</span>` : `<button class="tab ${ent.st.id === ui.stockId ? 'on' : ''}" data-act="tab" data-id="${ent.st.id}">${esc(ent.st.name)}${ent.st.market === 'US' ? ' <small>US</small>' : ''}</button>`)).join('')}<button class="tab add" data-act="addStock">${ic('plus')}종목</button><button class="tab add" data-act="ordEdit" data-kind="held" title="순서·그룹 편집">⇅</button></div>`;
+    else {
+      /* 보유 종목: 가로로 넘기는 칩 대신 세로 목록(종목 · 현재가 · 평가손익). 고르면 목록은 접혀 선택한 줄만 남고, ‘종목 바꾸기’로 다시 펼침 */
+      const ent = SM.orderedList(state, 'held'), open = ui.heldOpen !== false;
+      const row = (st2) => { const sm2 = SM.stockSummary(st2, state.settings), us2 = st2.market === 'US', r2 = sm2.unrlRetKRW, pr = st2.price; return `<button type="button" class="hrow ${st2.id === ui.stockId ? 'on' : ''}" data-act="tab" data-id="${st2.id}"><span class="hn"><b>${esc(st2.name)}</b>${us2 ? ' <small>US</small>' : ''}<small class="muted"> ${esc(String(st2.code || ''))}</small></span><span class="hp">${pr ? (us2 ? '$' : '') + (+pr).toLocaleString('en-US', { maximumFractionDigits: us2 ? 2 : 0 }) : '-'}</span><span class="hr ${cls(r2)}">${r2 != null ? fmtPct(r2) : '-'}</span></button>`; };
+      const body = open ? ent.map((e) => (e.sep ? `<div class="hgrp">${esc(e.name || '그룹')}</div>` : row(e.st))).join('') : (st ? row(st) : '');
+      h += `<section class="card hlist"><div class="sec-h"><h2>보유 종목 <span class="count">${G.length}</span></h2><div class="sec-tools"><button class="btn sm" data-act="heldToggle">${open ? '접기 ▴' : '종목 바꾸기 ▾'}</button><button class="btn sm" data-act="addStock">${ic('plus')}종목</button><button class="btn sm" data-act="ordEdit" data-kind="held" title="순서·그룹 편집">⇅</button></div></div><div class="hhead"><span>종목</span><span>현재가</span><span>평가손익</span></div><div class="hrows">${body}</div></section>`;
+    }
     if (!st) return h + (group === 'watch' ? '' : `<section class="card empty"><h2>보유 종목이 없습니다</h2><p><button class="btn primary" data-act="addStock">첫 종목 추가</button></p></section>`);
     const cur = SM.curOf(st), us = st.market === 'US';
     const sm = SM.stockSummary(st, state.settings);
@@ -888,7 +894,8 @@ service cloud.firestore {
     sideToggle: () => { ui.sideRail = !ui.sideRail; try { localStorage.setItem('stockmgr.sideRail', ui.sideRail ? '1' : '0'); } catch (e) { /* ignore */ } render(); },
     goSettings: (el) => { ui.view = 'settings'; if (el && el.dataset && el.dataset.tab) ui.setTab = el.dataset.tab; render(); window.scrollTo(0, 0); },
     setTab: (el) => { ui.setTab = el.dataset.v; render(); window.scrollTo(0, 0); },
-    tab: (el) => { ui.stockId = el.dataset.id; ui.selected.clear(); render(); },
+    tab: (el) => { ui.stockId = el.dataset.id; ui.selected.clear(); ui.heldOpen = false; render(); window.scrollTo(0, 0); },
+    heldToggle: () => { ui.heldOpen = ui.heldOpen === false; render(); },
     addStock: () => stockForm(null),
     editStock: () => stockForm(curStock()),
     delStock: () => {
