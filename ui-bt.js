@@ -140,7 +140,7 @@
     if (l.length) return { id: l[0][0], name: l[0][1].name, data: l[0][1].data };
     const code = String(st.code || '').trim().toUpperCase(); // 내 종목에 연결되지 않은 자동 수집·넓은 수집 종목(검색에서 연 임시 종목 등)
     if (st.market !== 'KR' || !/^[0-9A-Z]{6}$/.test(code)) return null;
-    try { await A.btRepoInit(); if (!fdCollected().has(code)) return null; const c = await A.btRepoLoad(code); if (c && c.data) { let d = c.data; if (!d.splitAdjusted) { const sp = SM.adjustSplits(d); if (sp.events.length) d = sp.data; } return { id: repoId(code), name: st.name + ' · 자동 수집', data: d }; } } catch (e) { /* 데이터 없음 */ }
+    try { await A.btRepoInit(); if (!fdCollected().has(code)) return null; const c = await A.btRepoLoad(code); if (c && c.data) { let d = c.data; if (!d.splitAdjusted) { const sp = SM.adjustSplits(d); if (sp.events.length) d = sp.data; } return { id: repoId(code), name: st.name + ((repo.list || []).some((w) => w.code === code) ? ' · 자동 수집' : ' · 넓은 수집(시세·수급)'), data: d }; } } catch (e) { /* 데이터 없음 */ }
     return null;
   };
   A.btRepoEnsureFor = async (st) => { // 이 종목이 자동 수집 대상이면 데이터를 읽어 둡니다(종가 채우기·비교용)

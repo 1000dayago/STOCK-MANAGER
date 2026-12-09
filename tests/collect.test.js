@@ -428,5 +428,22 @@ const KEYS = { DATA_GO_KR_KEY: 'pub+key/with=chars', DART_API_KEY: 'dartSecret12
     const f4 = mockFetch({ finData }); const f4b = async (u, i) => (u.includes('/list.json') && u.includes('pblntf_ty=A') ? resp(JSON.stringify({ status: '020', message: '요청 제한' })) : f4(u, i));
     await C.run({ env: KEY2, dataDir: dir2, fetch: f4b, today: new Date('2026-11-27T19:00:00Z'), log: () => {}, pageDelayMs: 0 }); const fin4 = JSON.parse(fs.readFileSync(path.join(dir2, 'fin', '015760.json'), 'utf8')); assert(fin4.quarters.length > 0 && fin4.quarters.every((x) => x.filed === null));
   });
+  await t('넓은 종목 영업이익(universe fin): 안 받은 종목부터, 14일 안에 받은 종목은 건너뜀, 고유번호 없으면 사유 기록', async () => {
+    const U = require('../tools/universe.js'), dir = tmp(); fs.mkdirSync(path.join(dir, 'uni'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'dart-corp-map.json'), JSON.stringify({ '111110': '00000001', '222220': '00000002' }));
+    const now = Date.parse('2026-11-28T10:00:00Z'), old = new Date(now - 3 * 86400000).toISOString();
+    fs.writeFileSync(path.join(dir, 'uni', 'status.json'), JSON.stringify({ v: 1, stocks: { '111110': { name: 'A', last: '2026-11-27' }, '222220': { name: 'B', last: '2026-11-27', fin: '2026-09', finAt: old }, '333330': { name: 'C', last: '2026-11-27' } } }));
+    const finData = {}; for (const y of [2026, 2025, 2024]) { finData[y + ':11013'] = { rev: 100, op: 10, net: 5, revAdd: 100, opAdd: 10, netAdd: 5 }; finData[y + ':11012'] = { rev: 110, op: 20, net: 6, revAdd: 210, opAdd: 30, netAdd: 11 }; finData[y + ':11014'] = { rev: 120, op: 30, net: 7, revAdd: 330, opAdd: 60, netAdd: 18 }; if (y < 2026) finData[y + ':11011'] = { rev: 500, op: 100, net: 40 }; }
+    const f = mockFetch({ finData, filings: [['20261114', '분기보고서 (2026.09)']] });
+    const r = await U.finUpdate(dir, { key: 'k', fetch: f, now, log: () => {} });
+    const st = JSON.parse(fs.readFileSync(path.join(dir, 'uni', 'status.json'), 'utf8')).stocks, fa = JSON.parse(fs.readFileSync(path.join(dir, 'uni', 'fin', '111110.json'), 'utf8'));
+    assert.equal(r.ok, 1); assert.equal(r.fail, 1);
+    assert(fa.quarters.length >= 8 && st['111110'].fin === fa.quarters[fa.quarters.length - 1].ym && st['111110'].finAt);
+    assert.equal(st['222220'].finAt, old); assert(!fs.existsSync(path.join(dir, 'uni', 'fin', '222220.json'))); // 최근에 받은 종목은 요청하지 않음
+    assert(/고유번호/.test(st['333330'].finErr) && st['333330'].finAt && st['333330'].fin === null);
+    assert(!f.calls.some((u) => /corp_code=00000002/.test(u)));
+    const r2 = await U.finUpdate(dir, { key: 'k', fetch: f, now: now + 86400000, log: () => {} }); assert.equal(r2.ok + r2.fail, 0); // 하루 뒤: 모두 14일 안이라 받지 않음
+    assert.equal((await U.finUpdate(dir, { key: '', log: () => {} })).skipped, true);
+  });
   console.log(`${ok} passed${bad ? ', ' + bad + ' failed' : ''}`);
 })();

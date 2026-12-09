@@ -1283,6 +1283,20 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('PC 홈: 자산 카드와 오늘 할 일 요약이 나란히 두 칸', h.side, h);
     ok('8) 오류 없음(PC)', errs.length === 0, errs); await ctx.close(); }
 
+  /* 9) 영업이익: 넓은 수집 종목은 data/uni/fin(3년)에서, 없으면 이유·할 일을 차트 위에 한 줄로 */
+  { const { ctx, page, errs } = await open(412, 915);
+    await page.route('**/data/uni/status.json*', (r) => r.fulfill({ json: { v: 1, stocks: { '000100': { name: '유한양행', market: 'KOSPI', last: F.last, flow: '2026-11-26', fin: '2026-09', finAt: new Date().toISOString() }, '000200': { name: '대기종목', market: 'KOSPI', last: F.last, flow: null } } } }));
+    await page.route('**/data/uni/prices/*.csv*', (r) => r.fulfill({ body: F.px, contentType: 'text/csv' }));
+    await page.route('**/data/uni/fin/000100.json*', (r) => r.fulfill({ json: F.fin }));
+    await page.evaluate(async () => { await SM.data.uniStatus(true); const R = SM.app.ui.bt.repo; R.loaded = false; R.initP = null; await SM.app.btRepoInit(true); }); // 경로를 바꾼 뒤 다시 읽음
+    const ids = await page.evaluate(() => { const A = SM.app, S = A.getState(), mk = (n, c) => { const k = SM.newStock({ name: n, code: c, market: 'KR', watch: true }); S.stocks.push(k); return k.id; }; const r = [mk('유한양행', '000100'), mk('대기종목', '000200'), mk('없는종목', '000300')]; A.save(); return r; });
+    const openIt = async (id) => { await page.evaluate((i) => { const A = SM.app; A.ui.view = 'stocks'; A.ui.stockTab = 'watch'; A.ui.stockId = i; A.ui.dTab = 'chart'; A.render(); }, id); };
+    await openIt(ids[0]); await page.waitForSelector('canvas.stockchart', { timeout: 20000 }); await page.waitForFunction(() => /영업이익/.test((document.getElementById('chartRead') || {}).textContent || ''), null, { timeout: 20000 });
+    ok('넓은 수집 종목도 영업이익 패널이 나옴(data/uni/fin) · 안내 줄 없음', (await page.textContent('#earnNote')).trim() === '' && !(await page.$eval('#earnBtn', (b) => b.hidden)));
+    await openIt(ids[1]); await page.waitForFunction(() => /차례를 기다리는/.test((document.getElementById('earnNote') || {}).textContent || ''), null, { timeout: 20000 });
+    ok('아직 영업이익을 받지 않은 넓은 수집 종목: 차트 위에 ‘차례를 기다리는 중 + 관심에 넣고 수집 대상 반영’ 안내', /수집 대상 반영/.test(await page.textContent('#earnNote')));
+    ok('9) 오류 없음', errs.length === 0, errs); await ctx.close(); }
+
   await browser.close(); srv.close();
   console.log(`\n${pass} passed${fail ? ', ' + fail + ' failed' : ''}`);
 })().catch((e) => { console.error('브라우저 테스트 중 오류:', e.message); process.exit(1); });

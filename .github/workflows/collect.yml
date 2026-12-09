@@ -41,6 +41,12 @@ jobs:
         if: ${{ github.event.inputs.only == '' || github.event.inputs.only == null || contains(github.event.inputs.only, 'uni') }}
         continue-on-error: true
         run: node tools/universe.js update
+      - name: 넓은 종목 영업이익 (DART, 하루 100종목씩 차례로)
+        if: ${{ github.event.inputs.only == '' || github.event.inputs.only == null || contains(github.event.inputs.only, 'uni') }}
+        continue-on-error: true
+        env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
+        run: node tools/universe.js fin
       - name: 변경 사항 저장
         if: always()
         run: |

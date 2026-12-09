@@ -49,6 +49,7 @@
       </div>
       ${st && st.id ? `<div class="chartstrat" id="chartStrat" data-cs="${esc(st.id)}"></div>` : ''}
       <div class="chartread" id="chartRead" aria-live="polite"><span class="muted">차트를 불러오는 중…</span></div>
+      <div id="earnNote"></div>
       <div class="chartwrap" id="chartHost"></div>
       ${afterCanvas || ''}
       <div class="chartmsg" id="chartMsg"></div>
@@ -99,19 +100,40 @@
     return { onZoomDone: zoomBtnOff, onTipAction: (a) => A.chartTipAction && A.chartTipAction(a), showEvents: prefs.events, sells, strats: chartMarks && chartMarks.stockId === st.id ? chartMarks.list : null, ma: prefs.ma, bb: { on: prefs.bbOn, n: Math.max(2, Math.min(200, Math.round(+prefs.bbN) || 20)), k: Math.max(0.5, Math.min(5, +prefs.bbK || 2)) }, flow: prefs.flow, vol: prefs.vol, earn: prefs.earnView === 'line', chg: prefs.chg, chgScale: prefs.chgScale, earnStep: !!prefs.earnStep, avg: sm && sm.qty > 0 && avg ? avg : null, lots };
   }
 
-  let curQuarters = null;
+  let curQuarters = null, earnWhy = null;
+  // 영업이익이 없을 때 이유와 할 일을 차트 바로 위에 한 줄로(눈에 띄게)
+  const earnNoteHtml = () => {
+    if (curQuarters || !earnWhy || prefs.earnView === 'off') return '';
+    const k = earnWhy.kind, add = ' 관심·보유 종목으로 두고 <b>설정 › 자동 수집 › 수집 대상 반영</b>을 하면 다음 수집부터 10년치를 받습니다.';
+    const t = k === 'kr' ? '영업이익은 국내 상장 종목(DART)만 제공합니다.'
+      : k === 'uniWait' ? '영업이익: 넓은 수집 종목이라 차례를 기다리는 중입니다(하루 100종목씩, 3년치). 며칠 안에 나옵니다.' + add
+      : k === 'uniErr' ? `영업이익: DART에서 받지 못했습니다(${esc(earnWhy.err || '')}). ETF·리츠·금융지주 일부는 분기 영업이익이 없습니다.`
+      : k === 'fail' ? `영업이익: 아직 받지 않았거나 수집에 실패했습니다${earnWhy.err ? `(${esc(earnWhy.err)})` : ''}. 재무는 6일에 한 번 받습니다.`
+      : '영업이익: 자동 수집 대상이 아닌 종목이라 자료가 없습니다.' + add;
+    return `<p class="hint warn keep earnnote">${ic('info') || ''}${t}</p>`;
+  };
   function renderEarnUi() { // 영업이익(증감 포함) 버튼 표시와 차트 패널을 켜기/끄기 상태에 맞춤
     const eb = document.getElementById('earnBtn'), on = prefs.earnView !== 'off';
     if (eb) { eb.hidden = !curQuarters; eb.classList.toggle('on', on); eb.setAttribute('aria-pressed', String(on)); }
     if (chart) chart.setConfig(Object.assign(curOpts() || {}, { earn: on, chg: on && !!curQuarters }));
+    const en = document.getElementById('earnNote'); if (en) en.innerHTML = earnNoteHtml();
   }
   // 분기 실적(DART): 수집된 종목만. 없으면 null
   async function loadQuarters(st) {
     const code = String(st.code || '').trim();
+    earnWhy = { kind: 'kr' };
     if (st.market !== 'KR' || !/^[0-9A-Z]{6}$/.test(code)) return null;
     const c = A.collect, info = c && c.status && c.status.stocks && c.status.stocks[code];
-    if (c && c.loaded && c.status && !(info && info.fin && (info.fin.ok || /최근에 수집/.test(info.fin.skipped || '')))) return null; // 재무 수집이 안 된 종목은 요청하지 않음(404 방지). ‘최근에 수집함’으로 건너뛴 종목은 파일이 있음
-    try { const d = await SM.data.fin(code); return d && Array.isArray(d.quarters) && d.quarters.length ? d.quarters : null; } catch (e) { return null; }
+    const mine = !!(info && info.fin && (info.fin.ok || /최근에 수집/.test(info.fin.skipped || '')));
+    if (mine || !(c && c.loaded && c.status)) { // 자동 수집 종목(또는 상태를 아직 못 읽음): data/fin (10년)
+      try { const d = await SM.data.fin(code); if (d && Array.isArray(d.quarters) && d.quarters.length) { earnWhy = null; return d.quarters; } } catch (e) { /* 넓은 수집에서 찾음 */ }
+    }
+    earnWhy = { kind: info ? 'fail' : 'none', err: info && info.fin && info.fin.error };
+    if (info) return null; // 자동 수집 대상인데 재무가 없음
+    try { const us = await SM.data.uniStatus(), u = us && us.stocks && us.stocks[code]; // 넓은 수집 종목: data/uni/fin (3년)
+      if (u) { earnWhy = { kind: u.fin ? 'uni' : u.finErr ? 'uniErr' : 'uniWait', err: u.finErr };
+        if (u.fin) { const d = await SM.data.uniFin(code); if (d && Array.isArray(d.quarters) && d.quarters.length) { earnWhy = null; return d.quarters; } } } } catch (e) { /* 안내만 */ }
+    return null;
   }
   // 이슈(유상증자·무상증자·감자·분할/병합·합병/분할·CB): 수집된 DART 주요사항보고 + 가격에서 감지한 액면분할(보정) 내역
   async function loadEvents(st, ds) {
@@ -147,7 +169,7 @@
     chart.state.tf = prefs.tf;
     chart.setData(ds.data);
     chart.setMonths(prefs.months);
-    const quarters = await loadQuarters(st);
+    earnWhy = null; const quarters = await loadQuarters(st);
     if (my !== loadSeq || !chart) return;
     curQuarters = quarters || null;
     chart.setEarnings(curQuarters || []);
@@ -155,7 +177,7 @@
     renderEarnUi(); if (A.liveKick) A.liveKick(); else if (A.liveTag) A.liveTag();
     const info = chart.state.bars, unit = ds.data.flowUnit === 'krw' ? '금액(원) 단위' : '수량(주) 단위';
     const hasFlow = ['frgn', 'inst', 'indiv'].some((k) => ds.data[k]);
-    msg.innerHTML = `<small class="muted">데이터: ${esc(ds.name)} · ${ds.data.d[0]} ~ ${ds.data.d[ds.data.d.length - 1]} (${ds.data.d.length}일)${hasFlow ? ' · 수급 ' + unit : ' · 수급 없음(수급 패널은 숨겨집니다)'}${ds.data.splits && ds.data.splits.length ? ' · 액면분할 보정: ' + ds.data.splits.map((e) => e.date + ' ' + (e.factor >= 1 ? e.factor + '분할' : Math.round(1 / e.factor) + '병합')).join(', ') : ''}${quarters ? ` · 실적(DART) ${quarters[0].ym} ~ ${quarters[quarters.length - 1].ym} ${quarters.length}분기` : ' · 영업이익 패널 없음(DART 키로 재무가 수집된 종목만 표시)'}</small>`;
+    msg.innerHTML = `<small class="muted">데이터: ${esc(ds.name)} · ${ds.data.d[0]} ~ ${ds.data.d[ds.data.d.length - 1]} (${ds.data.d.length}일)${hasFlow ? ' · 수급 ' + unit : ' · 수급 없음(수급 패널은 숨겨집니다)'}${ds.data.splits && ds.data.splits.length ? ' · 액면분할 보정: ' + ds.data.splits.map((e) => e.date + ' ' + (e.factor >= 1 ? e.factor + '분할' : Math.round(1 / e.factor) + '병합')).join(', ') : ''}${quarters ? ` · 실적(DART) ${quarters[0].ym} ~ ${quarters[quarters.length - 1].ym} ${quarters.length}분기` : ' · 영업이익 패널 없음(차트 위 안내 참고)'}</small>`;
   };
 
   const setOn = (btn) => { btn.parentNode.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === btn)); };

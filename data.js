@@ -121,6 +121,7 @@
   // 넓은 종목(data/uni: 앱 자동 수집에 없는 시가총액 상위 300여 종목, 시세·수급만)과 그 종목들의 전략별 오늘 후보(data/cand.json, 수집 직후 GitHub Actions가 계산)
   D.uniStatus = (force) => memo('uniStatus', () => get('data/uni/status.json'), force);
   D.uniPricesCsv = (c, force) => memo('upx' + c, () => get(`data/uni/prices/${c}.csv`, true), force);
+  D.uniFin = (c, force) => memo('ufin' + c, () => get(`data/uni/fin/${c}.json`), force);
   D.uniFlowCsv = (c, force) => memo('ufl' + c, () => get(`data/uni/flow/${c}.csv`, true), force);
   D.cand = (force) => memo('cand', () => get('data/cand.json'), force);
   D.scorecard = (force) => memo('scorecard', () => get('data/scorecard-summary.json'), force); // 신호 성적표 요약(매일 GitHub Actions가 갱신)
