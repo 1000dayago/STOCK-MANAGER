@@ -1727,3 +1727,22 @@ body .dock .btn.buy { background: linear-gradient(135deg, #e11d48, #f43f5e); col
   .homegrid .hero { order: 1; } .homegrid .todosum { order: 2; }
   .homegrid .warnline { margin: 0; }
 }
+
+/* 사유 에디터: 옆으로 밀지 않는 도구줄 + 빠른 입력 칩 */
+.ed-tools { display: block; overflow: visible; padding: 6px 8px; }
+.ed-row1 .tg { flex-wrap: wrap; gap: 4px; padding-right: 0; border-right: 0; }
+.ed-row1 { display: block; }
+.ed-tools .tb { min-height: 40px; min-width: 40px; border-color: var(--line); }
+.ed-tools .tb.hot { background: linear-gradient(135deg, #6d28d9, #c026d3); color: #fff; border-color: transparent; font-weight: 700; }
+.ed-tools .tb.on { border-color: var(--accent); background: var(--sel); }
+.ed-quick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.ed-quick .lbl { font-size: 12px; color: var(--muted); }
+.qchip { border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 999px; padding: 8px 13px; font: inherit; font-size: 14px; min-height: 38px; cursor: pointer; }
+.qchip:active { background: var(--sel); border-color: var(--accent); }
+.ed-more { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.ed-more[hidden] { display: none; }
+.ed-more .tg { flex-wrap: wrap; padding-right: 0; border-right: 0; }
+.ed-body { padding-bottom: 30vh; font-size: 16px; }
+.ed-head .btn.primary { min-height: 40px; }
+.ed-tools .tb { min-height: 36px; min-width: 36px; padding: 4px 8px; }
+.qchip { padding: 6px 11px; min-height: 34px; font-size: 13.5px; }

@@ -188,7 +188,8 @@
   }
   function editNote(key) {
     const i = noteInfo(key);
-    SM.editor.open({ key, title: i.title, kind: i.kind, onSaved: () => render(), onClose: () => render() });
+    const f = findByKey(key), lotChart = f && f.type === 'lot' && A.lotChartBlob ? () => A.lotChartBlob(f.st, f.lot) : null;
+    SM.editor.open({ key, title: i.title, kind: i.kind, lotChart, onSaved: () => render(), onClose: () => render() });
   }
   function openNote(key) {
     if (state.noteIdx[key]) { const i = noteInfo(key); SM.editor.view(key, { title: i.title, header: esc(i.header), onEdit: () => editNote(key) }); }

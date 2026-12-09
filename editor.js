@@ -20,17 +20,22 @@
   const ed = (act, label, title, extra = '') => `<button type="button" class="tb" data-ed="${act}" title="${title}" ${extra}>${label}</button>`;
   const sel = (name, list) => `<select class="tb sel" data-sel="${name}" title="${list[0][1]}">${list.map(([v, l]) => `<option value="${esc(v)}">${l}</option>`).join('')}</select>`;
 
-  function toolbarHtml() {
+  const QUICK = {
+    buy: ['실적 개선', '수급 유입', '저가 매수', '기술적 반등', '전략 신호', '분할 매수', '뉴스·이슈', '배당'],
+    sell: ['목표가 도달', '손절', '전략 신호', '수익 실현', '비중 조절', '악재·이슈'],
+  };
+  // 자주 쓰는 것만 한 줄(옆으로 밀지 않게 줄바꿈), 나머지 서식은 ‘서식’ 버튼으로 펼침
+  function toolbarHtml(o) {
     const L = (t) => `<span class="lbl">${t}</span>`;
-    return `<div class="tg">${btn('undo', ic('undo'), '실행 취소')}${btn('redo', ic('redo'), '다시 실행')}</div>
-      <div class="tg">${sel('block', BLOCKS)}${sel('font', FONTS)}${sel('size', SIZES)}</div>
-      <div class="tg">${btn('bold', '<b>B</b>', '굵게 (Ctrl+B)')}${btn('italic', '<i>I</i>', '기울임 (Ctrl+I)')}${btn('underline', '<u>U</u>', '밑줄 (Ctrl+U)')}${btn('strikeThrough', '<s>S</s>', '취소선')}${btn('superscript', 'x<sup>2</sup>', '위 첨자')}${btn('subscript', 'x<sub>2</sub>', '아래 첨자')}</div>
+    const quick = `<div class="tg">${ed('photo', ic('image') + L('사진'), '사진 넣기(여러 장 가능)')}${ed('camera', ic('camera') + L('촬영'), '카메라로 찍어 넣기')}${o && o.lotChart ? ed('lotchart', ic('stocks') + L('매수 차트'), '이 매수 시점의 차트를 사진으로 붙이기', 'class="tb hot"') : ''}${ed('tpl', ic('template') + L('틀'), '복기용 템플릿 넣기')}${ed('chk0', ic('square'), '체크박스 넣기')}${btn('insertUnorderedList', ic('list'), '글머리 기호')}${btn('bold', '<b>B</b>', '굵게')}${btn('undo', ic('undo'), '실행 취소')}${ed('more', L('서식 ▾'), '글꼴·색·표·정렬 더 보기')}</div>`;
+    const more = `<div class="tg">${sel('block', BLOCKS)}${sel('font', FONTS)}${sel('size', SIZES)}</div>
+      <div class="tg">${btn('redo', ic('redo'), '다시 실행')}${btn('italic', '<i>I</i>', '기울임 (Ctrl+I)')}${btn('underline', '<u>U</u>', '밑줄 (Ctrl+U)')}${btn('strikeThrough', '<s>S</s>', '취소선')}${btn('superscript', 'x<sup>2</sup>', '위 첨자')}${btn('subscript', 'x<sub>2</sub>', '아래 첨자')}</div>
       <div class="tg"><label class="tb clr" title="글자색"><span class="aletter">A</span><i class="bar"></i><input type="color" data-color="foreColor" value="#d92d20"></label><label class="tb clr" title="형광펜 색 고르기">${ic('highlighter')}<input type="color" data-color="hiliteColor" value="#fff176"></label>${ed('yellow', '<i class="dot"></i>', '노란 형광펜')}${ed('noclr', L('색 해제'), '글자색·배경색 제거')}</div>
       <div class="tg">${btn('justifyLeft', ic('alignL'), '왼쪽 정렬')}${btn('justifyCenter', ic('alignC'), '가운데 정렬')}${btn('justifyRight', ic('alignR'), '오른쪽 정렬')}${btn('justifyFull', ic('alignJ'), '양쪽 정렬')}</div>
-      <div class="tg">${btn('insertUnorderedList', ic('list'), '글머리 기호')}${btn('insertOrderedList', ic('listOl'), '번호 목록')}${ed('chk0', ic('square'), '체크박스 넣기')}${ed('chk1', ic('squareCheck'), '체크됨 표시 넣기')}${btn('outdent', ic('outdent'), '내어쓰기')}${btn('indent', ic('indent'), '들여쓰기')}</div>
-      <div class="tg">${ed('table', ic('table') + L('표'), '표 삽입')}${ed('link', ic('link') + L('링크'), '링크 걸기')}${btn('insertHorizontalRule', ic('minus'), '구분선')}${ed('date', ic('calendar'), '지금 날짜·시간 넣기')}</div>
-      <div class="tg">${ed('photo', ic('image') + L('사진'), '사진 넣기(여러 장 가능)')}${ed('camera', ic('camera'), '카메라로 찍어 넣기')}</div>
-      <div class="tg">${btn('removeFormat', ic('eraser'), '선택 영역 서식 지우기')}${ed('tpl', ic('template') + L('템플릿'), '복기용 템플릿 넣기')}</div>`;
+      <div class="tg">${btn('insertOrderedList', ic('listOl'), '번호 목록')}${ed('chk1', ic('squareCheck'), '체크됨 표시 넣기')}${btn('outdent', ic('outdent'), '내어쓰기')}${btn('indent', ic('indent'), '들여쓰기')}</div>
+      <div class="tg">${ed('table', ic('table') + L('표'), '표 삽입')}${ed('link', ic('link') + L('링크'), '링크 걸기')}${btn('insertHorizontalRule', ic('minus'), '구분선')}${ed('date', ic('calendar'), '지금 날짜·시간 넣기')}${btn('removeFormat', ic('eraser'), '선택 영역 서식 지우기')}</div>`;
+    const q = QUICK[o && o.kind];
+    return `<div class="ed-row1">${quick}</div>${q ? `<div class="ed-quick" aria-label="사유 빠른 입력"><span class="lbl">눌러서 넣기</span>${q.map((x) => `<button type="button" class="qchip" data-ed="quick" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}<div class="ed-more" id="edMore" hidden>${more}</div>`;
   }
 
   /* ---------- 에디터 ---------- */
@@ -42,8 +47,8 @@
     root0.id = 'edRoot'; root0.className = 'ed-overlay';
     root0.innerHTML = `<div class="ed" role="dialog" aria-modal="true">
       <div class="ed-head"><b class="ed-title">${esc(opts.title || '매매 사유')}</b><span id="edStatus" class="ed-status">불러오는 중…</span>
-        <button type="button" class="btn sm primary" data-ed="save">${ic('check')}저장</button><button type="button" class="btn sm" data-ed="close">${ic('x')}닫기</button></div>
-      <div class="ed-tools" id="edTools">${toolbarHtml()}</div>
+        <button type="button" class="btn sm primary" data-ed="save">${ic('check')}저장하고 닫기</button><button type="button" class="btn sm" data-ed="close">${ic('x')}닫기</button></div>
+      <div class="ed-tools" id="edTools">${toolbarHtml(opts)}</div>
       <div class="ed-pop" id="edTablePop" hidden>표 크기: <input type="number" id="tRows" value="3" min="1" max="30"> 행 × <input type="number" id="tCols" value="3" min="1" max="12"> 열 <button type="button" class="btn sm primary" data-ed="tableOk">삽입</button><button type="button" class="btn sm" data-ed="tableCancel">취소</button></div>
       <div class="ed-ctx" id="edTableBar" hidden><b>표</b> <button type="button" class="tb" data-ed="rowAdd">행 추가</button><button type="button" class="tb" data-ed="colAdd">열 추가</button><button type="button" class="tb" data-ed="rowDel">행 삭제</button><button type="button" class="tb" data-ed="colDel">열 삭제</button><button type="button" class="tb" data-ed="tableDel">${ic('trash')}<span class="lbl">표 삭제</span></button></div>
       <div class="ed-ctx" id="edImgBar" hidden><b>사진</b> <button type="button" class="tb" data-ed="img25">25%</button><button type="button" class="tb" data-ed="img50">50%</button><button type="button" class="tb" data-ed="img75">75%</button><button type="button" class="tb" data-ed="img100">100%</button><button type="button" class="tb" data-ed="imgDel">${ic('trash')}<span class="lbl">삭제</span></button></div>
@@ -159,13 +164,21 @@
       const a = e.target.closest('[data-ed]');
       if (!a) return;
       const act = a.dataset.ed;
-      if (act === 'save') await save();
+      if (act === 'save') { if (await save()) close(); }
       else if (act === 'close') askClose();
       else if (act === 'saveClose') { if (await save()) close(); }
       else if (act === 'discard') { dirty = false; try { localStorage.removeItem(draftKey); } catch (er) { /* ignore */ } close(); }
       else if (act === 'stay') root0.querySelector('#edConfirm').hidden = true;
       else if (act === 'yellow') ex('hiliteColor', '#fff176');
       else if (act === 'noclr') { ex('foreColor', '#1a2230'); ex('hiliteColor', 'transparent'); }
+      else if (act === 'more') { const m = root0.querySelector('#edMore'); m.hidden = !m.hidden; a.classList.toggle('on', !m.hidden); }
+      else if (act === 'quick') { insertHTML(`<div>✔ <b>${esc(a.dataset.q)}</b> : </div>`); }
+      else if (act === 'lotchart') {
+        if (!opts.lotChart) return; a.disabled = true; setStatus('차트를 만드는 중…', 'warn');
+        try { const r = await opts.lotChart(); if (!r || !r.blob) throw new Error(r && r.err ? r.err : '이 종목의 가격 데이터가 없어 차트를 만들 수 없습니다'); const { id, dataUrl } = await M.putImage(new File([r.blob], 'buy-chart.png', { type: 'image/png' })); insertHTML(`<p><b>${esc(r.title || '매수 시점 차트')}</b>${(r.why || []).map((x) => `<br>· ${esc(x)}`).join('')}</p><img data-img="${id}" src="${dataUrl}" style="width:100%"><br>`); markDirty(); }
+        catch (er) { toast('차트를 붙이지 못했습니다: ' + (er.message || er), true); setStatus(dirty ? '수정됨 · 저장 전' : '저장됨', dirty ? 'warn' : 'ok'); }
+        a.disabled = false;
+      }
       else if (act === 'chk0') insertHTML('☐&nbsp;');
       else if (act === 'chk1') insertHTML('☑&nbsp;');
       else if (act === 'date') insertHTML(esc(new Date().toLocaleString('ko-KR')) + '&nbsp;');

@@ -877,6 +877,19 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.click('[data-act=lotChartShot]'); await page.waitForTimeout(800);
         const sh = await page.evaluate(async () => { const st = SM.app.getState().stocks.find((x) => x.code === '333333'), key = 'lot_' + st.lots[0].id, n = await SM.media.getNote(key); return { has: !!SM.app.getState().noteIdx[key], img: !!(n && /data-img=/.test(n.html)), why: !!(n && /거래량 전략 가/.test(n.html)) }; });
         ok('‘사진으로 메모에 첨부’: 차트 사진과 자동 사유가 이 매수의 메모(매수 사유)에 저장됨', sh.has && sh.img && sh.why, sh);
+        { // 사유 에디터: 빠른 입력 칩 · 매수 시점 차트 붙이기 · 저장하면 닫힘 · 서식은 접혀 있음
+          await page.evaluate(() => { const A = SM.app; A.closeModal(); const st = A.getState().stocks.find((x) => x.code === '333333'); A.editNote('lot_' + st.lots[0].id); });
+          await page.waitForSelector('#edRoot .qchip', { timeout: 10000 });
+          const e0 = await page.evaluate(() => ({ chips: document.querySelectorAll('#edRoot .qchip').length, more: document.getElementById('edMore').hidden, hot: !!document.querySelector('#edRoot [data-ed=lotchart]'), scroll: (() => { const t = document.getElementById('edTools'); return t.scrollWidth > t.clientWidth + 2; })() }));
+          ok('사유 에디터: 빠른 입력 칩이 보이고 서식은 접혀 있으며(옆으로 밀 필요 없음) 매수 차트 버튼이 있음', e0.chips >= 6 && e0.more && e0.hot && !e0.scroll, e0);
+          await page.click('#edRoot .qchip >> nth=0'); await page.click('#edRoot [data-ed=more]');
+          await page.click('#edRoot [data-ed=lotchart]'); await page.waitForFunction(() => document.querySelectorAll('#edBody img[data-img]').length > 0, null, { timeout: 30000 });
+          const e1 = await page.evaluate(() => ({ txt: document.getElementById('edBody').textContent, more: document.getElementById('edMore').hidden }));
+          ok('칩을 누르면 본문에 한 줄이 들어가고, 매수 차트 버튼으로 차트 사진이 본문에 붙으며, 서식 버튼으로 나머지 도구가 펼쳐짐', /✔/.test(e1.txt) && /매수 시점 차트/.test(e1.txt) && !e1.more, e1);
+          await page.click('#edRoot [data-ed=save]'); await page.waitForTimeout(600);
+          const e2 = await page.evaluate(async () => { const st = SM.app.getState().stocks.find((x) => x.code === '333333'), n = await SM.media.getNote('lot_' + st.lots[0].id); return { closed: !document.getElementById('edRoot'), img: !!(n && /data-img=/.test(n.html)) }; });
+          ok('저장하면 사유 창이 저절로 닫히고 사진이 저장됨', e2.closed && e2.img, e2);
+        }
         await page.evaluate(async () => { const A = SM.app, S = A.getState(); A.closeModal(); A.stockDataset = window.__keepDS; S.stocks = S.stocks.filter((x) => x.code !== '333333'); A.ui.chartStrat = {}; A.setChartMarks(null); A.save(); A.ui.view = 'home'; A.render(); });
       }
       { // (전략 설정 화면 안에서) 여러 전략이 후보로 올린 종목을 누르면 시뮬레이션 차트로 가고, 후보 전략들을 체크해 한 차트에서 겹쳐 봄
