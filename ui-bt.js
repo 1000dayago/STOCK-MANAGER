@@ -2193,8 +2193,8 @@
   A.renderers.backtest = function () {
     const tb = (v, t) => `<button class="${(bt.simTab || 'bt') === v ? 'on' : ''}" data-act="simTab" data-v="${v}">${t}</button>`;
     const more = !!bt.simMore || ['sig', 'paper'].includes(bt.simTab); // 자주 쓰지 않는 ‘날짜별 신호·가상 매매’는 ‘기타’ 뒤에 접어 둠(기능·기록은 그대로)
-    const tabs = `<div class="grpseg-wrap"><div class="seg2 grpseg">${tb('bt', '백테스트')}${tb('follow', '따라하기')}${tb('score', '성적표')}${more ? tb('sig', '날짜별 신호') + tb('paper', '가상 매매') : ''}${['sig', 'paper'].includes(bt.simTab) ? '' : `<button type="button" data-act="simMore" aria-expanded="${more}">${more ? '접기' : '기타 ▾'}</button>`}</div></div>`;
-    return tabs + (bt.simTab === 'paper' ? A.paperOverview() : bt.simTab === 'sig' ? sgView() : bt.simTab === 'follow' ? '<div id="followCard"></div>' : bt.simTab === 'score' ? '<div id="scoreCard">' + scoreHtml() + '</div>' : A.renderers.btMain());
+    const tabs = `<div class="grpseg-wrap"><div class="seg2 grpseg">${tb('bt', '백테스트')}${tb('find', '종목별')}${tb('follow', '따라하기')}${tb('score', '성적표')}${more ? tb('sig', '날짜별 신호') + tb('paper', '가상 매매') : ''}${['sig', 'paper'].includes(bt.simTab) ? '' : `<button type="button" data-act="simMore" aria-expanded="${more}">${more ? '접기' : '기타 ▾'}</button>`}</div></div>`;
+    return tabs + (bt.simTab === 'paper' ? A.paperOverview() : bt.simTab === 'sig' ? sgView() : bt.simTab === 'find' ? '<div id="fdBody">' + fdHtml() + '</div>' : bt.simTab === 'follow' ? '<div id="followCard"></div>' : bt.simTab === 'score' ? '<div id="scoreCard">' + scoreHtml() + '</div>' : A.renderers.btMain());
   };
   /* ---------- 신호 성적표: 기록을 시작한 날부터 ‘전략이 내일 사라고 한 종목’을 5·10·20거래일 뒤 채점한 결과(GitHub Actions가 매일 갱신)와 과거 기준선 비교 ---------- */
   const sc = { res: null, busy: false, loaded: false };
@@ -2218,6 +2218,80 @@
   };
   Object.assign(A.handlers, { scoreRefresh: () => A.fillScore(true), simMore: () => { bt.simMore = !bt.simMore; A.render(); } });
   A.afterRender.backtest = ((orig) => function () { if (bt.simTab === 'follow' && A.fillFollow) A.fillFollow(false); if (bt.simTab === 'score') A.fillScore(false); if ((bt.simTab || 'bt') === 'bt' && orig) orig(); const c = document.getElementById('pfChart'); if (c && pf.res && pf.res.equity) SM.drawLine(c, pf.res.equity.map((e) => e.d), pf.res.equity.map((e) => e.v), 160, {}); })(A.afterRender.backtest);
+
+  /* ---------- 종목별 탭: 종목을 검색해 고르면 저장된 모든 전략을 그 종목 전체 기간에 돌려 승률·수익을 비교(전략→종목의 반대 방향) ---------- */
+  const fd = (bt.fd = { q: '', code: '', name: '', busy: false, prog: 0, rows: null, sort: 'ret', err: '', sugs: [], list: null, asOf: '' });
+  const fdPct = (v) => (v == null ? '-' : (v * 100).toFixed(0) + '%'), fdSp = (v) => (v == null ? '-' : (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%');
+  const fdCollected = () => new Set([...(repo.list || []).map((w) => w.code), ...(repo.uni || []).map((w) => w.code)]);
+  function fdHtml() {
+    const own = fd.code ? ownStockByCode(fd.code) : null;
+    let h = `<section class="card" data-tone="violet"><h2>종목으로 전략 찾기 <small class="muted">종목을 검색 → 전략별 성적 비교</small></h2>
+      <p class="hint keep">이름·초성·코드로 검색하세요. 자동 수집된 종목만 계산할 수 있습니다.</p>
+      <div class="fdsearch"><input id="fdQ" class="inp" type="search" inputmode="search" autocomplete="off" placeholder="종목명 · 초성(ㅅㅅㅈㅈ) · 코드" value="${esc(fd.q)}"><div id="fdSug" class="suggest" ${fd.sugs.length ? '' : 'hidden'}>${fdSugHtml()}</div></div>`;
+    if (!fd.code) return h + '<p class="muted">검색해서 종목을 고르면 이곳에 전략별 결과가 나옵니다.</p></section>';
+    h += `<div class="fdhead"><b>${esc(fd.name)}</b> <small class="muted">${esc(fd.code)}${fd.asOf ? ' · ' + esc(fd.asOf) + ' 종가까지' : ''}</small></div>`;
+    if (fd.busy) return h + `<p class="muted">전략 ${fd.prog}/${strategies().filter((q) => q.cfg).length}개 계산 중…</p></section>`;
+    if (fd.err) return h + `<p class="warn">${esc(fd.err)}</p></section>`;
+    const rows = (fd.rows || []).slice(); if (!rows.length) return h + '<p class="muted">계산할 수 있는 전략이 없습니다.</p></section>';
+    const key = fd.sort, val = (r) => (r.n < 1 ? -1e9 : key === 'win' ? (r.win == null ? -1e9 : r.win) : key === 'n' ? r.n : (r.ret == null ? -1e9 : r.ret));
+    rows.sort((a, b) => val(b) - val(a));
+    const sb = (k, t) => `<button type="button" class="chip ${key === k ? 'on' : 'off'}" data-act="fdSort" data-v="${k}">${t}</button>`;
+    h += `<div class="chips fdsort">${sb('ret', '수익 순')}${sb('win', '승률 순')}${sb('n', '거래 많은 순')}</div>
+      <div class="fdlist">${rows.map((r) => `<div class="fdrow ${r.n < 1 ? 'dim' : ''}" data-act="fdOpen" data-sid="${esc(r.sv.id)}" title="누르면 이 전략으로 차트 보기">
+        <div class="fdn"><b>${esc(shortName(r.sv).split(' → ')[0])}</b>${r.n > 0 && r.n < 10 ? ' <span class="chip warnc" title="거래가 10번 미만이라 우연일 수 있습니다">표본 적음</span>' : ''}${r.tm ? ` <b class="chip ${r.tm === 'S' ? 'tmS' : 'tmB'}">내일 ${r.tm === 'S' ? '매도' : '매수'}</b>` : ''}</div>
+        <div class="fds">${r.n ? `거래 <b>${r.n}</b> · 승률 <b>${fdPct(r.win)}</b> · 수익 <b class="${r.ret != null ? (r.ret >= 0 ? 'rise' : 'fall') : ''}">${fdSp(r.ret)}</b>${r.mdd != null ? ` · 낙폭 ${fdPct(r.mdd)}` : ''}` : '<span class="muted">이 종목에서는 거래 없음</span>'}${own ? ` <button type="button" class="btn sm" data-act="fdLink" data-sid="${esc(r.sv.id)}">연결</button>` : ''}</div></div>`).join('')}</div>
+      <p class="hint">수익은 전략별 최대 투입금 대비 이 종목 전체 기간 손익이고, 낙폭은 최대 하락폭입니다. 한 종목에서 가장 좋은 전략을 고르면 과거에만 맞았을 수 있으니 거래 수가 충분한지 함께 보세요(10번 미만은 ‘표본 적음’). 행을 누르면 그 전략으로 차트를 봅니다.</p>
+      ${own ? `<p class="muted">내 종목입니다. 행의 <b>연결</b>을 누르면 이 종목에 그 전략이 연결됩니다.</p>` : ''}</section>`;
+    return h;
+  }
+  function fdSugHtml() {
+    const have = fdCollected();
+    return fd.sugs.map((x) => `<button type="button" class="sug" data-act="fdPick" data-code="${esc(x.code)}" data-name="${esc(x.name)}"><span class="sug-name">${esc(x.name)}</span><span class="sug-meta">${esc(x.code)} · ${esc(x.market)}${have.has(x.code) ? '' : ' · <b class="fall">수집 안 됨</b>'}</span></button>`).join('');
+  }
+  async function fdSearch(q) {
+    fd.q = q; const v = String(q || '').trim(); const box = document.getElementById('fdSug');
+    if (!v) { fd.sugs = []; if (box) { box.hidden = true; box.innerHTML = ''; } return; }
+    try { await A.btRepoInit(); } catch (e) { /* 목록 없이도 검색은 */ }
+    if (!fd.list) { try { fd.list = await SM.data.stockList(); } catch (e) { fd.list = null; } }
+    const rows = fd.list && fd.list.stocks;
+    fd.sugs = rows ? SM.data.searchStocks(rows, v, 8) : [];
+    if (!rows) { // 종목 목록이 없으면 수집된 종목 이름·코드로만 검색
+      const nq = v.toLowerCase(); const all = [...(repo.list || []), ...(repo.uni || [])]; fd.sugs = all.filter((w) => String(w.name).toLowerCase().includes(nq) || w.code.toLowerCase().startsWith(nq)).slice(0, 8).map((w) => ({ code: w.code, name: w.name, market: 'KR' }));
+    }
+    const b = document.getElementById('fdSug'); if (b) { b.innerHTML = fd.sugs.length ? fdSugHtml() : '<div class="sug-none">일치하는 종목이 없습니다.</div>'; b.hidden = false; }
+  }
+  const fdTomorrow = (d, cfg, r, S) => {
+    let tm = null; const last = d.c.length - 1;
+    try { const stt = SM.entryStatusAt(d, cfg, last, S.settings); if (stt && !stt.sellAll && !stt.rest && (stt.rules || []).some((sr) => !sr.why.length && !(sr.trig && stt.filled) && sr.qty > 0)) tm = 'B'; } catch (e) { /* 매수 신호 없음 */ }
+    try { const lots = (r.openLots || []).map((l) => ({ date: l.date, qty: l.qty, price: l.price })), sg2 = lots.length ? SM.exitSignalsAt(d, cfg, lots, last) : null; if (sg2 && sg2.signals.length) tm = 'S'; } catch (e) { /* 매도 신호 없음 */ }
+    return tm;
+  };
+  async function fdRun(code, name) {
+    fd.code = code; fd.name = name; fd.rows = null; fd.err = ''; fd.busy = true; fd.prog = 0; fd.sugs = []; fd.q = name; A.render();
+    const S = A.getState(), list = strategies().filter((q) => q.cfg);
+    try {
+      let c = repo.cache[code]; if (!c) { await A.btRepoInit(); if (!fdCollected().has(code)) throw new Error('이 종목은 자동 수집 대상이 아니라 계산할 수 없습니다. 설정 › 자동 수집에서 수집 대상에 추가하세요.'); c = await A.btRepoLoad(code); }
+      if (!c || !c.data) throw new Error('이 종목의 가격 데이터를 읽지 못했습니다.');
+      let d = c.data; if (!d.splitAdjusted) { const sp = SM.adjustSplits(d); if (sp.events.length) d = sp.data; }
+      fd.asOf = d.d[d.d.length - 1]; const rows = [];
+      for (const sv of list) {
+        if (fd.code !== code) return; // 그 사이 다른 종목을 골랐으면 중단
+        const cfg = Object.assign(clone(sv.cfg), { from: '', to: '' }); let r = null; try { r = SM.runBacktest(d, cfg, S.settings); } catch (e) { r = null; }
+        if (r && !r.error) { const s = r.summary, pk = s.peakInvested || 0; rows.push({ sv, n: s.closed, win: s.winRate, ret: s.retOnPeak, mdd: pk > 0 && s.mdd != null ? s.mdd / pk : null, tm: fdTomorrow(d, cfg, r, S) }); }
+        fd.prog++; if (fd.prog % 4 === 0) { const el = document.getElementById('fdBody'); if (el) el.innerHTML = fdHtml(); await new Promise((res) => setTimeout(res, 0)); }
+      }
+      fd.rows = rows;
+    } catch (e) { fd.err = e.message || '계산하지 못했습니다.'; }
+    if (fd.code === code) { fd.busy = false; const el = document.getElementById('fdBody'); if (el) el.innerHTML = fdHtml(); }
+  }
+  Object.assign(A.handlers, {
+    fdPick: (el) => { fdRun(el.dataset.code, el.dataset.name); },
+    fdSort: (el) => { fd.sort = el.dataset.v; const e = document.getElementById('fdBody'); if (e) e.innerHTML = fdHtml(); },
+    fdOpen: (el) => { if (el.closest && el.closest('[data-act=fdLink]')) return; return A.handlers.sgOpenSim({ dataset: { code: fd.code, sid: el.dataset.sid } }); },
+    fdLink: (el, ev) => { if (ev && ev.stopPropagation) ev.stopPropagation(); const st = ownStockByCode(fd.code), sv = strategies().find((x) => x.id === el.dataset.sid); if (!st || !sv) return; A.attachSavedStrategy(st, sv); A.save(); toast(`${st.name}에 ‘${shortName(sv).split(' → ')[0]}’ 전략을 연결했습니다`); },
+  });
+  document.addEventListener('input', (e) => { if (e.target && e.target.id === 'fdQ') fdSearch(e.target.value); });
+  A.fillFind = () => { const el = document.getElementById('fdQ'); if (el && fd.q && !fd.code) fdSearch(fd.q); };
 
   /* ---------- 날짜별 신호: 고른 날짜에 자동 수집 종목 × 저장된 전략의 매수·매도 신호 ---------- */
   const sg = (bt.sg = { date: '', strat: '*', busy: false, res: null, mode: 'state', fwd: {} }); // mode: 'state' 실제 매수 가능 여부(보유 상태 반영) · 'cond' 조건 맞는 종목 찾기

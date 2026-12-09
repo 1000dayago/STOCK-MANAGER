@@ -1557,3 +1557,11 @@ h2 .qm { flex: none; }
 .chartnext-col:has(.chartnext-row) { border-left: 4px solid #d97706; background: color-mix(in srgb, #d97706 8%, var(--card, #fff)); padding: 8px 10px; border-radius: 10px; }
 .chartnext-col .chartnext-row { font-size: 13.5px; }
 .chartnext-col .chartnext-row b { font-size: 14px; }
+
+/* 종목별 탭 */
+.fdsearch { position: relative; margin: 6px 0; } .fdsearch .suggest { position: absolute; left: 0; right: 0; top: 100%; z-index: 20; background: var(--card, #fff); border: 1px solid var(--line, #ddd); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.15); max-height: 320px; overflow: auto; }
+.fdsearch .sug { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 10px 12px; border: 0; background: transparent; text-align: left; cursor: pointer; font: inherit; color: inherit; } .fdsearch .sug:hover { background: var(--line, #eee); }
+.fdsearch .sug-meta { color: var(--muted); font-size: 12px; } .fdsearch .sug-none { padding: 10px 12px; color: var(--muted); }
+.fdhead { margin: 8px 0 4px; font-size: 15px; } .fdsort { margin: 6px 0; }
+.fdtab td, .fdtab th { white-space: nowrap; } .fdtab tbody tr { cursor: pointer; } .fdtab tbody tr:hover { background: var(--line, #f1f5f9); } .fdtab tr.dim { opacity: .5; }
+.fdlist { display: grid; gap: 6px; margin-top: 6px; } .fdrow { padding: 9px 11px; border: 1px solid var(--line, #e5e7eb); border-radius: 10px; cursor: pointer; } .fdrow:hover { background: var(--line, #f1f5f9); } .fdrow.dim { opacity: .5; } .fdrow .fds { margin-top: 3px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; } .fdrow .fdn .chip { font-size: 11px; }

@@ -935,6 +935,22 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('설정 › 자동 수집 › 실시간 현재가에 ‘앱을 열어 둔 동안 자동 갱신’ 체크와 간격 선택이 있음', await page.evaluate(() => !!document.querySelector('[data-change=liveOn]') && document.querySelector('[data-change=liveSec]').options.length === 4));
         await page.evaluate(() => { const A = SM.app; A.ui.view = 'home'; A.render(); });
       }
+      { // 종목별 탭: 종목 검색 → 전략별 승률·수익 비교
+        await page.evaluate(() => { const A = SM.app; A.ui.view = 'backtest'; A.handlers.simTab({ dataset: { v: 'find' } }); });
+        await page.waitForSelector('#fdQ', { timeout: 20000 });
+        await page.fill('#fdQ', '기아'); await page.waitForSelector('#fdSug:not([hidden])', { timeout: 30000 }); await page.waitForTimeout(500);
+        const sugs = await page.$$eval('#fdSug .sug', (a) => a.map((x) => x.innerText)); const hasSug = sugs.some((x) => /000270/.test(x));
+        ok('시뮬레이션 ‘종목별’ 탭에서 종목명을 입력하면 검색 후보(또는 ‘일치하는 종목 없음’)가 나옴', sugs.length > 0 || /일치하는/.test(await page.textContent('#fdSug')), sugs);
+        const tgt = await page.evaluate(async () => { const R = SM.app.ui.bt.repo; await SM.app.btRepoInit(); const w = (R.list || [])[0]; return w ? { code: w.code, name: w.name } : null; });
+        ok('종목별 탭에 쓸 수 있는 자동 수집 종목이 있음', !!tgt, tgt);
+        await page.evaluate((t) => SM.app.handlers.fdPick({ dataset: { code: t.code, name: t.name } }), tgt);
+        await page.waitForSelector('.fdrow, #fdBody .warn', { timeout: 120000 });
+        const fr = await page.evaluate((t) => ({ n: document.querySelectorAll('.fdrow').length, all: SM.app.getState().strategies.filter((q) => q.cfg).length, head: (document.querySelector('.fdhead') || {}).textContent || '', warn: (document.querySelector('#fdBody .warn') || {}).textContent || '' }), tgt);
+        ok('종목을 고르면 저장된 모든 전략의 거래 수·승률·수익이 한 줄씩 나오고 눌러서 차트로 갈 수 있음', fr.n === fr.all && fr.n > 10 && fr.head.includes(tgt.name), fr);
+        await page.click('.fdrow >> nth=0'); await page.waitForFunction(() => SM.app.ui.view === 'backtest' && /^repo:/.test(SM.app.ui.bt.datasetId) && !!SM.app.ui.bt.strategyId, null, { timeout: 60000 });
+        ok('전략 줄을 누르면 그 종목·전략의 시뮬레이션 차트가 열림', await page.evaluate(() => SM.app.ui.bt.simTab === 'bt'));
+        await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); });
+      }
       { // 화면 정리: 계산기는 아래 메뉴에서 빠지고 설정 › 도구로, 시뮬레이션의 날짜별 신호·가상 매매는 ‘기타’ 뒤로(기능·기록은 그대로)
         await page.evaluate(() => { const A = SM.app; A.ui.view = 'home'; A.render(); });
         const nav = await page.evaluate(() => [...document.querySelectorAll('.nav-bottom button')].map((b) => b.textContent.trim()));
@@ -944,9 +960,9 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('설정 › 도구에서 평단가 계산기가 열리고 계산 입력칸이 그대로 있음(제목 ‘계산기’)', /계산기/.test(await page.textContent('h1.ptitle')) && (await page.$$('[data-calc]')).length > 3);
         await page.evaluate(() => { const A = SM.app; A.ui.bt.simMore = false; A.ui.bt.simTab = 'bt'; A.ui.view = 'backtest'; A.render(); });
         const t1 = await page.evaluate(() => [...document.querySelectorAll('.grpseg [data-act=simTab], .grpseg [data-act=simMore]')].map((b) => b.textContent.trim()));
-        ok('시뮬레이션 탭: 백테스트·따라하기·성적표와 ‘기타 ▾’만 보임', t1.join() === '백테스트,따라하기,성적표,기타 ▾', t1);
+        ok('시뮬레이션 탭: 백테스트·종목별·따라하기·성적표와 ‘기타 ▾’만 보임', t1.join() === '백테스트,종목별,따라하기,성적표,기타 ▾', t1);
         await page.click('[data-act=simMore]'); const t2 = await page.evaluate(() => [...document.querySelectorAll('.grpseg [data-act=simTab]')].map((b) => b.textContent.trim()));
-        ok('‘기타’를 누르면 날짜별 신호·가상 매매가 나타남', t2.join() === '백테스트,따라하기,성적표,날짜별 신호,가상 매매', t2);
+        ok('‘기타’를 누르면 날짜별 신호·가상 매매가 나타남', t2.join() === '백테스트,종목별,따라하기,성적표,날짜별 신호,가상 매매', t2);
         await page.click('[data-act=simTab][data-v=paper]'); ok('가상 매매 현황 화면도 그대로 열림', (await page.$('.grpseg [data-act=simTab][data-v=paper].on')) !== null);
         await page.evaluate(() => { const A = SM.app; A.ui.bt.simMore = false; A.ui.bt.simTab = 'bt'; A.ui.view = 'home'; A.render(); });
       }
