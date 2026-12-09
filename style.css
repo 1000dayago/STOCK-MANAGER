@@ -1746,3 +1746,14 @@ body .dock .btn.buy { background: linear-gradient(135deg, #e11d48, #f43f5e); col
 .ed-head .btn.primary { min-height: 40px; }
 .ed-tools .tb { min-height: 36px; min-width: 36px; padding: 4px 8px; }
 .qchip { padding: 6px 11px; min-height: 34px; font-size: 13.5px; }
+
+/* 사유 모아보기 · 차트 붙이기 버튼 */
+.ed-tools .tb.hot2 { background: var(--card); color: var(--accent); border-color: var(--accent); font-weight: 700; }
+.rslist { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.rsrow { text-align: left; width: 100%; display: block; border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 12px; padding: 10px 12px; font: inherit; cursor: pointer; }
+.rsrow:active { background: var(--sel); border-color: var(--accent); }
+.rsrow.empty { opacity: .72; border-style: dashed; }
+.rs-h { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; }
+.rs-t { margin-top: 6px; font-size: 14px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.rs-s { margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+.rs-f { margin-top: 6px; font-size: 12px; color: var(--accent); text-align: right; }

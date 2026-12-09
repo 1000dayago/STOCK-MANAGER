@@ -157,6 +157,7 @@
     if (A.compactHints) A.compactHints(document.querySelector('main') || document);
     { const hd = document.querySelector('header.top'); if (hd) document.documentElement.style.setProperty('--hdrH', hd.offsetHeight + 'px'); } // 붙는 탭이 머리 아래에 오도록
     window.scrollTo(0, keepScroll);
+    if (A.rsRefresh && document.getElementById('rsList')) A.rsRefresh();
   }
   A.render = render;
   let soonT = 0; A.renderSoon = () => { clearTimeout(soonT); soonT = setTimeout(render, 150); }; // 비동기 작업이 연달아 끝날 때 한 번만 그림
@@ -188,8 +189,13 @@
   }
   function editNote(key) {
     const i = noteInfo(key);
-    const f = findByKey(key), lotChart = f && f.type === 'lot' && A.lotChartBlob ? () => A.lotChartBlob(f.st, f.lot) : null;
-    SM.editor.open({ key, title: i.title, kind: i.kind, lotChart, onSaved: () => render(), onClose: () => render() });
+    const f = findByKey(key), charts = [];
+    if (f && A.nowChartBlob && f.type !== 'stock') {
+      if (f.type === 'lot') charts.push({ label: '매수 차트', tip: '이 매수일 앞뒤 차트를 사진으로 붙이기', fn: () => A.lotChartBlob(f.st, f.lot) });
+      else if (f.type === 'sale') charts.push({ label: '매도 차트', tip: '이 매도일 앞뒤 차트를 사진으로 붙이기', fn: () => A.saleChartBlob(f.st, f.sale) });
+      charts.push({ label: '현재 차트', tip: '지금 시점(오늘 기준) 차트를 사진으로 붙이기', fn: () => A.nowChartBlob(f.st) });
+    }
+    SM.editor.open({ key, title: i.title, kind: i.kind, charts, onSaved: () => render(), onClose: () => render() });
   }
   function openNote(key) {
     if (state.noteIdx[key]) { const i = noteInfo(key); SM.editor.view(key, { title: i.title, header: esc(i.header), onEdit: () => editNote(key) }); }
@@ -200,6 +206,36 @@
     const e = state.noteIdx[key];
     return `<button class="btn sm ${e ? 'has' : ''}" data-act="note" data-key="${key}" title="${e ? esc(e.t) : '작성'}">${ic('note')}${e ? (short ? '보기' : '사유 보기') : (short ? '쓰기' : '사유 쓰기')}${e && e.n ? ` <span class="imgc">${ic('image')}${e.n}</span>` : ''}</button>`;
   };
+
+  /* ---------- 사유 모아보기: 한 종목의 매수·매도 사유를 시간순 목록으로, 눌러서 세부 내용(서식·사진) 보기 ---------- */
+  function reasonsHtml(st) {
+    const us = st.market === 'US', cur = SM.curOf(st), f = ui.rsFilter || 'all';
+    const rows = [];
+    st.lots.forEach((l) => rows.push({ type: 'lot', date: l.date, lot: l, key: 'lot_' + l.id }));
+    st.sales.forEach((x) => rows.push({ type: 'sale', date: x.date, sale: x, key: 'sale_' + x.id }));
+    rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+    const has = (r) => !!state.noteIdx[r.key], nNote = rows.filter(has).length, nBuy = rows.filter((r) => r.type === 'lot').length, nSell = rows.length - nBuy;
+    const shown = rows.filter((r) => f === 'buy' ? r.type === 'lot' : f === 'sell' ? r.type === 'sale' : f === 'note' ? has(r) : true);
+    const chip = (v, t, n) => `<button type="button" class="chip ${f === v ? 'on' : 'off'}" data-act="rsFilter" data-v="${v}">${t} ${n}</button>`;
+    const body = shown.map((r) => {
+      const e = state.noteIdx[r.key];
+      let head, res = '', sub = '';
+      if (r.type === 'lot') {
+        const l = r.lot, v = SM.lotView(st, l, state.settings), sts = SM.lotStrats(l);
+        head = `<span class="tag buy">매수 ${l.no}번</span> ${qn(l.qty)}주 @${fmtNum(l.price, us ? 2 : 0)}`;
+        res = v.ret != null ? `<span class="chip ${v.ret >= 0 ? 'up' : 'down'}">${v.rem > 0 ? '현재 ' : ''}${fmtPct(v.ret)}</span>` : '';
+        sub = (sts.length ? `<div class="rs-s">전략 ${sts.map((x) => esc(x.name.length > 14 ? x.name.slice(0, 14) + '…' : x.name)).join(', ')}</div>` : '') + ((l.why || [])[0] ? `<div class="rs-s">자동 사유: ${esc(l.why[0].text)}</div>` : '');
+      } else {
+        const x = r.sale, ret = x.costKRW > 0 ? x.pnlKRW / x.costKRW : null;
+        head = `<span class="tag sell">매도</span> ${qn(x.qty)}주 @${fmtNum(x.price, us ? 2 : 0)} <small class="muted">(${x.lines.map((q) => q.lotNo + '번').join(',')})</small>`;
+        res = (ret != null ? `<span class="chip ${ret >= 0 ? 'up' : 'down'}">${fmtPct(ret)}</span>` : '') + (x.reason ? ` <span class="chip off">${esc(x.reason)}</span>` : '');
+      }
+      return `<button type="button" class="rsrow ${e ? '' : 'empty'}" data-act="note" data-key="${r.key}"><div class="rs-h"><span class="tl-d">${fd(r.date)}</span> ${head} ${res}</div>${e ? `<div class="rs-t">${esc(e.t)}</div>` : '<div class="rs-t muted">사유 없음 · 눌러서 쓰기</div>'}${sub}<div class="rs-f">${e ? `${e.n ? `${ic('image')} 사진 ${e.n}장 · ` : ''}눌러서 전체 보기 ›` : '쓰기 ›'}</div></button>`;
+    }).join('');
+    return `<p class="hint keep">매수 ${nBuy}건 · 매도 ${nSell}건 · 사유 기록 ${nNote}건 — 줄을 누르면 그때 적은 사유와 사진·차트를 자세히 볼 수 있습니다.</p><div class="chips" role="group" aria-label="보기">${chip('all', '전체', rows.length)}${chip('buy', '매수', nBuy)}${chip('sell', '매도', nSell)}${chip('note', '사유 있음', nNote)}</div><div class="rslist">${body || '<p class="muted">표시할 기록이 없습니다.</p>'}</div>`;
+  }
+  A.rsRefresh = () => { const el = document.getElementById('rsList'), st = A.curStock && A.curStock(); if (el && st) el.innerHTML = reasonsHtml(st); };
+  A.reasonsOpen = (st) => openModal(`<h3>${esc(st.name)} 매매 사유 모아보기</h3><div id="rsList">${reasonsHtml(st)}</div><div class="btns"><button type="button" class="btn primary" data-act="closeModal">닫기</button></div>`, null, true);
   const noteLine = (key) => (state.noteIdx[key] ? `<div class="nprev">${esc(state.noteIdx[key].t)}</div>` : '');
   SM.media.hooks.index = (key, entry, remote) => {
     if (entry) state.noteIdx[key] = entry; else delete state.noteIdx[key];
@@ -404,7 +440,7 @@
     st.sales.forEach((s) => tl.push({ type: 'sale', date: s.date, sale: s }));
     tl.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
     const shown = ui.journalOnly ? tl.filter((r) => state.noteIdx[(r.type === 'lot' ? 'lot_' + r.lot.id : 'sale_' + r.sale.id)]) : tl;
-    if (!st.temp && st.lots.length + st.sales.length) T.trade += section('journal', '매매 일지 <small class="muted">복기</small>', tl.length, `<label class="chk"><input type="checkbox" data-change="journalOnly" ${ui.journalOnly ? 'checked' : ''}> 사유가 있는 것만</label>
+    if (!st.temp && st.lots.length + st.sales.length) T.trade += section('journal', '매매 일지 <small class="muted">복기</small>', tl.length, `<div class="row between wrap"><button type="button" class="btn sm primary" data-act="reasons">${ic('note')}사유 모아보기</button><label class="chk"><input type="checkbox" data-change="journalOnly" ${ui.journalOnly ? 'checked' : ''}> 사유가 있는 것만</label></div>
       ${shown.length ? shown.map((r) => {
         const key = r.type === 'lot' ? 'lot_' + r.lot.id : 'sale_' + r.sale.id;
         return `<div class="tl"><div class="tl-h"><span class="tl-d">${fd(r.date)}</span> ${r.type === 'lot' ? `<span class="tag buy">매수 ${r.lot.no}번</span> ${qn(r.lot.qty)}주 @${fmtNum(r.lot.price, us ? 2 : 0)}` : `<span class="tag sell">매도</span> ${qn(r.sale.qty)}주 @${fmtNum(r.sale.price, us ? 2 : 0)} · ${money(r.sale.pnlKRW, 'KRW')} ${pct(r.sale.costKRW > 0 ? r.sale.pnlKRW / r.sale.costKRW : null)}`}</div>${noteLine(key)}<div class="tl-b">${noteBtn(key, true)} ${state.noteIdx[key] ? `<button class="btn sm" data-act="noteEdit" data-key="${key}">수정</button>` : ''}</div></div>`;
@@ -967,6 +1003,8 @@ service cloud.firestore {
     stratOpenSim: (el) => { const st = curStock(), q = (st.strats || [])[Number(el.dataset.i)]; if (!q || !q.cfg || !A.ui.bt) return toast('저장된 전략 설정이 없습니다', true); const bt = A.ui.bt; bt.cfg = JSON.parse(JSON.stringify(q.cfg)); bt.strategyId = (q.id && state.strategies.some((x) => x.id === q.id)) ? q.id : ''; bt.result = null; bt.val = null; bt.condOpen = ''; bt.wrap = null; A.handlers.simForStock(); },
     simForStock: () => { const st = curStock(); if (A.ui.bt) { A.ui.bt.stockId = st.id; A.ui.bt.simTab = 'bt'; if (A.btPickStock) A.btPickStock(st.id); } ui.view = 'backtest'; render(); window.scrollTo(0, 0); },
     note: (el) => openNote(el.dataset.key),
+    reasons: () => { const st = curStock(); if (st) A.reasonsOpen(st); },
+    rsFilter: (el) => { ui.rsFilter = el.dataset.v; A.rsRefresh(); },
     noteEdit: (el) => editNote(el.dataset.key),
     divAdd: () => {
       const st = curStock(); if (!st) return;

@@ -27,7 +27,7 @@
   // 자주 쓰는 것만 한 줄(옆으로 밀지 않게 줄바꿈), 나머지 서식은 ‘서식’ 버튼으로 펼침
   function toolbarHtml(o) {
     const L = (t) => `<span class="lbl">${t}</span>`;
-    const quick = `<div class="tg">${ed('photo', ic('image') + L('사진'), '사진 넣기(여러 장 가능)')}${ed('camera', ic('camera') + L('촬영'), '카메라로 찍어 넣기')}${o && o.lotChart ? ed('lotchart', ic('stocks') + L('매수 차트'), '이 매수 시점의 차트를 사진으로 붙이기', 'class="tb hot"') : ''}${ed('tpl', ic('template') + L('틀'), '복기용 템플릿 넣기')}${ed('chk0', ic('square'), '체크박스 넣기')}${btn('insertUnorderedList', ic('list'), '글머리 기호')}${btn('bold', '<b>B</b>', '굵게')}${btn('undo', ic('undo'), '실행 취소')}${ed('more', L('서식 ▾'), '글꼴·색·표·정렬 더 보기')}</div>`;
+    const quick = `<div class="tg">${ed('photo', ic('image') + L('사진'), '사진 넣기(여러 장 가능)')}${ed('camera', ic('camera') + L('촬영'), '카메라로 찍어 넣기')}${((o && o.charts) || []).map((c, i) => ed('chart', ic('stocks') + L(c.label), c.tip || '차트를 사진으로 붙이기', `class="tb ${i === 0 ? 'hot' : 'hot2'}" data-i="${i}"`)).join('')}${ed('tpl', ic('template') + L('틀'), '복기용 템플릿 넣기')}${ed('chk0', ic('square'), '체크박스 넣기')}${btn('insertUnorderedList', ic('list'), '글머리 기호')}${btn('bold', '<b>B</b>', '굵게')}${btn('undo', ic('undo'), '실행 취소')}${ed('more', L('서식 ▾'), '글꼴·색·표·정렬 더 보기')}</div>`;
     const more = `<div class="tg">${sel('block', BLOCKS)}${sel('font', FONTS)}${sel('size', SIZES)}</div>
       <div class="tg">${btn('redo', ic('redo'), '다시 실행')}${btn('italic', '<i>I</i>', '기울임 (Ctrl+I)')}${btn('underline', '<u>U</u>', '밑줄 (Ctrl+U)')}${btn('strikeThrough', '<s>S</s>', '취소선')}${btn('superscript', 'x<sup>2</sup>', '위 첨자')}${btn('subscript', 'x<sub>2</sub>', '아래 첨자')}</div>
       <div class="tg"><label class="tb clr" title="글자색"><span class="aletter">A</span><i class="bar"></i><input type="color" data-color="foreColor" value="#d92d20"></label><label class="tb clr" title="형광펜 색 고르기">${ic('highlighter')}<input type="color" data-color="hiliteColor" value="#fff176"></label>${ed('yellow', '<i class="dot"></i>', '노란 형광펜')}${ed('noclr', L('색 해제'), '글자색·배경색 제거')}</div>
@@ -173,9 +173,9 @@
       else if (act === 'noclr') { ex('foreColor', '#1a2230'); ex('hiliteColor', 'transparent'); }
       else if (act === 'more') { const m = root0.querySelector('#edMore'); m.hidden = !m.hidden; a.classList.toggle('on', !m.hidden); }
       else if (act === 'quick') { insertHTML(`<div>✔ <b>${esc(a.dataset.q)}</b> : </div>`); }
-      else if (act === 'lotchart') {
-        if (!opts.lotChart) return; a.disabled = true; setStatus('차트를 만드는 중…', 'warn');
-        try { const r = await opts.lotChart(); if (!r || !r.blob) throw new Error(r && r.err ? r.err : '이 종목의 가격 데이터가 없어 차트를 만들 수 없습니다'); const { id, dataUrl } = await M.putImage(new File([r.blob], 'buy-chart.png', { type: 'image/png' })); insertHTML(`<p><b>${esc(r.title || '매수 시점 차트')}</b>${(r.why || []).map((x) => `<br>· ${esc(x)}`).join('')}</p><img data-img="${id}" src="${dataUrl}" style="width:100%"><br>`); markDirty(); }
+      else if (act === 'chart') {
+        const c = (opts.charts || [])[+a.dataset.i]; if (!c) return; a.disabled = true; setStatus('차트를 만드는 중…', 'warn');
+        try { const r = await c.fn(); if (!r || !r.blob) throw new Error(r && r.err ? r.err : '이 종목의 가격 데이터가 없어 차트를 만들 수 없습니다'); const { id, dataUrl } = await M.putImage(new File([r.blob], 'chart.png', { type: 'image/png' })); insertHTML(`<p><b>${esc(r.title || '차트')}</b>${(r.why || []).map((x) => `<br>· ${esc(x)}`).join('')}</p><img data-img="${id}" src="${dataUrl}" style="width:100%"><br>`); markDirty(); }
         catch (er) { toast('차트를 붙이지 못했습니다: ' + (er.message || er), true); setStatus(dirty ? '수정됨 · 저장 전' : '저장됨', dirty ? 'warn' : 'ok'); }
         a.disabled = false;
       }

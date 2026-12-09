@@ -71,7 +71,7 @@
   A.getChartMarks = () => chartMarks;
   // 매수 시점 차트(모달용 작은 차트): data 는 보여 줄 구간만 잘라 넘김. lots=[{date,no}] 내 매수, strats=[{col,buys,sells}] 전략 신호
   A.mountMiniChart = (host, readEl, ds, opt) => {
-    const o = opt || {}; const c = SM.mountStockChart(host, readEl, { ma: prefs.ma, bb: { on: prefs.bbOn, n: Math.max(2, Math.min(200, Math.round(+prefs.bbN) || 20)), k: Math.max(0.5, Math.min(5, +prefs.bbK || 2)) }, flow: false, vol: true, earn: false, chg: false, lots: o.lots || [], sells: [], strats: o.strats || null, showEvents: false });
+    const o = opt || {}; const c = SM.mountStockChart(host, readEl, { ma: prefs.ma, bb: { on: prefs.bbOn, n: Math.max(2, Math.min(200, Math.round(+prefs.bbN) || 20)), k: Math.max(0.5, Math.min(5, +prefs.bbK || 2)) }, flow: false, vol: true, earn: false, chg: false, lots: o.lots || [], sells: o.sells || [], strats: o.strats || null, showEvents: false });
     c.state.tf = 'D'; c.setData(ds); c.setMonths(0); return c;
   };
   let btStrats = null; // 시뮬레이션 차트에서 체크한 다른 후보 전략들의 신호 [{ col, buys, sells }]

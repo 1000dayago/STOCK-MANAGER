@@ -880,12 +880,15 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         { // 사유 에디터: 빠른 입력 칩 · 매수 시점 차트 붙이기 · 저장하면 닫힘 · 서식은 접혀 있음
           await page.evaluate(() => { const A = SM.app; A.closeModal(); const st = A.getState().stocks.find((x) => x.code === '333333'); A.editNote('lot_' + st.lots[0].id); });
           await page.waitForSelector('#edRoot .qchip', { timeout: 10000 });
-          const e0 = await page.evaluate(() => ({ chips: document.querySelectorAll('#edRoot .qchip').length, more: document.getElementById('edMore').hidden, hot: !!document.querySelector('#edRoot [data-ed=lotchart]'), scroll: (() => { const t = document.getElementById('edTools'); return t.scrollWidth > t.clientWidth + 2; })() }));
+          const e0 = await page.evaluate(() => ({ chips: document.querySelectorAll('#edRoot .qchip').length, more: document.getElementById('edMore').hidden, hot: document.querySelectorAll('#edRoot [data-ed=chart]').length === 2, scroll: (() => { const t = document.getElementById('edTools'); return t.scrollWidth > t.clientWidth + 2; })() }));
           ok('사유 에디터: 빠른 입력 칩이 보이고 서식은 접혀 있으며(옆으로 밀 필요 없음) 매수 차트 버튼이 있음', e0.chips >= 6 && e0.more && e0.hot && !e0.scroll, e0);
           await page.click('#edRoot .qchip >> nth=0'); await page.click('#edRoot [data-ed=more]');
-          await page.click('#edRoot [data-ed=lotchart]'); await page.waitForFunction(() => document.querySelectorAll('#edBody img[data-img]').length > 0, null, { timeout: 30000 });
+          await page.click('#edRoot [data-ed=chart][data-i="0"]'); await page.waitForFunction(() => /매수 시점 차트 · /.test(document.getElementById('edBody').textContent), null, { timeout: 30000 });
           const e1 = await page.evaluate(() => ({ txt: document.getElementById('edBody').textContent, more: document.getElementById('edMore').hidden }));
           ok('칩을 누르면 본문에 한 줄이 들어가고, 매수 차트 버튼으로 차트 사진이 본문에 붙으며, 서식 버튼으로 나머지 도구가 펼쳐짐', /✔/.test(e1.txt) && /매수 시점 차트/.test(e1.txt) && !e1.more, e1);
+          const n0 = await page.evaluate(() => document.querySelectorAll('#edBody img[data-img]').length);
+          await page.click('#edRoot [data-ed=chart][data-i="1"]'); await page.waitForFunction((n) => document.querySelectorAll('#edBody img[data-img]').length > n, n0, { timeout: 30000 });
+          { const t1 = await page.evaluate(() => document.getElementById('edBody').textContent); ok('‘현재 차트’ 버튼: 지금 기준 차트 사진이 본문에 하나 더 붙음(제목에 “현재 차트”)', /현재 차트/.test(t1), t1); }
           await page.click('#edRoot [data-ed=save]'); await page.waitForTimeout(600);
           const e2 = await page.evaluate(async () => { const st = SM.app.getState().stocks.find((x) => x.code === '333333'), n = await SM.media.getNote('lot_' + st.lots[0].id); return { closed: !document.getElementById('edRoot'), img: !!(n && /data-img=/.test(n.html)) }; });
           ok('저장하면 사유 창이 저절로 닫히고 사진이 저장됨', e2.closed && e2.img, e2);
@@ -1309,6 +1312,20 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await openIt(ids[1]); await page.waitForFunction(() => /차례를 기다리는/.test((document.getElementById('earnNote') || {}).textContent || ''), null, { timeout: 20000 });
     ok('아직 영업이익을 받지 않은 넓은 수집 종목: 차트 위에 ‘차례를 기다리는 중 + 관심에 넣고 수집 대상 반영’ 안내', /수집 대상 반영/.test(await page.textContent('#earnNote')));
     ok('9) 오류 없음', errs.length === 0, errs); await ctx.close(); }
+
+  /* 11) 사유 모아보기 + 매도 사유에도 차트 버튼 */
+  { const { ctx, page, errs } = await open(412, 915);
+    await addStocks(page);
+    const info = await page.evaluate(async () => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); A.ui.view = 'stocks'; A.ui.stockId = st.id; A.ui.dTab = 'trade'; A.render(); await SM.media.saveNote('lot_' + st.lots[0].id, '<p>실적 개선 기대로 분할 매수</p>'); return { lot: st.lots[0].id, sales: st.sales.length, lots: st.lots.length }; });
+    await page.evaluate(() => SM.app.handlers.reasons());
+    await page.waitForSelector('#rsList .rsrow');
+    const r1 = await page.evaluate(() => ({ rows: document.querySelectorAll('#rsList .rsrow').length, withNote: document.querySelectorAll('#rsList .rsrow:not(.empty)').length, txt: document.getElementById('rsList').textContent }));
+    ok('사유 모아보기: 매수·매도 기록이 시간순 목록으로 나오고, 사유가 있는 줄은 미리보기가 보임', r1.rows >= info.lots && r1.withNote === 1 && /실적 개선 기대/.test(r1.txt), r1);
+    await page.click('#rsList [data-act=rsFilter][data-v=note]'); await page.waitForTimeout(150);
+    ok('‘사유 있음’ 필터로 사유가 있는 줄만 남음', await page.evaluate(() => document.querySelectorAll('#rsList .rsrow').length === 1));
+    await page.click('#rsList .rsrow'); await page.waitForSelector('.viewer', { timeout: 5000 });
+    ok('줄을 누르면 그때의 사유 세부 보기 창이 열림', await page.evaluate(() => /실적 개선 기대/.test(document.querySelector('.viewer').textContent)));
+    ok('11) 오류 없음', errs.length === 0, errs); await ctx.close(); }
 
   /* 10) 매수 창: 수량 ↔ 금액 양방향 자동 계산 */
   { const { ctx, page, errs } = await open(412, 915);
