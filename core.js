@@ -82,6 +82,7 @@
       liveSec: [15, 30, 60, 120].includes(+o.liveSec) ? +o.liveSec : 30,
       todoLimit: Number.isFinite(+o.todoLimit) && +o.todoLimit >= 0 ? Math.min(10, +o.todoLimit) : 1,
       todoGap: Number.isFinite(+o.todoGap) && +o.todoGap >= 0 ? Math.min(30, +o.todoGap) : 3,
+      hiddenStrats: Array.isArray(o.hiddenStrats) ? o.hiddenStrats.filter((x) => typeof x === 'string').slice(0, 500) : [], // 설정 › 전략에서 숨긴 전략(지우지 않음)
       candSid: typeof o.candSid === 'string' ? o.candSid.slice(0, 80) : '', // 전략별 후보 카드에서 고른 전략
       upColor: o.upColor || d.upColor,
       collectFrom: /^\d{4}-\d{2}-\d{2}$/.test(o.collectFrom || '') && Number.isFinite(Date.parse(o.collectFrom)) ? o.collectFrom : '',

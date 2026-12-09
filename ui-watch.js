@@ -98,12 +98,12 @@
     const stats = SM.paperStats(st, S().settings);
     const lots = st.paper.lots.slice().sort((a, b) => a.no - b.no);
     const selN = lots.filter((l) => ui.paperSel.has(l.id) && SM.lotRem(SM.paperStock(st), l) > 0).length;
-    let h = `<p class="hint">실제 계좌와 무관하게 사고파는 것을 가정해 결과를 확인하는 곳입니다. 보유 합계·손익 화면에는 반영되지 않습니다.</p>`;
+    let h = ''; // 설명은 제목(실제 계좌와 무관한 시험)으로 충분
     if (!stats.empty) {
       h += `<div class="cards paper-cards"><div class="stat wide2"><span>가상 손익 합계</span><b>${money(stats.total, cur)} <small>${stats.ret != null ? pct(stats.ret) : ''}</small></b><small>실현 ${fmtMoney(stats.realized, cur)} · 평가 ${stats.priced ? fmtMoney(stats.unrealized, cur) : '현재가 입력 필요'}${us ? ` · 원화 환산 ${fmtMoney(stats.totalKRW, 'KRW')}` : ''}</small></div>
         <div class="stat"><span>가상 최대 투입</span><b>${fmtMoney(stats.peak, cur)}</b></div>
         <div class="stat"><span>청산 승률</span><b>${stats.winRate != null ? (stats.winRate * 100).toFixed(0) + '%' : '-'}</b><small>청산 ${stats.closed}건</small></div></div>
-        <p class="hint">기록 구분: <span class="tag pre">사전</span> ${stats.pre.lots + stats.pre.sales}건 · <span class="tag post">사후</span> ${stats.post.lots + stats.post.sales}건${stats.post.sales ? ` (사후 입력 실현손익 ${fmtMoney(stats.post.realized, cur)})` : ''} — <b>사전 기록</b>은 입력한 날 또는 그 이후 날짜의 매매, <b>사후 입력</b>은 과거 날짜로 넣은 매매(결과를 아는 상태)입니다. 판단을 검증하려면 사전 기록만 의미가 큽니다.</p>`;
+        <p class="hint keep" title="사전 기록: 입력한 날 또는 그 이후 날짜의 매매. 사후 입력: 과거 날짜로 넣은 매매(결과를 아는 상태). 판단을 검증하려면 사전 기록만 의미가 큽니다."><span class="tag pre">사전</span> ${stats.pre.lots + stats.pre.sales}건 · <span class="tag post">사후</span> ${stats.post.lots + stats.post.sales}건 <small class="muted">(판단 검증은 사전 기록만)</small></p>`;
     }
     h += `<div class="toolbar"><button class="btn primary sm" data-act="paperBuy">${ic('plus')}가상 매수</button><button class="btn sm accent" data-act="paperSell" ${stats.qty > 0 ? '' : 'disabled'}>가상 매도</button><button class="btn sm" data-act="paperCompare" data-id="${st.id}">${ic('lab')}백테스트와 비교</button><span class="grow"></span>
       <label class="chk inl"><input type="checkbox" data-change="paperFee" ${st.paper.fee !== false ? 'checked' : ''}> 수수료·세금 반영</label></div>`;
@@ -153,7 +153,7 @@
   Object.assign(H, {
     goWatch: (el, e) => { if (e && e.target.closest('input,select,button')) return; ui.stockTab = 'watch'; ui.stockId = el.dataset.id; ui.view = 'stocks'; A.render(); window.scrollTo(0, 0); },
     goWatchTab: () => { ui.stockTab = 'watch'; ui.view = 'stocks'; const f = S().stocks.find((x) => x.watch); ui.stockId = f ? f.id : null; A.render(); window.scrollTo(0, 0); },
-    paperBuy: () => A.lotForm(curStock(), null, { paper: true }),
+    paperBuy: () => { const st = curStock(); if (!st) return; const ids = (st.strats || []).filter((q) => q.cfg).map((q) => 'r:' + q.id); A.lotForm(st, null, { paper: true, stratSels: ids.length === 1 ? ids : [], prefill: { price: st.price || '', qty: '' }, hint: st.price ? `최근 종가(${SM.fmtNum(st.price, 0)})로 채웠습니다. 가상 매수이므로 실제 계좌에는 아무 영향이 없습니다.` : '' }); },
     paperEdit: (el) => { const st = curStock(); A.lotForm(st, st.paper.lots.find((l) => l.id === el.dataset.id), { paper: true }); },
     paperDel: (el) => {
       const st = curStock(), l = st.paper.lots.find((x) => x.id === el.dataset.id);

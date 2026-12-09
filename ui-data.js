@@ -212,7 +212,7 @@
   const liveSafe = () => { const m = document.getElementById('modal-root'), a = document.activeElement; return !(m && m.children.length) && !(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) && !(a && a.isContentEditable); };
   A.liveRefreshUi = () => {
     const v = A.ui.view, tab = A.ui.stockTab; if (!liveSafe()) return;
-    if (v === 'home' || v === 'pnl' || (v === 'stocks' && tab === 'all')) { A.render(); return; }
+    if (v === 'home' || v === 'pnl' || (v === 'stocks' && tab === 'rec')) { A.render(); return; }
     if (v === 'stocks') { const st = A.curStock && A.curStock(); const inp = document.querySelector('input[data-change=price]'); if (st && inp && document.activeElement !== inp && st.price != null) inp.value = st.price; } // 종목 상세는 다시 그리지 않고 현재가 칸만(차트는 따로 갱신)
   };
   A.liveTick = async (force) => {

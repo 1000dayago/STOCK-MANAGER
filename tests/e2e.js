@@ -74,7 +74,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
   /* 1) 설정 탭 + 버튼형 선택 */
   { const { ctx, page, errs } = await open(); await go(page, 'settings');
     const tabs = () => page.$$eval('.grpseg button', (e) => e.map((x) => x.textContent.trim() + (x.classList.contains('on') ? '*' : '')));
-    ok('설정: 5개 탭(기본 설정이 먼저, 도구 포함)', (await tabs()).join() === '기본 설정*,자동 수집,동기화 · 백업,도구,앱 정보');
+    ok('설정: 6개 탭(기본 설정이 먼저, 전략·도구 포함)', (await tabs()).join() === '기본 설정*,전략,자동 수집,동기화 · 백업,도구,앱 정보', await tabs());
     await page.click('[data-act=setTab][data-v=auto]'); ok('자동 수집 탭에 수집 카드만', (await page.$('#autoCard')) !== null && (await page.$('#syncCard')) === null);
     await page.click('[data-act=setTab][data-v=sync]'); ok('동기화·백업 탭', (await page.$('#syncCard')) !== null);
     await page.click('[data-act=setTab][data-v=basic]'); await page.waitForSelector('[data-setting=upColor] + .segsel');
@@ -464,18 +464,19 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.fill('#mform [name=sname]', '테스트 전략A'); const nBuy = (await page.$$('#mform tbody tr')).length; await page.click('#mform button[type=submit]'); await page.waitForTimeout(250);
         const after = await page.evaluate(() => { const st = SM.app.getState().stocks.find((x) => x.code === '003490'); const nl = st.lots.slice(-3); return { lots: st.lots.length, strats: st.strats.map((q) => q.name), last: nl.map((l) => l.strat && l.strat.name), note: st.lots[st.lots.length - 1].note, cfgOk: !!(st.strats[0] && st.strats[0].cfg && st.strats[0].exits) }; });
         ok('보유로 입력: 사이클의 매수가 이 종목의 매수 순번으로 추가되고 각 매수에 전략 이름이 기록됨', after.lots === before.lots + nBuy && after.last[after.last.length - 1] === '테스트 전략A' && /테스트 전략A/.test(after.note) && after.strats.includes('테스트 전략A') && after.cfgOk, [before, after, nBuy]);
-        await page.evaluate(() => { const A = SM.app; A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.stockId = A.getState().stocks.find((x) => x.code === '003490').id; A.render(); });
-        ok('종목 화면: 매수 순번에 전략 태그, “적용 전략” 섹션에 전략 이름과 매수·매도 조건', (await page.$('.lrow .stratag')) !== null && /테스트 전략A/.test(await page.textContent('details[data-sec=strat]')) && /매도/.test(await page.textContent('details[data-sec=strat]')));
+        await page.evaluate(() => { const A = SM.app; A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.dTab = 'trade'; A.ui.stockId = A.getState().stocks.find((x) => x.code === '003490').id; A.render(); });
+        const tagOk = (await page.$('.lrow .stratag')) !== null; await page.click('.dtabs [data-v=chart]'); await page.waitForSelector('details[data-sec=strat]');
+        ok('종목 화면: ‘매매·보유’ 탭 매수 순번에 전략 태그, ‘전략 차트’ 탭 “적용 전략” 섹션에 전략 이름과 매수·매도 조건', tagOk && /테스트 전략A/.test(await page.textContent('details[data-sec=strat]')) && /매도/.test(await page.textContent('details[data-sec=strat]')));
         await page.evaluate(() => { SM.app.ui.view = 'backtest'; SM.app.render(); }); await page.waitForSelector('[data-act=btRun]'); await page.click('[data-act=btRun]'); await page.waitForSelector('tr.cycrow', { timeout: 10000 }); await page.click('tr.cycrow'); await page.waitForTimeout(100);
         await page.click('tr.cycdet:not([hidden]) [data-act=btCycToStock][data-mode=watch]'); await page.waitForSelector('#mform [name=sname]'); await page.fill('#mform [name=sname]', '테스트 전략B'); const lotsBefore = await page.evaluate(() => SM.app.getState().stocks.find((x) => x.code === '003490').lots.length); await page.click('#mform button[type=submit]'); await page.waitForTimeout(250);
         const w = await page.evaluate(() => { const st = SM.app.getState().stocks.find((x) => x.code === '003490'); return { lots: st.lots.length, names: st.strats.map((q) => q.name), watch: st.watch }; });
         ok('관심에 추가: 매수는 추가하지 않고 전략만 기록(여러 전략을 함께 기록할 수 있음)', w.lots === lotsBefore && w.names.includes('테스트 전략A') && w.names.includes('테스트 전략B') && w.watch === false, w);
-        await page.evaluate(() => { const A = SM.app; A.ui.view = 'stocks'; A.ui.stockId = A.getState().stocks.find((x) => x.code === '003490').id; A.render(); }); await page.waitForSelector('[data-act=stratOpenSim]');
+        await page.evaluate(() => { const A = SM.app; A.ui.view = 'stocks'; A.ui.dTab = 'chart'; A.ui.stockId = A.getState().stocks.find((x) => x.code === '003490').id; A.render(); }); await page.waitForSelector('[data-act=stratOpenSim]');
         await page.click('[data-act=stratOpenSim][data-i="0"]'); await page.waitForSelector('[data-act=btRun]', { timeout: 10000 });
         ok('적용 전략의 “시뮬레이션으로 열기”: 저장해 둔 전략 설정이 시뮬레이션에 채워짐', await page.evaluate(() => { const c = SM.app.ui.bt.cfg; return SM.exprLeaves(SM.exprOf(c.entries)).some((x) => x.type === 'vol') && SM.exprLeaves(SM.exprOf(c.exits)).some((x) => x.type === 'avgPct'); }));
         await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); st.strats.length = 0; st.lots.forEach((l) => { l.strat = undefined; }); A.save(); A.ui.view = 'backtest'; A.ui.bt.result = null; A.ui.bt.cfg.rules = []; A.render(); }); }
       { // 종목에 전략 직접 연결(선택) + 보유 종목 매도 신호
-        await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); st.watch = false; st.strats.length = 0; st.lots.forEach((l) => { l.strat = undefined; }); if (!st.lots.some((l) => SM.lotRem(st, l) > 0)) SM.addLot(st, { date: '2025-09-01', qty: 5, price: 100 }, A.getState().settings); A.save(); A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.stockId = st.id; A.ui.sec = A.ui.sec || {}; A.ui.sec.strat = true; A.render(); });
+        await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); st.watch = false; st.strats.length = 0; st.lots.forEach((l) => { l.strat = undefined; }); if (!st.lots.some((l) => SM.lotRem(st, l) > 0)) SM.addLot(st, { date: '2025-09-01', qty: 5, price: 100 }, A.getState().settings); A.save(); A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.dTab = 'chart'; A.ui.stockId = st.id; A.ui.sec = A.ui.sec || {}; A.ui.sec.strat = true; A.render(); });
         ok('전략 연결은 선택 사항: 연결 버튼이 있고 전략이 없어도 화면이 정상', (await page.$('[data-act=stratAttach]')) !== null);
         await page.click('[data-act=stratAttach]'); await page.waitForSelector('#mform select[name=sid]');
         await page.evaluate(() => { const sel = document.querySelector('#mform select[name=sid]'); const o = Array.from(sel.options).find((x) => x.value === 'seed-k-bb') || sel.options[0]; sel.value = o.value; });
@@ -485,8 +486,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.waitForFunction(() => { const e = document.querySelector('[data-sig][data-si="0"]'); return e && !/확인 중/.test(e.textContent); }, null, { timeout: 8000 });
         const det = await page.textContent('[data-sig][data-si="0"]');
         ok('종목 화면의 적용 전략에 매도 신호 확인 결과(기준일·종가·평단)가 표시됨', /기준 20\d\d-\d\d-\d\d 종가/.test(det) && /평단/.test(det), det);
-        await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); }); await page.waitForTimeout(800);
-        ok('홈 종목 카드에 전략 신호 한 줄 자리가 있음', (await page.$('.scard .sigline')) !== null);
+        
         await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); st.strats.length = 0; st.lots.forEach((l) => { l.strat = undefined; }); A.save(); A.ui.view = 'backtest'; A.render(); });
       }
       { // 날짜별 신호 탭
@@ -501,8 +501,8 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.evaluate(() => { SM.app.ui.bt.sg.mode = 'state'; SM.app.ui.bt.sg.res = null; });
         await page.evaluate(() => { SM.app.ui.bt.simTab = 'bt'; SM.app.render(); });
       }
-      { // 홈 “오늘 할 일”
-        await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); });
+      { // 종목 › 추천 “오늘 할 일”(홈에는 요약)
+        await page.evaluate(() => { SM.app.ui.view = 'stocks'; SM.app.ui.stockTab = 'rec'; SM.app.render(); });
         await page.waitForFunction(() => { const e = document.getElementById('todoCard'); return e && /매수 후보/.test(e.textContent); }, null, { timeout: 15000 });
         ok('홈에 “오늘 할 일”(매도·매수 후보, 총 한도·종목당 한도 입력)이 나옴', (await page.$('#todoCard [data-change=todoBudget]')) !== null && (await page.$('#todoCard [data-change=todoPer]')) !== null && /매도/.test(await page.textContent('#todoCard')));
         await page.fill('#todoCard [data-change=todoBudget]', '5000000'); await page.dispatchEvent('#todoCard [data-change=todoBudget]', 'change'); await page.waitForTimeout(600);
@@ -570,7 +570,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.evaluate(() => { SM.app.ui.bt.result = null; SM.app.render(); });
       }
       { // 목록 순서·그룹(보유): 편집 창에서 그룹 추가·이동, 홈·종목 탭에 반영, 드래그
-        await page.evaluate(() => { const A = SM.app, S = A.getState(); for (const [n, c] of [['현대차', '005380'], ['기아', '000270'], ['삼성SDI2', '006401']]) { if (!S.stocks.some((x) => x.code === c)) { const k = SM.newStock({ name: n, code: c, market: 'KR' }); SM.addLot(k, { date: '2026-01-05', qty: 1, price: 100 }, S.settings); S.stocks.push(k); } } S.layout = { held: [], watch: [] }; A.save(); A.ui.view = 'home'; A.render(); });
+        await page.evaluate(() => { const A = SM.app, S = A.getState(); for (const [n, c] of [['현대차', '005380'], ['기아', '000270'], ['삼성SDI2', '006401']]) { if (!S.stocks.some((x) => x.code === c)) { const k = SM.newStock({ name: n, code: c, market: 'KR' }); SM.addLot(k, { date: '2026-01-05', qty: 1, price: 100 }, S.settings); S.stocks.push(k); } } S.layout = { held: [], watch: [] }; A.save(); A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.heldOpen = true; A.render(); });
         await page.waitForSelector('[data-act=ordEdit][data-kind=held]');
         const heldNames = () => page.evaluate(() => SM.orderedList(SM.app.getState(), 'held').map((e) => (e.sep ? '[' + e.name + ']' : e.st.name)).join(','));
         const before = await heldNames();
@@ -589,8 +589,6 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2); await page.mouse.down(); await page.mouse.move(fb.x + 30, fb.y + 2, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(150);
         ok('손잡이를 끌어 맨 위로 이동', (await heldNames()).split(',')[0] === lastName, await heldNames());
         await page.click('[data-act=ordDone]'); await page.waitForTimeout(150);
-        await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); });
-        ok('홈 내 종목에 그룹 이름 줄이 보이고 종목이 정한 순서로 나옴', (await page.$$('.scards .grphead')).length === 1 && /자동차/.test(await page.textContent('.scards .grphead')) && (await page.$$eval('.scards .scard b', (e) => e[0].textContent.trim())) .startsWith((await heldNames()).split(',').filter((x) => !x.startsWith('['))[0]), await heldNames());
         await page.evaluate(() => { SM.app.ui.view = 'stocks'; SM.app.ui.stockTab = 'held'; SM.app.ui.heldOpen = true; SM.app.render(); });
         ok('종목 화면 보유 탭에도 그룹 이름과 순서가 반영됨(세로 목록)', (await page.$$('.hlist .hgrp')).length === 1 && /자동차/.test(await page.textContent('.hlist .hgrp')) && (await page.$$('.hlist .hrow')).length >= 2);
         ok('관심 종목 목록에 “내가 정한 순서” 정렬과 순서·그룹 버튼이 있음', await page.evaluate(() => { SM.app.ui.stockTab = 'watch'; SM.app.render(); return !!document.querySelector('[data-change=watchSort] option[value=manual]') && !!document.querySelector('[data-act=ordEdit][data-kind=watch]'); }));
@@ -598,7 +596,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
       }
       { // 그룹 이동(안의 종목째)과 긴 목록에서 끌 때 자동 스크롤
         await page.evaluate(() => { const A = SM.app, S = A.getState(); const names = ['가1', '가2', '가3', '가4', '가5', '가6', '가7', '가8', '가9', '가10', '가11', '가12']; names.forEach((n, i) => { const k = SM.newStock({ name: n, code: 'X' + i, market: 'KR' }); SM.addLot(k, { date: '2026-01-05', qty: 1, price: 100 }, S.settings); S.stocks.push(k); });
-          const ids = S.stocks.filter((x) => /^가\d+$/.test(x.name)).map((x) => x.id); S.layout = { held: [{ g: 'ga', name: 'A그룹' }, ...ids.slice(0, 3), { g: 'gb', name: 'B그룹' }, ...ids.slice(3, 6), { g: 'gc', name: 'C그룹' }, ...ids.slice(6)], watch: [] }; A.save(); A.ui.view = 'home'; A.render(); });
+          const ids = S.stocks.filter((x) => /^가\d+$/.test(x.name)).map((x) => x.id); S.layout = { held: [{ g: 'ga', name: 'A그룹' }, ...ids.slice(0, 3), { g: 'gb', name: 'B그룹' }, ...ids.slice(3, 6), { g: 'gc', name: 'C그룹' }, ...ids.slice(6)], watch: [] }; A.save(); A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.heldOpen = true; A.render(); });
         const seq = () => page.evaluate(() => SM.orderedList(SM.app.getState(), 'held').filter((e) => e.sep || /^가\d+$/.test(e.st.name)).map((e) => (e.sep ? '[' + e.name + ']' : e.st.name)).join(','));
         await page.click('[data-act=ordEdit][data-kind=held]'); await page.waitForSelector('#ordList .ordrow');
         await page.click('#ordList .ordrow.grp:nth-of-type(1) [data-act=ordDown]'); await page.waitForTimeout(150);
@@ -641,7 +639,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.check('#mform [name=stratChk][value="r:seed-k-bb"]'); await page.click('#mform button[type=submit]'); await page.waitForTimeout(300);
         const r2 = await page.evaluate(() => { const st = SM.app.getState().stocks.find((x) => x.code === '003490'); const l = st.paper.lots[st.paper.lots.length - 1]; return { id: l.strat && l.strat.id, strats: st.strats.length }; });
         ok('가상 매수에도 참고 전략(이 종목에 연결된 전략)을 기록할 수 있음', hasRec && r2.id === 'seed-k-bb' && r2.strats === 1, r2);
-        await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); A.ui.sec = A.ui.sec || {}; A.ui.sec.strat = true; A.ui.view = 'stocks'; A.ui.stockId = st.id; A.render(); });
+        await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); A.ui.sec = A.ui.sec || {}; A.ui.sec.strat = true; A.ui.view = 'stocks'; A.ui.dTab = 'chart'; A.ui.stockId = st.id; A.render(); });
         await page.waitForSelector('[data-act=stratCompare]'); await page.click('[data-act=stratCompare][data-i="0"]'); await page.waitForSelector('#mform .cards', { timeout: 15000 });
         const cmpT = await page.textContent('#mform');
         ok('“시뮬과 비교”: 일치율·체결가 차이·수익률 비교·놓친 신호 요약이 나옴(실제·가상 매수 모두 대상)', /전략 신호와 일치한 매수/.test(cmpT) && /평균 체결가 차이/.test(cmpT) && /놓친 신호/.test(cmpT) && /0 \/ 2|1 \/ 2|2 \/ 2/.test(cmpT), cmpT.slice(0, 160));
@@ -717,7 +715,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.evaluate(() => { document.activeElement && document.activeElement.blur(); SM.app.ui.bt.strategyId = ''; });
       }
       { // ☀ 아침 체크리스트
-        await page.evaluate(() => { try { localStorage.setItem('sm.morning', '{}'); } catch (e) { /* 무시 */ } SM.app.ui.view = 'home'; SM.app.render(); });
+        await page.evaluate(() => { try { localStorage.setItem('sm.morning', '{}'); } catch (e) { /* 무시 */ } SM.app.ui.view = 'stocks'; SM.app.ui.stockTab = 'rec'; SM.app.render(); });
         await page.waitForFunction(() => { const e = document.getElementById('todoCard'); return e && /매수 후보/.test(e.textContent); }, null, { timeout: 15000 });
         ok('오늘 할 일 카드에 “아침 체크리스트” 버튼이 있음', (await page.$('#todoCard [data-act=morningOpen]')) !== null);
         await page.click('#todoCard [data-act=morningOpen]'); await page.waitForSelector('#morningBody .mhead', { timeout: 20000 });
@@ -789,8 +787,8 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('시세 서버 없이도 새로고침하면 자동 수집 자료를 다시 읽고 종가 기준일(또는 안내)을 알려 줌', /자동 수집 \d+종목 확인 · 종가 기준일|자동 수집 종목이 없습니다|읽지 못했습니다/.test(await page.textContent('body')));
         await page.evaluate(() => { SM.app.ui.view = 'backtest'; SM.app.render(); });
       }
-      { // 숫자 입력칸 쉼표 자동 + 홈 매수 후보 → 시뮬레이션
-        await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); window.scrollTo(0, 0); });
+      { // 숫자 입력칸 쉼표 자동 + 추천 매수 후보 → 종목 상세(전략 차트)
+        await page.evaluate(() => { SM.app.ui.view = 'stocks'; SM.app.ui.stockTab = 'rec'; SM.app.render(); window.scrollTo(0, 0); });
         await page.waitForSelector('[data-change=todoBudget]');
         await page.click('[data-change=todoBudget]'); await page.keyboard.type('12345678'); await page.waitForTimeout(100);
         ok('금액 입력칸은 입력하는 동안 세 자리마다 쉼표가 들어감(12,345,678)', (await page.inputValue('[data-change=todoBudget]')) === '12,345,678');
@@ -798,18 +796,22 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('앱에는 쉼표 없는 숫자로 저장되고 화면에는 쉼표가 유지됨', (await page.evaluate(() => SM.app.getState().settings.todoBudget)) === 12345678 && (await page.inputValue('[data-change=todoBudget]')) === '12,345,678');
         await page.evaluate(() => { const A = SM.app, S = A.getState(); S.settings.todoBudget = 0; A.save(); });
         ok('쉼표 변환 규칙: 소수점·마이너스·목록은 그대로', await page.evaluate(() => SM.commaFmt('1234567.5') === '1,234,567.5' && SM.commaFmt('-1234') === '-1,234' && SM.commaFmt('5, 20, 60') === '5, 20, 60' && SM.commaFmt('1234.') === '1,234.' && SM.commaRaw('1,234,567') === '1234567'));
-        await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); });
+        await page.evaluate(() => { SM.app.ui.view = 'stocks'; SM.app.ui.stockTab = 'rec'; SM.app.render(); });
         const keepBt = await page.evaluate(() => { const b = SM.app.ui.bt; return JSON.stringify({ ds: b.datasetId, sid: b.strategyId, cfg: b.cfg }); });
         await page.evaluate(() => SM.app.handlers.sgOpenSim({ dataset: { code: '003490', sid: 'seed-k-bb' } }));
+        await page.waitForSelector('#chartStrat .chip', { timeout: 20000 });
+        ok('추천의 매수 후보(종목·전략)를 누르면 그 종목 상세의 ‘전략 차트’ 탭으로 가고 그 전략이 차트에 겹쳐짐', await page.evaluate(() => { const A = SM.app, st = A.curStock(); return A.ui.view === 'stocks' && st && st.code === '003490' && A.ui.dTab === 'chart' && (A.ui.chartStrat[st.id] || []).includes('seed-k-bb') && !!document.querySelector('#chartStrat .chip.on'); }));
+        await page.evaluate(() => { SM.app.ui.view = 'backtest'; SM.app.render(); SM.app.handlers.sgOpenSim({ dataset: { code: '003490', sid: 'seed-k-bb' } }); });
         await page.waitForSelector('#chartHost canvas.stockchart', { timeout: 20000 });
-        ok('홈의 매수 후보(종목·전략)를 누르면 시뮬레이션으로 이동해 그 종목·전략의 차트를 보여 줌', await page.evaluate(() => SM.app.ui.view === 'backtest' && SM.app.ui.bt.strategyId === 'seed-k-bb' && /003490/.test(SM.app.ui.bt.datasetId)));
+        ok('전략 설정(시뮬레이션) 화면 안의 후보는 예전처럼 그 화면의 차트로 엶', await page.evaluate(() => SM.app.ui.view === 'backtest' && SM.app.ui.bt.strategyId === 'seed-k-bb' && /003490/.test(SM.app.ui.bt.datasetId)));
         await page.evaluate((k) => { const b = SM.app.ui.bt, o = JSON.parse(k); b.datasetId = o.ds; b.strategyId = o.sid; b.cfg = o.cfg; b.result = null; SM.app.ui.view = 'backtest'; SM.app.render(); }, keepBt);
       }
       { // 새 화면: 종목 전체 보드·가격 사다리·시장 국면·알림 배지·신호 성적표·체결 품질
-        await page.evaluate(() => { const A = SM.app, S = A.getState(); S.stocks = S.stocks.filter((x) => x.code !== '111111' && !(x.name === '기아')); const k = SM.newStock({ name: '기아', code: '003490', market: 'KR' }); SM.addLot(k, { date: '2026-11-20', qty: 10, price: 25000, fx: 1, strat: { id: 'seed-k-bb', name: '볼린저 하단' } }, S.settings); const sv = S.strategies.find((x) => x.id === 'seed-k-bb'); if (sv) A.attachSavedStrategy(k, sv); k.price = 24000; S.stocks.push(k); const w = SM.newStock({ name: '관심시험', code: '111111', market: 'KR', watch: true }); S.stocks.push(w); A.save(); A.ui.stockId = k.id; A.ui.stockTab = 'held'; A.ui.view = 'stocks'; A.render(); window.scrollTo(0, 0); });
+        await page.evaluate(() => { const A = SM.app, S = A.getState(); S.stocks = S.stocks.filter((x) => x.code !== '111111' && !(x.name === '기아')); const k = SM.newStock({ name: '기아', code: '003490', market: 'KR' }); SM.addLot(k, { date: '2026-11-20', qty: 10, price: 25000, fx: 1, strat: { id: 'seed-k-bb', name: '볼린저 하단' } }, S.settings); const sv = S.strategies.find((x) => x.id === 'seed-k-bb'); if (sv) A.attachSavedStrategy(k, sv); k.price = 24000; S.stocks.push(k); const w = SM.newStock({ name: '관심시험', code: '111111', market: 'KR', watch: true }); S.stocks.push(w); A.save(); A.ui.stockId = k.id; A.ui.stockTab = 'held'; A.ui.view = 'stocks'; A.ui.dTab = 'trade'; A.render(); window.scrollTo(0, 0); });
         await page.waitForSelector('[data-ladder] .pl-list', { timeout: 90000 });
         const lad = (await page.textContent('[data-ladder]')) + ' ' + (await page.$$eval('[data-ladder] .qm', (a) => a.map((x) => x.dataset.t).join(' ')));
         ok('종목 상세 가격 사다리: 현재가·내 평단이 가격순 줄로 나오고 어디서 사고 파는지 안내가 있음', /현재가/.test(lad) && /내 평단/.test(lad) && /주문 가격이 아닙니다/.test(lad), lad.slice(0, 200));
+        await page.click('.dtabs [data-v=chart]');
         await page.waitForSelector('#chartStrat .chartchips .chip', { state: 'attached', timeout: 30000 });
         await page.waitForFunction(() => { const n = document.querySelector('#chartStrat .chartnext'); return n && !/계산하는 중/.test(n.textContent); }, null, { timeout: 90000 });
         const cs = await page.evaluate(() => ({ chips: [...document.querySelectorAll('#chartStrat .chip')].map((b) => b.textContent + (b.classList.contains('on') ? '*' : '')), marks: (() => { const m = SM.app.getChartMarks(); return m && { id: m.stockId, buys: Array.isArray(m.buys), sells: Array.isArray(m.sells), t: m.tomorrow }; })(), txt: document.querySelector('#chartStrat').textContent }));
@@ -826,18 +828,15 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('전략 신호 계산: 가짜 시세에서 전략의 B·S 날짜 목록과 내일 신호가 나옴', !mk.err && mk.buys >= 3 && mk.sells >= 2 && ['B', 'S', null].includes(mk.tm), mk);
         await page.click('#chartStrat .chip[data-v=""]'); await page.waitForTimeout(300);
         ok('‘전략 없음’을 누르면 전략 신호가 차트에서 빠지고 내 기록만 남음(칩 선택이 바뀜)', await page.evaluate(() => SM.app.getChartMarks() === null && document.querySelector('#chartStrat .chip[data-v=""]').classList.contains('on')));
-        await page.evaluate(() => { const A = SM.app; A.ui.stockTab = 'all'; A.ui.boardFilter = 'all'; A.render(); });
-        await page.waitForSelector('.board .brow');
-        const bd = await page.textContent('.board');
-        ok('종목 탭 ‘전체’ 보드: 총 평가·평가손익·오늘 팔 종목·살 후보 요약과 보유·관심 목록이 한 화면에 있음', /총 평가/.test(bd) && /오늘 팔 종목/.test(bd) && /오늘 살 후보/.test(bd) && /기아/.test(bd) && /관심시험/.test(bd) && /\-4\.0%/.test(bd), bd.slice(0, 260));
-        await page.click('.boardfilter [data-v=gain]'); await page.waitForTimeout(150);
-        ok('보드 필터: ‘이익 중’으로 바꾸면 손실 종목(기아 −4%)이 빠짐', !/기아/.test(await page.textContent('.board')));
-        await page.click('.boardfilter [data-v=all]'); await page.click('.board .brow:has-text("기아")'); await page.waitForSelector('[data-ladder]');
-        ok('보드의 종목을 누르면 상세(가격 사다리 포함)로 들어감', await page.evaluate(() => SM.app.ui.stockTab === 'held' && /기아/.test(document.querySelector('.stockhead').textContent)));
+        await page.evaluate(() => { const A = SM.app; A.ui.view = 'home'; A.render(); });
+        await page.waitForFunction(() => /매도/.test((document.getElementById('todoSum') || {}).textContent || '') && /매수 후보/.test(document.getElementById('todoSum').textContent), null, { timeout: 30000 });
+        ok('홈은 간단히: 자산 한 장 + 오늘 할 일 요약(매도·매수 건수)만, 전체 주문표·내 종목 카드는 없음', (await page.$('.card.hero')) !== null && (await page.$('#todoCard')) === null && (await page.$('.scards')) === null && /전체 보기/.test(await page.textContent('#todoSum')));
+        await page.click('#todoSum [data-act=stockTab][data-v=rec]'); await page.waitForSelector('#todoCard .todo', { timeout: 30000 });
+        ok('홈 요약의 ‘전체 보기’ → 종목 › 추천 탭에 오늘 할 일 전체(주문표·종목별·전략별)', await page.evaluate(() => SM.app.ui.view === 'stocks' && SM.app.ui.stockTab === 'rec' && !!document.querySelector('#todoCard [data-act=todoView][data-v=strat]')));
         await page.evaluate(() => { SM.app.setBadge(3); SM.app.ui.view = 'pnl'; SM.app.render(); });
         ok('홈 탭 배지(오늘 팔 종목 수)가 화면을 다시 그려도 유지됨', await page.evaluate(() => !!document.querySelector('[data-act=nav][data-v=home][data-badge="3"]')));
         await page.evaluate(() => SM.app.setBadge(0));
-        await page.evaluate(async () => { const A = SM.app; A.btMarketLoad.p = null; await A.btMarketLoad(); A.ui.view = 'home'; A.render(); });
+        await page.evaluate(async () => { const A = SM.app; A.btMarketLoad.p = null; await A.btMarketLoad(); A.ui.view = 'stocks'; A.ui.stockTab = 'rec'; A.render(); });
         await page.waitForSelector('#todoCard .regime', { timeout: 120000 });
         ok('오늘 할 일 위에 시장 국면 한 줄(코스피·코스닥 120일선, 가동 전략 수)이 보임', /120일선/.test(await page.textContent('#todoCard .regime')) && /가동/.test(await page.textContent('#todoCard .regime')));
         await page.evaluate(() => { const A = SM.app; A.ui.view = 'backtest'; A.ui.bt.simTab = 'score'; A.render(); });
@@ -858,7 +857,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           SM.addStrat(st, { id: 'x1', name: '거래량 전략 가', cfg: mk(500, 3) }); SM.addStrat(st, { id: 'x2', name: '거래량 전략 나', cfg: mk(900, 5) });
           const buyDate = d.d[100]; SM.addLot(st, { date: buyDate, qty: 4, price: 120, fx: 1, strats: [{ id: 'x1', name: '거래량 전략 가' }, { id: 'x2', name: '거래량 전략 나' }] }, S.settings);
           const lot = st.lots[0], keep = A.stockDataset; A.stockDataset = async () => ({ name: '가짜', data: d }); window.__keepDS = keep;
-          A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.stockId = st.id; A.render();
+          A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.dTab = 'chart'; A.ui.stockId = st.id; A.render();
           return { id: st.id, lot: lot.id, strats: SM.lotStrats(lot).length, main: lot.strat && lot.strat.id, all: (lot.strats || []).length, buyDate };
         });
         ok('매수 순번에 전략 2개를 체크해 저장하면 대표 전략(첫째)과 전체 목록이 함께 있고 SM.lotStrats 가 둘을 돌려줌', r.strats === 2 && r.main === 'x1' && r.all === 2, r);
@@ -880,8 +879,8 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('‘사진으로 메모에 첨부’: 차트 사진과 자동 사유가 이 매수의 메모(매수 사유)에 저장됨', sh.has && sh.img && sh.why, sh);
         await page.evaluate(async () => { const A = SM.app, S = A.getState(); A.closeModal(); A.stockDataset = window.__keepDS; S.stocks = S.stocks.filter((x) => x.code !== '333333'); A.ui.chartStrat = {}; A.setChartMarks(null); A.save(); A.ui.view = 'home'; A.render(); });
       }
-      { // 여러 전략이 후보로 올린 종목을 누르면 시뮬레이션 차트로 가고, 후보 전략들을 체크해 한 차트에서 겹쳐 봄
-        await page.evaluate(() => { const A = SM.app; A.ui.view = 'home'; A.render(); });
+      { // (전략 설정 화면 안에서) 여러 전략이 후보로 올린 종목을 누르면 시뮬레이션 차트로 가고, 후보 전략들을 체크해 한 차트에서 겹쳐 봄
+        await page.evaluate(() => { const A = SM.app; A.ui.view = 'backtest'; A.render(); });
         await page.evaluate(() => SM.app.handlers.sgOpenSim({ dataset: { code: '003490', sid: 'seed-k-bb', sids: 'seed-k-bb,seed-k-ma20,seed-k-rsi' } }));
         await page.waitForSelector('#chartHost canvas.stockchart', { timeout: 30000 }); await page.waitForSelector('#multiStrat .chip', { timeout: 20000 });
         const m1 = await page.evaluate(() => ({ view: SM.app.ui.view, tab: SM.app.ui.bt.simTab, ds: SM.app.ui.bt.datasetId, chips: [...document.querySelectorAll('#multiChips .chip')].map((b) => b.textContent.trim() + (b.classList.contains('on') ? '*' : '')), prim: document.querySelector('.multiprim select').value, multi: SM.app.ui.bt.multi && SM.app.ui.bt.multi.on.length }));
@@ -945,46 +944,61 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('설정 › 자동 수집 › 실시간 현재가에 ‘앱을 열어 둔 동안 자동 갱신’ 체크와 간격 선택이 있음', await page.evaluate(() => !!document.querySelector('[data-change=liveOn]') && document.querySelector('[data-change=liveSec]').options.length === 4));
         await page.evaluate(() => { const A = SM.app; A.ui.view = 'home'; A.render(); });
       }
-      { // 종목별 탭: 종목 검색 → 전략별 승률·수익 비교
-        await page.evaluate(() => { const A = SM.app; A.ui.view = 'backtest'; A.handlers.simTab({ dataset: { v: 'find' } }); });
+      { // 종목 › 검색: 종목 검색 → 종목 상세(전략 차트) + ‘이 종목에 맞는 전략’(전략별 승률·수익) → 줄을 누르면 차트에 겹쳐 봄
+        await page.evaluate(() => { const A = SM.app; A.ui.view = 'stocks'; A.ui.stockTab = 'find'; A.render(); });
         await page.waitForSelector('#fdQ', { timeout: 20000 });
         await page.fill('#fdQ', '기아'); await page.waitForSelector('#fdSug:not([hidden])', { timeout: 30000 }); await page.waitForTimeout(500);
-        const sugs = await page.$$eval('#fdSug .sug', (a) => a.map((x) => x.innerText)); const hasSug = sugs.some((x) => /000270/.test(x));
-        ok('시뮬레이션 ‘종목별’ 탭에서 종목명을 입력하면 검색 후보(또는 ‘일치하는 종목 없음’)가 나옴', sugs.length > 0 || /일치하는/.test(await page.textContent('#fdSug')), sugs);
-        const tgt = await page.evaluate(async () => { const R = SM.app.ui.bt.repo; await SM.app.btRepoInit(); const w = (R.list || [])[0]; return w ? { code: w.code, name: w.name } : null; });
-        ok('종목별 탭에 쓸 수 있는 자동 수집 종목이 있음', !!tgt, tgt);
-        await page.evaluate((t) => SM.app.handlers.fdPick({ dataset: { code: t.code, name: t.name } }), tgt);
-        await page.waitForSelector('.fdrow, #fdBody .warn', { timeout: 120000 });
-        const fr = await page.evaluate((t) => ({ n: document.querySelectorAll('.fdrow').length, all: SM.app.getState().strategies.filter((q) => q.cfg).length, head: (document.querySelector('.fdhead') || {}).textContent || '', warn: (document.querySelector('#fdBody .warn') || {}).textContent || '' }), tgt);
-        ok('종목을 고르면 저장된 모든 전략의 거래 수·승률·수익이 한 줄씩 나오고 눌러서 차트로 갈 수 있음', fr.n === fr.all && fr.n > 10 && fr.head.includes(tgt.name), fr);
-        { // 외국인·기관 순매수 순위: 하루/5일/20일 · 합산/외국인/기관/동시, 줄을 누르면 그 종목의 전략별 성적
-          await page.evaluate(() => { SM.app.ui.view = 'backtest'; SM.app.ui.bt.simTab = 'find'; SM.app.render(); });
+        const sugs = await page.$$eval('#fdSug .sug', (a) => a.map((x) => x.innerText));
+        ok('종목 › 검색에서 종목명을 입력하면 검색 후보(또는 ‘일치하는 종목 없음’)가 나옴', sugs.length > 0 || /일치하는/.test(await page.textContent('#fdSug')), sugs);
+        { // 외국인·기관 순매수 순위(검색 탭 아래): 하루/5일/20일 · 합산/외국인/기관/동시
           await page.waitForSelector('#rkBody .rkrow', { timeout: 30000 });
           const r1 = await page.evaluate(() => { const rows = [...document.querySelectorAll('#rkBody .rkrow')], get = (r) => r.querySelector('.rkv').textContent; return { n: rows.length, first: rows[0].dataset.name, has: /억/.test(get(rows[0])) }; });
           await page.click('#rkBody [data-act=rkSet][data-k=who][data-v=f]'); await page.click('#rkBody [data-act=rkSet][data-k=days][data-v="1"]'); await page.waitForTimeout(200);
-          const r2 = await page.evaluate(() => { const d = SM.app.ui.bt.rk.data.stocks, k = 'f1', want = d.filter((x) => x.f1 > 0).sort((a, b) => b.f1 - a.f1)[0]; return { first: document.querySelector('#rkBody .rkrow').dataset.name, want: want && want.n, who: SM.app.ui.bt.rk.who, days: SM.app.ui.bt.rk.days }; });
+          const r2 = await page.evaluate(() => { const d = SM.app.ui.bt.rk.data.stocks, want = d.filter((x) => x.f1 > 0).sort((a, b) => b.f1 - a.f1)[0]; return { first: document.querySelector('#rkBody .rkrow').dataset.name, want: want && want.n, who: SM.app.ui.bt.rk.who, days: SM.app.ui.bt.rk.days }; });
           ok('외국인·기관 순매수 순위가 금액(억) 기준으로 나오고, 외국인·하루로 바꾸면 그 기준 1등이 맨 위에 옴', r1.n >= 5 && r1.has && r2.who === 'f' && r2.days === 1 && r2.first === r2.want, { r1, r2 });
           await page.click('#rkBody [data-act=rkSet][data-k=who][data-v=both]'); await page.waitForTimeout(200);
           ok('‘동시 순매수’는 외국인·기관이 모두 순매수인 종목만 보임', await page.evaluate(() => { const d = SM.app.ui.bt.rk.data.stocks, ok1 = new Set(d.filter((x) => x.f1 > 0 && x.i1 > 0).map((x) => x.n)); return [...document.querySelectorAll('#rkBody .rkrow')].every((r) => ok1.has(r.dataset.name)); }));
         }
-        await page.click('.fdrow >> nth=0'); await page.waitForFunction(() => SM.app.ui.view === 'backtest' && /^repo:/.test(SM.app.ui.bt.datasetId) && !!SM.app.ui.bt.strategyId, null, { timeout: 60000 });
-        ok('전략 줄을 누르면 그 종목·전략의 시뮬레이션 차트가 열림', await page.evaluate(() => SM.app.ui.bt.simTab === 'bt'));
-        await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); });
+        const tgt = await page.evaluate(async () => { const R = SM.app.ui.bt.repo; await SM.app.btRepoInit(); const w = (R.list || [])[0]; return w ? { code: w.code, name: w.name } : null; });
+        ok('검색에 쓸 수 있는 자동 수집 종목이 있음', !!tgt, tgt);
+        await page.evaluate((t) => { const A = SM.app, S = A.getState(); S.stocks = S.stocks.filter((x) => x.code !== t.code); A.save(); }, tgt); // 내 종목이 아닌 상태에서 열어 ‘임시 종목’ 확인
+        await page.evaluate((t) => SM.app.handlers.fdPick({ dataset: { code: t.code, name: t.name } }), tgt);
+        await page.waitForSelector('.fitcard .fdrow, .fitcard .warn', { timeout: 120000 });
+        const fr = await page.evaluate((t) => ({ tab: SM.app.ui.stockTab, temp: !!(SM.app.ui.temp && SM.app.ui.temp.code === t.code), dt: SM.app.ui.dTab, saved: SM.app.getState().stocks.some((x) => x.code === t.code), n: document.querySelectorAll('.fitcard .fdrow').length, more: ((document.querySelector('.fitcard [data-act=fitMore]') || {}).textContent || ''), all: SM.app.visibleStrats().filter((q) => q.cfg).length, dock: [...document.querySelectorAll('.dock button')].map((b) => b.dataset.act).join() }), tgt);
+        ok('검색에서 고른 내 종목이 아닌 종목은 저장하지 않는 ‘임시 종목’으로 전략 차트 탭이 열리고, 저장된 전략 전부의 성적이 한 줄씩 나옴', fr.tab === 'temp' && fr.temp && fr.dt === 'chart' && !fr.saved && fr.n === 8 && fr.more.includes(`전체 ${fr.all}개`) && fr.all > 10 && fr.dock === 'tempWatch,tempBuy', fr);
+        await page.click('.fitcard .fdrow:not(.dim) >> nth=0'); await page.waitForFunction(() => !!document.querySelector('#chartStrat .chip.on[data-v]:not([data-v=""])'), null, { timeout: 30000 });
+        const pv = await page.evaluate(() => { const A = SM.app, st = A.curStock(); return { sel: (A.ui.chartStrat[st.id] || []).length, prev: (A.ui.chartPrev[st.id] || []).length, on: document.querySelectorAll('.fitcard .fdrow.on').length, chip: document.querySelector('#chartStrat .chip.on[data-v]:not([data-v=""])').textContent }; });
+        ok('‘이 종목에 맞는 전략’ 줄을 누르면 그 전략이 차트에 미리보기로 겹쳐지고 줄이 선택 표시됨', pv.sel === 1 && pv.prev === 1 && pv.on === 1 && /미리보기/.test(pv.chip), pv);
+        await page.click('.dock [data-act=tempWatch]'); await page.waitForTimeout(300);
+        const wv = await page.evaluate((t) => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === t.code); return { tab: A.ui.stockTab, watch: st && st.watch, strats: st ? (st.strats || []).filter((q) => q.cfg).length : 0, temp: A.ui.temp }; }, tgt);
+        ok('‘관심에 넣기’를 누르면 관심 종목으로 저장되고 미리 본 전략이 연결됨', wv.tab === 'watch' && wv.watch === true && wv.strats === 1 && !wv.temp, wv);
+        await page.evaluate((t) => { const A = SM.app, S = A.getState(); S.stocks = S.stocks.filter((x) => x.code !== t.code); A.save(); A.ui.view = 'home'; A.render(); }, tgt);
       }
       { // 화면 정리: 계산기는 아래 메뉴에서 빠지고 설정 › 도구로, 시뮬레이션의 날짜별 신호·가상 매매는 ‘기타’ 뒤로(기능·기록은 그대로)
         await page.evaluate(() => { const A = SM.app; A.ui.view = 'home'; A.render(); });
         const nav = await page.evaluate(() => [...document.querySelectorAll('.nav-bottom button')].map((b) => b.textContent.trim()));
-        ok('아래 메뉴는 5개(홈·종목·손익·시뮬레이션·설정), 계산기는 메뉴에서 빠짐', nav.join() === '홈,종목,손익,시뮬레이션,설정', nav);
+        ok('아래 메뉴는 4개(홈·종목·손익·설정): 시뮬레이션·계산기는 메뉴에서 빠짐', nav.join() === '홈,종목,손익,설정', nav);
         await page.evaluate(() => { const A = SM.app; A.ui.view = 'settings'; A.ui.setTab = 'tools'; A.render(); });
         await page.click('[data-act=nav][data-v=calc]'); await page.waitForSelector('[data-calc]', { state: 'attached' });
         ok('설정 › 도구에서 평단가 계산기가 열리고 계산 입력칸이 그대로 있음(제목 ‘계산기’)', /계산기/.test(await page.textContent('h1.ptitle')) && (await page.$$('[data-calc]')).length > 3);
-        await page.evaluate(() => { const A = SM.app; A.ui.bt.simMore = false; A.ui.bt.simTab = 'bt'; A.ui.view = 'backtest'; A.render(); });
-        const t1 = await page.evaluate(() => [...document.querySelectorAll('.grpseg [data-act=simTab], .grpseg [data-act=simMore]')].map((b) => b.textContent.trim()));
-        ok('시뮬레이션 탭: 백테스트·종목별·따라하기·성적표와 ‘기타 ▾’만 보임', t1.join() === '백테스트,종목별,따라하기,성적표,기타 ▾', t1);
-        await page.click('[data-act=simMore]'); const t2 = await page.evaluate(() => [...document.querySelectorAll('.grpseg [data-act=simTab]')].map((b) => b.textContent.trim()));
-        ok('‘기타’를 누르면 날짜별 신호·가상 매매가 나타남', t2.join() === '백테스트,종목별,따라하기,성적표,날짜별 신호,가상 매매', t2);
-        await page.click('[data-act=simTab][data-v=paper]'); ok('가상 매매 현황 화면도 그대로 열림', (await page.$('.grpseg [data-act=simTab][data-v=paper].on')) !== null);
-        await page.evaluate(() => { const A = SM.app; A.ui.bt.simMore = false; A.ui.bt.simTab = 'bt'; A.ui.view = 'home'; A.render(); });
+        await page.evaluate(() => { const A = SM.app; A.ui.view = 'settings'; A.ui.setTab = 'strat'; A.render(); });
+        const ent = await page.evaluate(() => [...document.querySelectorAll('[data-act=openSim]')].map((b) => b.dataset.v).join());
+        ok('설정 › 전략: 전략 편집·가상 매매·따라하기·성적표·날짜별 신호 입구가 있음', ent === 'bt,paper,follow,score,sig', ent);
+        await page.click('[data-act=openSim][data-v=paper]'); await page.waitForSelector('.backbar');
+        const t1 = await page.evaluate(() => ({ tabs: [...document.querySelectorAll('.grpseg [data-act=simTab]')].map((b) => b.textContent.trim()).join(), on: (document.querySelector('.grpseg [data-act=simTab].on') || {}).dataset.v, nav: (document.querySelector('.nav-bottom .on') || {}).dataset.v }));
+        ok('입구를 누르면 그 탭(가상 매매)으로 열리고, 탭 5개가 모두 보이며 아래 메뉴는 ‘설정’이 켜져 있음', t1.tabs === '백테스트,따라하기,성적표,날짜별 신호,가상 매매' && t1.on === 'paper' && t1.nav === 'settings', t1);
+        await page.click('.backbar [data-act=goSettings]'); ok('‘‹ 설정 › 전략’을 누르면 설정의 전략 탭으로 돌아옴', await page.evaluate(() => SM.app.ui.view === 'settings' && SM.app.ui.setTab === 'strat'));
+        { // 불필요 전략 숨김: 지우지 않고 목록·후보에서만 뺌. 내 기록에 쓰인 전략은 잠금
+          const h0 = await page.evaluate(() => { const A = SM.app, S = A.getState(), st = SM.newStock({ name: '잠금시험', code: '444444', market: 'KR' }); SM.addLot(st, { date: '2026-11-01', qty: 1, price: 1000, fx: 1, strat: { id: 'seed-k-bb', name: '볼린저' } }, S.settings); S.stocks.push(st); A.save(); A.render(); return S.strategies.length; });
+          await page.click('[data-act=stratHideRec]'); await page.waitForTimeout(500);
+          const h1 = await page.evaluate(() => { const A = SM.app, S = A.getState(); return { hid: S.settings.hiddenStrats.length, all: S.strategies.length, vis: A.visibleStrats().length, caut: S.strategies.filter((x) => x.folder === SM.CAUTION_FOLDER).every((x) => A.isHiddenStrat(x)), lock: !!document.querySelector('[data-change=stratShow][data-id="seed-k-bb"]:disabled') }; });
+          ok('‘추천대로 숨기기’: 비용에 약한 전략이 숨겨지고(지워지지 않음), 내 기록에 쓰인 전략은 스위치가 잠김', h1.hid >= 1 && h1.all === h0 && h1.vis === h1.all - h1.hid && h1.caut && h1.lock, h1);
+          await page.evaluate(() => document.querySelectorAll('#stratHide details').forEach((d) => { d.open = true; }));
+          const sw = await page.$('[data-change=stratShow]:not(:disabled):checked'); const sid = await sw.evaluate((e) => e.dataset.id); await sw.click(); await page.waitForTimeout(200);
+          ok('스위치를 끄면 그 전략이 숨김에 추가되고 전략 고르기 목록에서 빠짐(‘숨긴 전략도 보기’로 다시 볼 수 있음)', await page.evaluate((id) => { const A = SM.app; if (!A.getState().settings.hiddenStrats.includes(id)) return false; A.ui.view = 'backtest'; A.ui.bt.simTab = 'bt'; A.render(); A.handlers.btStratOpen(); const n1 = !document.querySelector(`.spsheet [data-id="${id}"]`); A.handlers.btShowHidden(); const n2 = !!document.querySelector(`.spsheet [data-id="${id}"]`); A.handlers.btShowHidden(); A.closeModal(); return n1 && n2; }, sid));
+          await page.evaluate(() => { const A = SM.app, S = A.getState(); S.settings.hiddenStrats = []; S.stocks = S.stocks.filter((x) => x.code !== '444444'); A.save(); });
+        }
+        await page.evaluate(() => { const A = SM.app; A.ui.bt.simTab = 'bt'; A.ui.view = 'home'; A.render(); });
       }
       { // 매도 목록 확대·추가 매수 표시·매수/매도 동시 신호·홈 배지(매도 파랑 · 매수 빨강)
         const r = await page.evaluate(() => {
@@ -995,7 +1009,8 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           return { a: la.map((l) => l.qty + (l.untagged ? 'u' : '')).join(), b: lb.map((l) => l.qty + (l.untagged ? 'u' : '')).join(), oldB: old.length };
         });
         ok('매도 후보 평가: 전략 기록이 없는 매수분도 전략이 여럿이어도 포함되고(전략 가: 기록 10주+미기록 5주), 기록이 다른 전략의 매수분은 빠짐(전략 나: 미기록 5주만)', r.a === '10,5u' && r.b === '5u' && r.oldB === 0, r);
-        await page.evaluate(() => { const A = SM.app; A.todo.res = { date: '2026-12-02', sells: [{ id: A.getState().stocks.find((x) => x.code === '222222').id, sid: 'sa', loose: true, name: '신호시험', sname: '전략 가', text: '시험 매도', qty: 15, close: 900, avg: 1030 }], rawBuys: [{ code: '222222', name: '신호시험', close: 900, sid: 'sa', sname: '전략 가', qtyShown: 3 }], sheet: { buys: [], skipped: [], remaining: null }, blockedN: 0, uniN: 0 }; A.todo.at = Date.now(); A.todo.view = 'sheet'; A.ui.view = 'home'; A.render(); });
+        await page.waitForFunction(() => !SM.app.todo.busy, null, { timeout: 120000 }); // 앞의 계산이 끝난 뒤 가짜 결과를 넣음
+        await page.evaluate(() => { const A = SM.app; A.todo.res = { date: '2026-12-02', sells: [{ id: A.getState().stocks.find((x) => x.code === '222222').id, sid: 'sa', loose: true, name: '신호시험', sname: '전략 가', text: '시험 매도', qty: 15, close: 900, avg: 1030 }], rawBuys: [{ code: '222222', name: '신호시험', close: 900, sid: 'sa', sname: '전략 가', qtyShown: 3 }], sheet: { buys: [], skipped: [], remaining: null }, blockedN: 0, uniN: 0 }; A.todo.at = Date.now(); A.todo.view = 'sheet'; A.ui.view = 'stocks'; A.ui.stockTab = 'rec'; A.render(); });
         await page.waitForSelector('#todoCard .sitem');
         const tt = await page.textContent('#todoCard');
         ok('오늘 할 일: 보유 종목의 매수 후보에 ‘추가 매수’ 표시, 같은 종목의 매도 줄에 ‘매수 신호도 있음’, 매수 줄에 ‘매도 신호도 있음’, 전략 기록 없는 매수분 포함 안내', /추가 매수/.test(tt) && /매수\(추가\) 신호도 있음/.test(tt) && /매도 신호도 있음/.test(tt) && /전략 기록이 없는 매수분 포함/.test(tt), tt.slice(0, 400));
@@ -1058,7 +1073,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('5일 급락 전략은 기본 제공·종목에 붙인 복사본 모두 하락 추세 조건이 빠짐', r.dip === 0 && r.dipSeed === 0, r);
       }
       { // 전략별 오늘 후보: 전략 고르기 → 한도 입력 저장 → 매수·매도 후보
-        await page.evaluate(() => { const A = SM.app, S = A.getState(); S.settings.candSid = ''; S.stratLimits = {}; A.save(); A.todo.view = 'stock'; A.ui.view = 'home'; A.render(); window.scrollTo(0, 0); });
+        await page.evaluate(() => { const A = SM.app, S = A.getState(); S.settings.candSid = ''; S.stratLimits = {}; A.save(); A.todo.view = 'stock'; A.ui.view = 'stocks'; A.ui.stockTab = 'rec'; A.render(); window.scrollTo(0, 0); });
         await page.waitForSelector('#candCard [data-act=candPick]');
         await page.waitForFunction(() => /시뮬레이션\(차트의 B·S\)이 오늘 종가 기준|신호가 난 전략이 없습니다|계산하는 중|읽지 못했습니다/.test((document.getElementById('candCard') || {}).textContent || ''), null, { timeout: 60000 });
         ok('홈의 ‘전략별 오늘 후보’ 카드가 전략마다 시뮬레이션 기준 매수·매도 후보를 보여 줌', /전략별 오늘 후보/.test(await page.textContent('#candCard')) && (await page.$('#candCard [data-act=candPick]')) !== null);
@@ -1131,7 +1146,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
 
   /* 5) 차트 */
   { const { ctx, page, errs } = await open(); await addStocks(page);
-    await page.evaluate(() => { const A = SM.app; A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.stockId = A.getState().stocks[0].id; A.render(); });
+    await page.evaluate(() => { const A = SM.app; A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.dTab = 'chart'; A.ui.stockId = A.getState().stocks[0].id; A.render(); });
     await page.waitForSelector('canvas.stockchart', { timeout: 10000 }); await page.waitForFunction((d) => document.querySelector('#chartRead').textContent.includes(d), F.last);
     const painted = await page.evaluate(() => { const c = document.querySelector('canvas.stockchart'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n / (d.length / 4); });
     ok('차트가 그려지고 수급·거래량 패널 포함(높이)', painted > 0.05 && (await page.$eval('canvas.stockchart', (c) => c.clientHeight)) > 500, painted);
@@ -1148,7 +1163,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.click('[data-act=chartFull]'); ok('전체 화면 모드', await page.$eval('#chartCard', (e) => e.classList.contains('chart-full'))); await page.keyboard.press('Escape'); await page.waitForTimeout(100); ok('Esc로 전체 화면 닫힘', !(await page.$eval('#chartCard', (e) => e.classList.contains('chart-full'))));
     ok('5) 오류 없음', errs.length === 0, errs); await ctx.close(); }
   { const { ctx, page, errs } = await open(); await addStocks(page); // 종목 화면: 매수 B · 매도 S 표시
-    await page.evaluate(() => { const A = SM.app, S = A.getState(), k = S.stocks[0], set = S.settings, lot = k.lots[0], c = SM.computeSale(k, [{ lotId: lot.id, qty: 4 }], { price: 26000, date: '2026-10-20' }, set); SM.recordSale(k, c); A.save(); A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.stockId = k.id; A.render(); });
+    await page.evaluate(() => { const A = SM.app, S = A.getState(), k = S.stocks[0], set = S.settings, lot = k.lots[0], c = SM.computeSale(k, [{ lotId: lot.id, qty: 4 }], { price: 26000, date: '2026-10-20' }, set); SM.recordSale(k, c); A.save(); A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.dTab = 'chart'; A.ui.stockId = k.id; A.render(); });
     await page.waitForSelector('canvas.stockchart', { timeout: 10000 }); await page.waitForTimeout(600);
     const sl = await page.evaluate(() => SM.app._chart().state.cfg.sells);
     ok('종목 차트에 매도 기록이 전달됨(매도일·가격·손익)', sl.length === 1 && sl[0].date === '2026-10-20' && sl[0].price === 26000 && sl[0].qty === 4 && sl[0].pnl > 0 && sl[0].cost > 0, sl);
@@ -1174,7 +1189,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
       await page.click('[data-chartopt=events]').catch(() => {}); }
     ok('7-1) 오류 없음', errs.length === 0, errs); await ctx.close(); }
   { const { ctx, page, errs } = await open(); await addStocks(page); // 영업이익 패널(DART 분기 실적)
-    await page.evaluate(() => { const A = SM.app; A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.stockId = A.getState().stocks[0].id; A.render(); });
+    await page.evaluate(() => { const A = SM.app; A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.dTab = 'chart'; A.ui.stockId = A.getState().stocks[0].id; A.render(); });
     await page.waitForSelector('canvas.stockchart', { timeout: 10000 }); await page.waitForFunction(() => /실적\(DART\)/.test(document.querySelector('#chartMsg').textContent), null, { timeout: 10000 }); await page.waitForTimeout(800);
     const hWith = await page.$eval('canvas.stockchart', (c) => c.clientHeight);
     ok('종목 화면 차트 옆에 종목 이름·코드', /대한항공/.test(await page.textContent('#chartName')) && /003490/.test(await page.textContent('#chartName')), await page.textContent('#chartName'));
@@ -1198,7 +1213,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('영업이익 끄기: 영업이익·증감 패널이 빠져 차트가 낮아지고 버튼이 꺼진 표시', hOff < hWith && !(await pOn('earn')) && !(await page.textContent('#chartRead')).includes('공시 20'), [hWith, hOff]);
     await page.click('[data-act=chartPanel][data-v=vol]'); await page.waitForTimeout(150); const hNoVol = await hgt(); ok('거래량 끄기: 차트가 낮아짐', hNoVol < hOff && !(await pOn('vol')), [hOff, hNoVol]);
     await page.click('[data-act=chartPanel][data-v=flow]'); await page.waitForTimeout(150); const hNoFlow = await hgt(); ok('수급 끄기: 차트가 더 낮아짐', hNoFlow < hNoVol && !(await pOn('flow')), [hNoVol, hNoFlow]);
-    await page.reload(); await page.waitForSelector('#app'); await page.evaluate(() => { const A = SM.app; A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.stockId = A.getState().stocks[0].id; A.render(); });
+    await page.reload(); await page.waitForSelector('#app'); await page.evaluate(() => { const A = SM.app; A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.dTab = 'chart'; A.ui.stockId = A.getState().stocks[0].id; A.render(); });
     await page.waitForSelector('canvas.stockchart', { timeout: 10000 }); await page.waitForTimeout(400);
     ok('꺼 둔 설정이 새로고침 뒤에도 유지(세 패널 모두 꺼짐)', !(await pOn('flow')) && !(await pOn('vol')) && !(await pOn('earn')) && (await hgt()) === hNoFlow, await hgt());
     for (const v of ['flow', 'vol', 'earn']) await page.click(`[data-act=chartPanel][data-v=${v}]`); await page.waitForTimeout(200);
@@ -1206,7 +1221,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.evaluate(() => { document.querySelector('.chartopts').open = true; }); await page.check('[data-chartopt=earnStep]'); await page.waitForTimeout(150); ok('계단형 선택(설정에 저장)', (await page.evaluate(() => SM.app._chartPrefs().earnStep)) === true); await page.uncheck('[data-chartopt=earnStep]');
     ok('5c) 오류 없음', errs.length === 0, errs); await ctx.close(); }
   { const { ctx, page } = await open(); await page.route('**/data/status.json*', (r) => r.fulfill({ json: { updatedAt: new Date().toISOString(), keys: {}, stocks: { '003490': { prices: { ok: true, last: F.last, close: F.close }, flow: { ok: true, last: F.last } } } } })); // 재무(DART) 미수집
-    await addStocks(page); await page.evaluate(() => { SM.app.collectInit(true); const A = SM.app; A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.stockId = A.getState().stocks[0].id; A.render(); });
+    await addStocks(page); await page.evaluate(() => { SM.app.collectInit(true); const A = SM.app; A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.dTab = 'chart'; A.ui.stockId = A.getState().stocks[0].id; A.render(); });
     await page.waitForSelector('canvas.stockchart', { timeout: 10000 }); await page.waitForFunction(() => /영업이익 패널 없음/.test(document.querySelector('#chartMsg').textContent), null, { timeout: 10000 }); ok('DART 재무가 없는 종목은 영업이익 패널 없이 안내 문구', true); await ctx.close(); }
   { const { ctx, page, errs } = await open(); // 관심 종목에도 차트가 나와야 함(보유 종목 전용으로 잘못 들어간 적이 있어 확인)
     await page.evaluate(() => { const A = SM.app, S = A.getState(); const w = SM.newStock({ name: '대한항공', code: '003490', market: 'KR', watch: true }); S.stocks.push(w); A.ui.view = 'stocks'; A.ui.stockTab = 'watch'; A.ui.stockId = w.id; A.save(); A.render(); });
@@ -1214,7 +1229,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('관심 종목 화면에도 차트(수급 패널 포함)', (await page.$eval('canvas.stockchart', (c) => c.clientHeight)) > 500 && /외국인/.test(await page.textContent('#chartRead')));
     ok('관심 종목 차트는 평단선·매수 순번 없이 표시', (await page.evaluate(() => document.querySelector('#chartHost').parentElement.querySelectorAll('.chartread').length)) === 1);
     ok('5b) 오류 없음', errs.length === 0, errs); await ctx.close(); }
-  { const { ctx, page } = await open(420, 900, { noData: true }); await addStocks(page); await go(page, 'stocks', { stockTab: 'held' }); await page.waitForSelector('#chartMsg');
+  { const { ctx, page } = await open(420, 900, { noData: true }); await addStocks(page); await go(page, 'stocks', { stockTab: 'held', dTab: 'chart' }); await page.waitForSelector('#chartMsg');
     await page.waitForFunction(() => /가격 데이터가 없습니다/.test(document.getElementById('chartMsg').textContent), null, { timeout: 8000 }).catch(() => {}); ok('가격 데이터가 없으면 안내 문구', /가격 데이터가 없습니다/.test(await page.textContent('#chartMsg'))); await ctx.close(); }
 
   /* 6) 배당 기록 + 손익 화면 */
@@ -1240,6 +1255,33 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await go(page, 'settings', { setTab: 'auto' }); await page.waitForSelector('#issueBtn');
     const u = new URL(await page.getAttribute('#issueBtn', 'href')); ok('수집 대상 반영 버튼: GitHub 새 이슈 주소와 미리 채운 목록', u.pathname.endsWith('/issues/new') && u.searchParams.get('title') === '수집 대상 반영' && u.searchParams.get('body').includes('"003490"'));
     ok('7) 오류 없음', errs.length === 0, errs); await ctx.close(); }
+
+  /* 8) 종목 상세 3탭 · 엄지 버튼(아래 고정) · 가상 매매 흐름 · PC 배치 */
+  { const { ctx, page, errs } = await open(412, 915); const id = await addStocks(page); await go(page, 'stocks', { stockTab: 'held', stockId: id });
+    const t = await page.evaluate(() => ({ tabs: [...document.querySelectorAll('.dtabs button')].map((b) => b.textContent.trim() + (b.classList.contains('on') ? '*' : '')).join(), dock: [...document.querySelectorAll('.dock button')].map((b) => b.dataset.act).join(), pos: getComputedStyle(document.querySelector('.dock')).position, nav: [...document.querySelectorAll('.nav-bottom button')].length }));
+    ok('보유 종목 상세: 매매·보유(기본)/전략 차트/투자정보 3탭, 아래 고정 매수·매도 버튼, 아래 메뉴 4개', t.tabs === '매매·보유*,전략 차트,투자정보' && t.dock === 'addLot,openSell' && t.pos === 'fixed' && t.nav === 4, t);
+    const b = await page.evaluate(() => { const d = document.querySelector('.dock').getBoundingClientRect(), n = document.querySelector('.nav-bottom').getBoundingClientRect(); return { dockBottom: Math.round(d.bottom), navTop: Math.round(n.top), h: Math.round(d.height) }; });
+    ok('S23 Ultra 크기(412×915): 매수·매도 버튼이 아래 메뉴 바로 위, 엄지 닿는 곳에 있고 충분히 큼(44px 이상)', Math.abs(b.dockBottom - b.navTop) <= 2 && b.h >= 60, b);
+    await page.click('.dtabs [data-v=info]'); ok('투자정보 탭: 공시·뉴스·재무와 메모가 있음', (await page.$('details[data-sec=auto]')) !== null && (await page.$('details[data-sec=memo]')) !== null && (await page.$('[data-ladder]')) === null);
+    // 관심 종목: 가상 매수가 맨 위 + 아래 버튼, 가격은 최근 종가로 채워짐
+    const wid = await page.evaluate(() => { const A = SM.app, S = A.getState(), w = SM.newStock({ name: '가상시험', code: '555555', market: 'KR', watch: true }); w.price = 12340; S.stocks.push(w); A.save(); A.ui.stockTab = 'watch'; A.ui.stockId = w.id; A.ui.dTab = 'trade'; A.render(); return w.id; });
+    const w1 = await page.evaluate(() => ({ dock: [...document.querySelectorAll('.dock button')].map((b) => b.dataset.act).join(), first: (document.querySelector('.dpane > *') || {}).dataset.sec }));
+    ok('관심 종목: 아래 버튼이 ‘가상 매수 · 실제 매수 기록’, 매매 탭 맨 위가 가상 매매', w1.dock === 'paperBuy,addLot' && w1.first === 'paper', w1);
+    await page.click('.dock [data-act=paperBuy]'); await page.waitForSelector('#mform [name=qty]');
+    ok('가상 매수 창: 매수가가 최근 종가로 채워져 있어 수량만 넣으면 됨', (await page.inputValue('#mform [name=price]')).replace(/,/g, '') === '12340');
+    await page.fill('#mform [name=qty]', '3'); await page.click('#mform button[type=submit]'); await page.waitForTimeout(300);
+    ok('수량만 넣고 저장하면 가상 매수 1건(실제 보유는 그대로 관심)', await page.evaluate((i) => { const w = SM.app.getState().stocks.find((x) => x.id === i); return w.paper.lots.length === 1 && w.paper.lots[0].qty === 3 && w.watch === true && w.lots.length === 0; }, wid));
+    await page.click('[data-act=paperSell]'); await page.waitForSelector('#sPrice');
+    ok('가상 매도 창: 매도가도 최근 종가로 채워짐', /12,?340/.test(await page.evaluate(() => (document.getElementById('sPrice') || {}).value || '')));
+    await page.evaluate(() => SM.app.closeModal());
+    ok('8) 오류 없음(휴대폰)', errs.length === 0, errs); await ctx.close(); }
+  { const { ctx, page, errs } = await open(1440, 900); const id = await addStocks(page); await go(page, 'stocks', { stockTab: 'held', stockId: id, dTab: 'chart' }); await page.waitForSelector('canvas.stockchart', { timeout: 10000 });
+    const r = await page.evaluate(() => { const d = document.querySelector('.dock'), t = document.querySelector('.dtabs'), c = document.getElementById('chartCard').getBoundingClientRect(), db = d.getBoundingClientRect(); return { pos: getComputedStyle(d).position, inBar: !!d.closest('.dbar'), sameRow: Math.abs(db.top - t.getBoundingClientRect().top) < 20, overChart: db.bottom > c.top && db.top < c.bottom }; });
+    ok('PC(1440×900): 매수·매도 버튼은 탭 줄 오른쪽에 붙어 있고 차트를 가리지 않음', r.pos === 'static' && r.inBar && r.sameRow && !r.overChart, r);
+    await go(page, 'home'); await page.waitForSelector('#todoSum');
+    const h = await page.evaluate(() => { const a = document.querySelector('.hero').getBoundingClientRect(), b = document.getElementById('todoSum').getBoundingClientRect(); return { side: Math.abs(a.top - b.top) < 4 && b.left > a.right - 2 }; });
+    ok('PC 홈: 자산 카드와 오늘 할 일 요약이 나란히 두 칸', h.side, h);
+    ok('8) 오류 없음(PC)', errs.length === 0, errs); await ctx.close(); }
 
   await browser.close(); srv.close();
   console.log(`\n${pass} passed${fail ? ', ' + fail + ' failed' : ''}`);

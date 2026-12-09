@@ -38,7 +38,7 @@
       /* 2) 카드 안 설명 문단(p.hint, 버튼·링크가 없는 것) → 제목 옆 ? (경고 .warn 은 그대로 둠) */
       c.querySelectorAll('p.hint:not(.warn):not(.hq):not(.keep)').forEach((p) => { if (p.closest('details') || p.querySelector('button,a,input,select,textarea,details,table,ul,ol')) return; if (p.closest('section.card') !== c) return; const full = p.textContent.replace(/\s+/g, ' ').trim(); if (!full) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'qm'; b.setAttribute('data-act', 'qm'); b.setAttribute('aria-label', '설명 보기'); b.dataset.t = full; b.textContent = '?'; h.appendChild(b); p.remove(); });
       /* 3) 접기/펼치기 */
-      if (!h.querySelector('.cfold')) {
+      if (!h.querySelector('.cfold') && !c.classList.contains('nofold')) {
         const key = view + ':' + titleOf(h), mem = foldMem(); const folded = key in mem ? !!mem[key] : FOLD_DEFAULT.test(titleOf(h));
         const b = document.createElement('button'); b.type = 'button'; b.className = 'cfold'; b.setAttribute('data-act', 'cfold'); b.dataset.k = key; b.setAttribute('aria-label', '접기/펼치기'); b.textContent = '▾';
         h.appendChild(b); c.classList.add('foldable'); c.classList.toggle('folded', folded); b.setAttribute('aria-expanded', String(!folded));
