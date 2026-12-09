@@ -51,6 +51,7 @@
   D.stats = { local: 0, full: 0, offline: 0, bars: 0 };
   let persistAsked = false;
   D.recent = (force) => memo('recent', () => get('data/recent.json'), force);
+  D.rank = (force) => memo('rank', () => get('data/rank.json'), force); // 외국인·기관 순매수 순위 재료(tools/rank.js)
   async function deltaGet(rel) {
     if (!persistAsked) { persistAsked = true; try { if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* 선택 */ } }
     const rec = await D.recent(), part = rec && rec.files && rec.files[rel];

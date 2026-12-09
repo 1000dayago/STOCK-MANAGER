@@ -899,6 +899,16 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           ok('차트의 전략 B·S 원에 마우스를 올리면 가격·정보 말풍선이 뜨고, 벗어나면 사라짐', !!pt2 && /원|매수|매도/.test(hov || '') && gone === true, { pt, hov, gone });
           const lpOk = pt2 && await page.evaluate(async (p) => { const cv = document.querySelector('canvas.stockchart'), rr = cv.getBoundingClientRect(); if (!SM.app.chartHits().some((q) => q.tip && Math.hypot(rr.left + q.x - p.x, rr.top + q.y - p.y) < 6)) SM.app.chartHits().push({ x: p.x - rr.left, y: p.y - rr.top, r: 12, tip: { t: '시험 원', c: '#2563eb', l: ['매수가 1,000원'] } }); const mk = (type, id) => new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: p.x, clientY: p.y, bubbles: true, isPrimary: true }); cv.dispatchEvent(mk('pointerdown', 7)); await new Promise((r) => setTimeout(r, 700)); const shown = !!document.querySelector('.chtip'); cv.dispatchEvent(mk('pointerup', 7)); await new Promise((r) => setTimeout(r, 100)); const kept = !!document.querySelector('.chtip'); cv.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 8, pointerType: 'touch', clientX: 3, clientY: 3, bubbles: true, isPrimary: true })); cv.dispatchEvent(new PointerEvent('pointerup', { pointerId: 8, pointerType: 'touch', clientX: 3, clientY: 3, bubbles: true, isPrimary: true })); const closed = !document.querySelector('.chtip'); return { shown, kept, closed }; }, pt2);
           ok('터치로 원을 0.45초 이상 누르면 말풍선이 뜨고 손을 떼도 유지되며 다른 곳을 누르면 닫힘', !!lpOk && lpOk.shown && lpOk.kept && lpOk.closed, lpOk);
+          { // 내일 점선 원 말풍선의 ‘기록’ 버튼: 누르면 보유 매수 확인 창이 열림(바로 기록되지는 않음)
+            const bp = await page.evaluate(() => { const cv = document.querySelector('canvas.stockchart'), r = cv.getBoundingClientRect(); const h = { x: 150, y: 150, r: 12, tip: { t: '내일 매수 예상 · 시험', c: '#d97706', l: ['예상 체결가'], a: { k: 'buy', sid: SM.app.getState().strategies.find((q) => q.cfg).id, qty: 3, px: 1000, label: '+ 보유 매수 기록' } } }; SM.app.chartHits().push(h); return { x: r.left + 150, y: r.top + 150 }; });
+            await page.mouse.move(bp.x, bp.y); await page.waitForSelector('.chtip .chtip-btn', { timeout: 5000 });
+            await page.mouse.move(bp.x, bp.y - 30); await page.waitForTimeout(100); // 원에서 벗어나도 말풍선으로 옮겨갈 틈이 있음
+            const still = await page.evaluate(() => !!document.querySelector('.chtip .chtip-btn'));
+            await page.click('.chtip .chtip-btn'); await page.waitForTimeout(400);
+            const opened = await page.evaluate(() => { const m = document.getElementById('modal-root'); return !!(m && m.children.length) && /매수|가격|수량/.test(m.textContent); });
+            ok('말풍선의 ‘+ 보유 매수 기록’ 버튼을 누르면 매수 기록 창이 열림(원에서 말풍선으로 마우스를 옮겨도 유지)', still && opened, { still, opened });
+            await page.evaluate(() => { if (SM.app.closeModal) SM.app.closeModal(); });
+          }
         }
         await page.click('#multiChips .chip:not(.on), #multiChips .chip.on >> nth=1'); await page.waitForTimeout(500);
         ok('주 전략이 아닌 칩을 누르면 그 전략만 꺼지고(체크 토글) 겹침 목록이 주 전략 포함 2개로 줄어듦', await page.evaluate(() => SM.app.getBtStrats().length === 2 && SM.app.ui.bt.multi.on.length === 2));
@@ -947,6 +957,16 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.waitForSelector('.fdrow, #fdBody .warn', { timeout: 120000 });
         const fr = await page.evaluate((t) => ({ n: document.querySelectorAll('.fdrow').length, all: SM.app.getState().strategies.filter((q) => q.cfg).length, head: (document.querySelector('.fdhead') || {}).textContent || '', warn: (document.querySelector('#fdBody .warn') || {}).textContent || '' }), tgt);
         ok('종목을 고르면 저장된 모든 전략의 거래 수·승률·수익이 한 줄씩 나오고 눌러서 차트로 갈 수 있음', fr.n === fr.all && fr.n > 10 && fr.head.includes(tgt.name), fr);
+        { // 외국인·기관 순매수 순위: 하루/5일/20일 · 합산/외국인/기관/동시, 줄을 누르면 그 종목의 전략별 성적
+          await page.evaluate(() => { SM.app.ui.view = 'backtest'; SM.app.ui.bt.simTab = 'find'; SM.app.render(); });
+          await page.waitForSelector('#rkBody .rkrow', { timeout: 30000 });
+          const r1 = await page.evaluate(() => { const rows = [...document.querySelectorAll('#rkBody .rkrow')], get = (r) => r.querySelector('.rkv').textContent; return { n: rows.length, first: rows[0].dataset.name, has: /억/.test(get(rows[0])) }; });
+          await page.click('#rkBody [data-act=rkSet][data-k=who][data-v=f]'); await page.click('#rkBody [data-act=rkSet][data-k=days][data-v="1"]'); await page.waitForTimeout(200);
+          const r2 = await page.evaluate(() => { const d = SM.app.ui.bt.rk.data.stocks, k = 'f1', want = d.filter((x) => x.f1 > 0).sort((a, b) => b.f1 - a.f1)[0]; return { first: document.querySelector('#rkBody .rkrow').dataset.name, want: want && want.n, who: SM.app.ui.bt.rk.who, days: SM.app.ui.bt.rk.days }; });
+          ok('외국인·기관 순매수 순위가 금액(억) 기준으로 나오고, 외국인·하루로 바꾸면 그 기준 1등이 맨 위에 옴', r1.n >= 5 && r1.has && r2.who === 'f' && r2.days === 1 && r2.first === r2.want, { r1, r2 });
+          await page.click('#rkBody [data-act=rkSet][data-k=who][data-v=both]'); await page.waitForTimeout(200);
+          ok('‘동시 순매수’는 외국인·기관이 모두 순매수인 종목만 보임', await page.evaluate(() => { const d = SM.app.ui.bt.rk.data.stocks, ok1 = new Set(d.filter((x) => x.f1 > 0 && x.i1 > 0).map((x) => x.n)); return [...document.querySelectorAll('#rkBody .rkrow')].every((r) => ok1.has(r.dataset.name)); }));
+        }
         await page.click('.fdrow >> nth=0'); await page.waitForFunction(() => SM.app.ui.view === 'backtest' && /^repo:/.test(SM.app.ui.bt.datasetId) && !!SM.app.ui.bt.strategyId, null, { timeout: 60000 });
         ok('전략 줄을 누르면 그 종목·전략의 시뮬레이션 차트가 열림', await page.evaluate(() => SM.app.ui.bt.simTab === 'bt'));
         await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); });

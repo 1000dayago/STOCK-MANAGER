@@ -1511,7 +1511,7 @@
     const ms = await Promise.all(sel.map((sid) => A.chartStratMarks(st, sid))); const el2 = document.getElementById('chartStrat'); if (!el2 || el2.dataset.cs !== st.id || selOf(st).join('|') !== key) return;
     const nx = el2.querySelector('.chartnext'); A.fillCycles(st, sel.map((sid, i) => ({ sid, m: ms[i] })));
     const okList = sel.map((sid, i) => ({ sid, m: ms[i], col: STRAT_COLS[i] })).filter((x) => x.m && !x.m.err);
-    A.setChartMarks(okList.length ? { stockId: st.id, list: okList.map((x) => ({ bf: ((stratBrief(x.sid, x.m.tomorrow === 'S' ? 'exit' : '') || {}).short) || '', tmQty: x.m.buy ? x.m.buy.qty : 0, tmText: x.m.sell ? x.m.sell.text : '', no: sel.indexOf(x.sid) + 1, sid: x.sid, name: shortName({ name: (list.find((q) => (q.id || '') === x.sid) || {}).name || '' }), col: x.col, buys: x.m.buys, sells: x.m.sells, buysPx: x.m.buysPx, sellsPx: x.m.sellsPx, sellsRet: x.m.sellsRet, tomorrow: x.m.tomorrow, tmPx: x.m.tomorrow ? x.m.close : null })) } : null);
+    A.setChartMarks(okList.length ? { stockId: st.id, list: okList.map((x) => ({ act: x.m.tomorrow === 'B' && x.m.buy ? { k: 'buy', sid: x.sid, qty: x.m.buy.qty, px: x.m.buy.px || x.m.close, label: '+ 보유 매수 기록' } : (x.m.tomorrow === 'S' && x.m.sell && x.m.sell.mine ? { k: 'sell', sid: x.sid, qty: x.m.sell.qty, label: '내 보유 매도 기록' } : null), bf: ((stratBrief(x.sid, x.m.tomorrow === 'S' ? 'exit' : '') || {}).short) || '', tmQty: x.m.buy ? x.m.buy.qty : 0, tmText: x.m.sell ? x.m.sell.text : '', no: sel.indexOf(x.sid) + 1, sid: x.sid, name: shortName({ name: (list.find((q) => (q.id || '') === x.sid) || {}).name || '' }), col: x.col, buys: x.m.buys, sells: x.m.sells, buysPx: x.m.buysPx, sellsPx: x.m.sellsPx, sellsRet: x.m.sellsRet, tomorrow: x.m.tomorrow, tmPx: x.m.tomorrow ? x.m.close : null })) } : null);
     const code = esc(String(st.code || '').trim()), nm = esc(st.name), nmOf = (sid) => esc(shortName({ name: (list.find((q) => (q.id || '') === sid) || {}).name || '' }).split(' → ')[0]);
     let h = legend + '<div class="chartnext-col">';
     const errs = sel.map((sid, i) => ({ sid, m: ms[i] })).filter((x) => !x.m || x.m.err); for (const x of errs) h += `<div class="warn">${nmOf(x.sid)}: ${esc(x.m ? x.m.err : '계산하지 못했습니다')}</div>`;
@@ -1552,8 +1552,8 @@
     await A.btMarketLoad(); const S = A.getState(), data = stored.data, prim = bt.strategyId, multi = multiOk(), m = bt.multi, list = [], cols = {}; let k = 1;
     const psv = strategies().find((x) => x.id === prim), pname = psv ? shortName(psv).split(' → ')[0] : '선택한 전략';
     const pm = A.simMarksFor(data, Object.assign(clone(r0.cfg || bt.cfg), { from: (bt.cfg && bt.cfg.from) || '', to: (bt.cfg && bt.cfg.to) || '' }), S.settings), hidePrim = multi && m.primOff;
-    if (pm && !hidePrim) list.push({ bf: ((stratBrief(prim, pm.tomorrow === 'S' ? 'exit' : '') || {}).short) || '', tmQty: pm.buy ? pm.buy.qty : 0, tmText: pm.sell ? pm.sell.text : '', no: 1, sid: prim, name: pname, col: '#2563eb', buys: [], sells: [], tomorrow: pm.tomorrow, tmPx: pm.tomorrow ? pm.close : null }); // 주 전략의 B·S는 사이클로 이미 그려짐 → 내일 신호만
-    if (multi) for (const sid of m.cand) { if (sid === prim || !m.on.includes(sid)) continue; const sv = strategies().find((x) => x.id === sid); if (!sv || !sv.cfg) continue; const cfg = Object.assign(clone(sv.cfg), { from: (bt.cfg && bt.cfg.from) || '', to: (bt.cfg && bt.cfg.to) || '' }), mk = A.simMarksFor(data, cfg, S.settings); if (!mk) continue; const col = STRAT_COLS[Math.min(k, STRAT_COLS.length - 1)]; const no = k + 1; k++; cols[sid] = col; list.push({ bf: ((stratBrief(sid, mk.tomorrow === 'S' ? 'exit' : '') || {}).short) || '', tmQty: mk.buy ? mk.buy.qty : 0, tmText: mk.sell ? mk.sell.text : '', no, sid, name: shortName(sv).split(' → ')[0], col, buys: mk.buys, sells: mk.sells, buysPx: mk.buysPx, sellsPx: mk.sellsPx, sellsRet: mk.sellsRet, tomorrow: mk.tomorrow, tmPx: mk.tomorrow ? mk.close : null, brief: mk }); }
+    if (pm && !hidePrim) list.push({ act: pm.tomorrow === 'B' && pm.buy ? { k: 'buy', sid: prim, qty: pm.buy.qty, px: pm.close, label: '+ 보유 매수 기록' } : null, bf: ((stratBrief(prim, pm.tomorrow === 'S' ? 'exit' : '') || {}).short) || '', tmQty: pm.buy ? pm.buy.qty : 0, tmText: pm.sell ? pm.sell.text : '', no: 1, sid: prim, name: pname, col: '#2563eb', buys: [], sells: [], tomorrow: pm.tomorrow, tmPx: pm.tomorrow ? pm.close : null }); // 주 전략의 B·S는 사이클로 이미 그려짐 → 내일 신호만
+    if (multi) for (const sid of m.cand) { if (sid === prim || !m.on.includes(sid)) continue; const sv = strategies().find((x) => x.id === sid); if (!sv || !sv.cfg) continue; const cfg = Object.assign(clone(sv.cfg), { from: (bt.cfg && bt.cfg.from) || '', to: (bt.cfg && bt.cfg.to) || '' }), mk = A.simMarksFor(data, cfg, S.settings); if (!mk) continue; const col = STRAT_COLS[Math.min(k, STRAT_COLS.length - 1)]; const no = k + 1; k++; cols[sid] = col; list.push({ act: mk.tomorrow === 'B' && mk.buy ? { k: 'buy', sid, qty: mk.buy.qty, px: mk.close, label: '+ 보유 매수 기록' } : null, bf: ((stratBrief(sid, mk.tomorrow === 'S' ? 'exit' : '') || {}).short) || '', tmQty: mk.buy ? mk.buy.qty : 0, tmText: mk.sell ? mk.sell.text : '', no, sid, name: shortName(sv).split(' → ')[0], col, buys: mk.buys, sells: mk.sells, buysPx: mk.buysPx, sellsPx: mk.sellsPx, sellsRet: mk.sellsRet, tomorrow: mk.tomorrow, tmPx: mk.tomorrow ? mk.close : null, brief: mk }); }
     A.setBtStrats(list); const el = document.getElementById('multiChips'); if (el) el.innerHTML = multiChips(cols);
     const nx = document.getElementById('simNext'); if (nx) { // 차트 아래 ‘내일 B/S’ 한 줄(전략 요약 포함)
       const rows = []; const add = (nm, mk, sid) => { if (!mk || !mk.tomorrow) return; const br = stratBrief(sid, mk.tomorrow === 'S' ? 'exit' : ''); rows.push(`<div class="chartnext-row"><span><b class="${mk.tomorrow === 'S' ? 'tmS' : 'tmB'}">내일 ${mk.tomorrow}</b> ${esc(nm)}${mk.tomorrow === 'B' && mk.buy ? ` · 후보 <b>${fmtNum(mk.buy.qty, 0)}주 · 약 ${fmtNum(Math.round(mk.buy.qty * mk.close), 0)}원</b>` : ''} <small class="muted">(예상 ${mk.tomorrow === 'B' ? '매수가' : '매도가'} ≈ 내일 시가 · 종가 ${fmtNum(mk.close, 0)}원 기준)</small>${mk.tomorrow === 'S' && mk.sell ? ` <small class="muted">${esc(mk.sell.text)}</small>` : ''}${br ? `<br><small class="muted" title="${esc(br.full)}">${esc(br.short)}</small>` : ''}</span></div>`); };
@@ -2194,7 +2194,7 @@
     const tb = (v, t) => `<button class="${(bt.simTab || 'bt') === v ? 'on' : ''}" data-act="simTab" data-v="${v}">${t}</button>`;
     const more = !!bt.simMore || ['sig', 'paper'].includes(bt.simTab); // 자주 쓰지 않는 ‘날짜별 신호·가상 매매’는 ‘기타’ 뒤에 접어 둠(기능·기록은 그대로)
     const tabs = `<div class="grpseg-wrap"><div class="seg2 grpseg">${tb('bt', '백테스트')}${tb('find', '종목별')}${tb('follow', '따라하기')}${tb('score', '성적표')}${more ? tb('sig', '날짜별 신호') + tb('paper', '가상 매매') : ''}${['sig', 'paper'].includes(bt.simTab) ? '' : `<button type="button" data-act="simMore" aria-expanded="${more}">${more ? '접기' : '기타 ▾'}</button>`}</div></div>`;
-    return tabs + (bt.simTab === 'paper' ? A.paperOverview() : bt.simTab === 'sig' ? sgView() : bt.simTab === 'find' ? '<div id="fdBody">' + fdHtml() + '</div>' : bt.simTab === 'follow' ? '<div id="followCard"></div>' : bt.simTab === 'score' ? '<div id="scoreCard">' + scoreHtml() + '</div>' : A.renderers.btMain());
+    return tabs + (bt.simTab === 'paper' ? A.paperOverview() : bt.simTab === 'sig' ? sgView() : bt.simTab === 'find' ? '<div id="fdBody">' + fdHtml() + '</div><div id="rkBody">' + rkHtml() + '</div>' : bt.simTab === 'follow' ? '<div id="followCard"></div>' : bt.simTab === 'score' ? '<div id="scoreCard">' + scoreHtml() + '</div>' : A.renderers.btMain());
   };
   /* ---------- 신호 성적표: 기록을 시작한 날부터 ‘전략이 내일 사라고 한 종목’을 5·10·20거래일 뒤 채점한 결과(GitHub Actions가 매일 갱신)와 과거 기준선 비교 ---------- */
   const sc = { res: null, busy: false, loaded: false };
@@ -2217,7 +2217,37 @@
     sc.busy = false; sc.loaded = true; const el = document.getElementById('scoreCard'); if (el) el.innerHTML = scoreHtml();
   };
   Object.assign(A.handlers, { scoreRefresh: () => A.fillScore(true), simMore: () => { bt.simMore = !bt.simMore; A.render(); } });
-  A.afterRender.backtest = ((orig) => function () { if (bt.simTab === 'follow' && A.fillFollow) A.fillFollow(false); if (bt.simTab === 'score') A.fillScore(false); if ((bt.simTab || 'bt') === 'bt' && orig) orig(); const c = document.getElementById('pfChart'); if (c && pf.res && pf.res.equity) SM.drawLine(c, pf.res.equity.map((e) => e.d), pf.res.equity.map((e) => e.v), 160, {}); })(A.afterRender.backtest);
+  A.afterRender.backtest = ((orig) => function () { if (bt.simTab === 'follow' && A.fillFollow) A.fillFollow(false); if (bt.simTab === 'score') A.fillScore(false); if (bt.simTab === 'find') A.fillRank(false); if ((bt.simTab || 'bt') === 'bt' && orig) orig(); const c = document.getElementById('pfChart'); if (c && pf.res && pf.res.equity) SM.drawLine(c, pf.res.equity.map((e) => e.d), pf.res.equity.map((e) => e.v), 160, {}); })(A.afterRender.backtest);
+
+  /* ---------- 외국인·기관 순매수 순위(수집한 종목 안에서): data/rank.json 을 받아 정렬. 종목을 누르면 위 검색처럼 전략별 성적을 계산 ---------- */
+  const rk = (bt.rk = { data: null, loaded: false, busy: false, who: 'sum', days: 5, mkt: '', more: false });
+  const eok = (v) => { const a = Math.abs(v) / 1e8, t = a >= 100 ? Math.round(a).toLocaleString('en-US') : a.toFixed(1); return (v >= 0 ? '+' : '−') + t + '억'; };
+  function rkHtml() {
+    const d = rk.data, dayBtn = (k) => `<button type="button" class="chip ${rk.days === k ? 'on' : 'off'}" data-act="rkSet" data-k="days" data-v="${k}">${k === 1 ? '하루' : k + '일'}</button>`, whoBtn = (k, t) => `<button type="button" class="chip ${rk.who === k ? 'on' : 'off'}" data-act="rkSet" data-k="who" data-v="${k}">${t}</button>`, mkBtn = (k, t) => `<button type="button" class="chip ${rk.mkt === k ? 'on' : 'off'}" data-act="rkSet" data-k="mkt" data-v="${k}">${t}</button>`;
+    let h = `<section class="card" data-tone="rose"><h2>외국인·기관 순매수 순위 <small class="muted">수집한 종목 안에서 · 금액 기준</small></h2>
+      <div class="chips">${whoBtn('sum', '합산')}${whoBtn('f', '외국인')}${whoBtn('i', '기관')}${whoBtn('both', '동시 순매수')}<span class="chipgap"></span>${dayBtn(1)}${dayBtn(5)}${dayBtn(20)}</div>
+      <div class="chips">${mkBtn('', '전체')}${mkBtn('KOSPI', '코스피')}${mkBtn('KOSDAQ', '코스닥')}</div>`;
+    if (rk.busy) return h + '<p class="muted">순위를 읽는 중…</p></section>';
+    if (!d || !d.stocks || !d.stocks.length) return h + `<p class="muted">${rk.loaded ? '순위 자료(data/rank.json)가 아직 없습니다. 저장소의 ‘매수 신호 알림’ 작업이 한 번 돈 뒤부터 생깁니다.' : ''}</p></section>`;
+    const k = rk.days, fk = 'f' + k, ik = 'i' + k;
+    let rows = d.stocks.filter((x) => (!rk.mkt || String(x.m).toUpperCase() === rk.mkt) && x[fk] != null && x[ik] != null);
+    if (rk.who === 'both') rows = rows.filter((x) => x[fk] > 0 && x[ik] > 0);
+    const val = (x) => (rk.who === 'f' ? x[fk] : rk.who === 'i' ? x[ik] : x[fk] + x[ik]); rows = rows.filter((x) => val(x) > 0).sort((a, b) => val(b) - val(a));
+    const top = rows.slice(0, rk.more ? 50 : 15);
+    h += `<p class="muted">기준일 ${esc(d.date || '')} · ${rk.who === 'both' ? '외국인·기관이 함께 순매수한' : '순매수 금액이 큰'} 종목 ${rows.length}개 중 ${top.length}개</p>`;
+    h += `<div class="rklist">${top.map((x, n) => `<div class="rkrow" data-act="fdPick" data-code="${esc(x.c)}" data-name="${esc(x.n)}" title="누르면 이 종목의 전략별 성적을 계산합니다"><span class="rkn">${n + 1}</span><span class="rkname"><b>${esc(x.n)}</b><small class="muted"> ${esc(x.c)}</small></span><span class="rkv"><span class="${x[fk] >= 0 ? 'rise' : 'fall'}">외 ${eok(x[fk])}</span><span class="${x[ik] >= 0 ? 'rise' : 'fall'}">기 ${eok(x[ik])}</span></span></div>`).join('')}</div>`;
+    if (rows.length > top.length || rk.more) h += `<div class="btns"><button type="button" class="btn sm" data-act="rkMore">${rk.more ? '접기' : '더 보기'}</button></div>`;
+    return h + '<p class="hint">수집한 종목(약 350개) 안에서의 순위라 증권사의 전체 종목 순위와 다를 수 있습니다. 수급은 참고 정보이고, 앞선 검증에서 외국인·기관 필터가 계좌 수익률을 높이지는 못했습니다.</p></section>';
+  }
+  A.fillRank = async (force) => {
+    if (rk.data && !force) return; rk.busy = true; const el0 = document.getElementById('rkBody'); if (el0) el0.innerHTML = rkHtml();
+    try { rk.data = await SM.data.rank(!!force); } catch (e) { rk.data = null; }
+    rk.busy = false; rk.loaded = true; const el = document.getElementById('rkBody'); if (el) el.innerHTML = rkHtml();
+  };
+  Object.assign(A.handlers, {
+    rkSet: (el) => { rk[el.dataset.k] = el.dataset.k === 'days' ? +el.dataset.v : el.dataset.v; rk.more = false; const e = document.getElementById('rkBody'); if (e) e.innerHTML = rkHtml(); },
+    rkMore: () => { rk.more = !rk.more; const e = document.getElementById('rkBody'); if (e) e.innerHTML = rkHtml(); },
+  });
 
   /* ---------- 종목별 탭: 종목을 검색해 고르면 저장된 모든 전략을 그 종목 전체 기간에 돌려 승률·수익을 비교(전략→종목의 반대 방향) ---------- */
   const fd = (bt.fd = { q: '', code: '', name: '', busy: false, prog: 0, rows: null, sort: 'ret', err: '', sugs: [], list: null, asOf: '' });
@@ -2285,7 +2315,7 @@
     if (fd.code === code) { fd.busy = false; const el = document.getElementById('fdBody'); if (el) el.innerHTML = fdHtml(); }
   }
   Object.assign(A.handlers, {
-    fdPick: (el) => { fdRun(el.dataset.code, el.dataset.name); },
+    fdPick: (el) => { window.scrollTo(0, 0); fdRun(el.dataset.code, el.dataset.name); },
     fdSort: (el) => { fd.sort = el.dataset.v; const e = document.getElementById('fdBody'); if (e) e.innerHTML = fdHtml(); },
     fdOpen: (el) => { if (el.closest && el.closest('[data-act=fdLink]')) return; return A.handlers.sgOpenSim({ dataset: { code: fd.code, sid: el.dataset.sid } }); },
     fdLink: (el, ev) => { if (ev && ev.stopPropagation) ev.stopPropagation(); const st = ownStockByCode(fd.code), sv = strategies().find((x) => x.id === el.dataset.sid); if (!st || !sv) return; A.attachSavedStrategy(st, sv); A.save(); toast(`${st.name}에 ‘${shortName(sv).split(' → ')[0]}’ 전략을 연결했습니다`); },
@@ -2385,6 +2415,12 @@
     A.render(); window.scrollTo(0, 0);
     try { await A.btRepoLoad(code); } catch (e) { /* 아래에서 데이터 없음으로 안내 */ }
     A.render(); await A.handlers.btRun();
+  };
+  A.chartTipAction = (a) => { /* 차트 말풍선의 ‘기록’ 버튼: 홈 후보 줄의 버튼과 같은 확인 창(수량·가격 미리 채움)을 엽니다. 바로 기록되지는 않습니다 */
+    const cur = A.ui.view === 'stocks' && A.curStock ? A.curStock() : null, code = cur ? String(cur.code || '').trim() : String(bt.datasetId || '').replace(/^repo:/, ''), ds = cur ? null : allDS()[bt.datasetId], name = cur ? cur.name : String((ds && ds.name) || code).replace(/ · .*$/, '');
+    if (!a || !code) return;
+    if (a.k === 'buy') A.handlers.rowBuy({ dataset: { code, name, sid: a.sid, sids: a.sid, qty: a.qty, px: a.px } });
+    else if (a.k === 'sell' && cur) A.handlers.rowSell({ dataset: { id: cur.id, qty: a.qty, sid: a.sid } });
   };
   A.handlers.sgFwd = async (el) => {
     const sid = el.dataset.sid, key = el.dataset.key, sv = strategies().find((x) => x.id === sid); if (!sv || !sg.res) return;

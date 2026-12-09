@@ -339,7 +339,7 @@
           const col = sm.col || STRAT_COL, off = 30 + k * 19, no = String(sm.no || k + 1);
           (sm.buys || []).forEach((d0, q) => { const i = firstIdxOnOrAfter(b.d, d0); if (i < from || i > to) return; ring(X(i), Y(b.l[i]) + off, no + 'B', col, false, { t: `${no}B · ${sm.name || '전략'}`, c: col, l: [b.d[i] + ' 매수 신호(다음 날 시가 체결 가정)', sm.buysPx && sm.buysPx[q] ? `체결가 ${fmtP(sm.buysPx[q])}원` : '', sm.bf ? '전략: ' + sm.bf : ''] }); if (showPx && sm.buysPx && sm.buysPx[q]) pxLab(fmtP(sm.buysPx[q]), X(i) + 12, Y(b.l[i]) + off, col); });
           (sm.sells || []).forEach((d0, q) => { const i = firstIdxOnOrAfter(b.d, d0); if (i < from || i > to) return; ring(X(i), Y(b.h[i]) - off, no + 'S', col, false, { t: `${no}S · ${sm.name || '전략'}`, c: col, l: [b.d[i] + ' 매도', sm.sellsPx && sm.sellsPx[q] ? `매도가 ${fmtP(sm.sellsPx[q])}원` : '', sm.sellsRet && sm.sellsRet[q] != null ? `손익 ${sm.sellsRet[q] >= 0 ? '+' : ''}${(sm.sellsRet[q] * 100).toFixed(1)}%` : '', sm.bf ? '전략: ' + sm.bf : ''] }); retLab(X(i), Y(b.h[i]) - off, sm.sellsRet ? sm.sellsRet[q] : null, sm.sellsPx && sm.sellsPx[q], col); });
-          const tm = sm.tomorrow; if (tm && n - 1 >= from && n - 1 <= to) { const i = n - 1, x = X(i), y = tm === 'B' ? Y(b.l[i]) + off : Y(b.h[i]) - off; ring(x, y, no + tm, '#d97706', true, { t: `내일 ${tm === 'B' ? '매수' : '매도'} 예상 · ${no}번 ${sm.name || '전략'}`, c: '#d97706', l: [sm.tmPx ? `예상 체결가 ≈ 내일 시가 (종가 ${fmtP(sm.tmPx)}원 기준)` : '', tm === 'B' && sm.tmQty ? `후보 ${sm.tmQty}주${sm.tmPx ? ' · 약 ' + fmtP(sm.tmQty * sm.tmPx) + '원' : ''}` : '', tm === 'S' && sm.tmText ? sm.tmText : '', sm.bf ? '전략: ' + sm.bf : '', '종가 기준 신호 · 실제 체결가는 달라질 수 있음'] }); ctx.fillStyle = '#d97706'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'right'; ctx.fillText('내일', x - 12, y + 0.5); ctx.textAlign = 'left'; if (sm.tmPx) pxLab((tm === 'B' ? '시가 체결 가정 · 종가 ' : '시가 체결 가정 · 종가 ') + fmtP(sm.tmPx), x - 10, y + (tm === 'B' ? 16 : -16), '#d97706', 'right'); }
+          const tm = sm.tomorrow; if (tm && n - 1 >= from && n - 1 <= to) { const i = n - 1, x = X(i), y = tm === 'B' ? Y(b.l[i]) + off : Y(b.h[i]) - off; ring(x, y, no + tm, '#d97706', true, { t: `내일 ${tm === 'B' ? '매수' : '매도'} 예상 · ${no}번 ${sm.name || '전략'}`, c: '#d97706', l: [sm.tmPx ? `예상 체결가 ≈ 내일 시가 (종가 ${fmtP(sm.tmPx)}원 기준)` : '', tm === 'B' && sm.tmQty ? `후보 ${sm.tmQty}주${sm.tmPx ? ' · 약 ' + fmtP(sm.tmQty * sm.tmPx) + '원' : ''}` : '', tm === 'S' && sm.tmText ? sm.tmText : '', sm.bf ? '전략: ' + sm.bf : '', '종가 기준 신호 · 실제 체결가는 달라질 수 있음'], a: sm.act || null }); ctx.fillStyle = '#d97706'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'right'; ctx.fillText('내일', x - 12, y + 0.5); ctx.textAlign = 'left'; if (sm.tmPx) pxLab((tm === 'B' ? '시가 체결 가정 · 종가 ' : '시가 체결 가정 · 종가 ') + fmtP(sm.tmPx), x - 10, y + (tm === 'B' ? 16 : -16), '#d97706', 'right'); }
         });
       }
       // 최고·최저 표시 (현재 종가 대비 %)
@@ -563,10 +563,13 @@
     const hitAt = (e) => { const r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, pad = e.pointerType === 'mouse' ? 3 : 10; let best = null, bd = 1e9; for (const h of S.hits || []) { const d = Math.hypot(h.x - px, h.y - py); if (d <= h.r + pad && d < bd) { best = h; bd = d; } } return best; };
     /* ---- 원(B·S·내일) 정보 말풍선: PC는 마우스 올리기, 터치는 길게 누르기(0.45초) ---- */
     let tipEl = null, lp = 0, lpPos = null, lpShown = false;
-    const hideTip = () => { if (tipEl) { tipEl.remove(); tipEl = null; } };
+    let hideT = 0;
+    const hideTip = () => { if (hideT) { clearTimeout(hideT); hideT = 0; } if (tipEl) { tipEl.remove(); tipEl = null; } };
+    const softHide = () => { if (tipEl && tipEl.dataset.act) { if (!hideT) hideT = setTimeout(() => { hideT = 0; hideTip(); }, 350); } else hideTip(); }; // 버튼이 있는 말풍선은 마우스가 그리로 옮겨갈 틈을 줌
     const showTip = (h) => {
       if (!h || !h.tip) return; hideTip(); const t = h.tip, el = document.createElement('div'); el.className = 'chtip'; el.setAttribute('role', 'tooltip');
-      el.innerHTML = `<b style="color:${t.c || 'inherit'}">${escHtml(t.t)}</b>` + (t.l || []).filter(Boolean).map((x) => `<div>${escHtml(x)}</div>`).join(''); document.body.appendChild(el); tipEl = el;
+      el.innerHTML = `<b style="color:${t.c || 'inherit'}">${escHtml(t.t)}</b>` + (t.l || []).filter(Boolean).map((x) => `<div>${escHtml(x)}</div>`).join('') + (t.a ? `<button type="button" class="chtip-btn">${escHtml(t.a.label || '기록')}</button>` : ''); document.body.appendChild(el); tipEl = el;
+      if (t.a) { el.dataset.act = '1'; el.style.pointerEvents = 'auto'; el.addEventListener('mouseenter', () => { if (hideT) { clearTimeout(hideT); hideT = 0; } }); el.addEventListener('mouseleave', hideTip); const bt2 = el.querySelector('.chtip-btn'); bt2.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); const a = t.a; hideTip(); if (S.cfg.onTipAction) S.cfg.onTipAction(a); }); }
       const r = canvas.getBoundingClientRect(), w = el.offsetWidth, ht = el.offsetHeight, cx = r.left + h.x, cy = r.top + h.y;
       el.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, cx - w / 2)) + 'px'; el.style.top = (cy - ht - 16 >= 8 ? cy - ht - 16 : cy + 18) + 'px';
     };
@@ -599,7 +602,7 @@
         if (moved) { S.cross = null; setWindow(pan.count, pan.end - Math.round(dx / S.geom.bw)); }
         return;
       }
-      if (e.pointerType === 'mouse' && !ptrs.size) { const hh = hitAt(e); canvas.style.cursor = hh && hh.kind && S.cfg.onMarkerClick ? 'pointer' : 'crosshair'; if (hh && hh.tip) showTip(hh); else hideTip(); const i = xToIdx(e.clientX); if (i !== S.cross) { S.cross = i; draw(); } }
+      if (e.pointerType === 'mouse' && !ptrs.size) { const hh = hitAt(e); canvas.style.cursor = hh && hh.kind && S.cfg.onMarkerClick ? 'pointer' : 'crosshair'; if (hh && hh.tip) { if (hideT) { clearTimeout(hideT); hideT = 0; } if (!tipEl || tipEl.dataset.src !== hh.tip.t) { showTip(hh); if (tipEl) tipEl.dataset.src = hh.tip.t; } } else softHide(); const i = xToIdx(e.clientX); if (i !== S.cross) { S.cross = i; draw(); } }
     });
     const finishZoom = (e) => { // 오른쪽→왼쪽으로 끌면 그 구간을 화면 가득, 왼쪽→오른쪽으로 끌면 원래 보던 화면으로
       const dx = e.clientX - zsel.x0, x0 = zsel.x0; zsel = null; S.selRect = null;
@@ -621,7 +624,7 @@
       ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; if (!ptrs.size) { pan = null; dragCross = false; }
     };
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
-    canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { hideTip(); if (S.cross != null && !ptrs.size) { S.cross = null; draw(); } } });
+    canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { softHide(); if (S.cross != null && !ptrs.size) { S.cross = null; draw(); } } });
     // 확대·축소: 커서(또는 두 손가락 중심) 아래에 있던 봉이 같은 자리에 그대로 있도록 창을 옮김
     const anchorOf = (clientX) => { const r = canvas.getBoundingClientRect(), g = S.geom; return { idx: g.from + (clientX - r.left - g.PL) / g.bw, pos: (clientX - r.left - g.PL) / g.bw, count: S.count }; };
     const zoomTo = (a, count) => {

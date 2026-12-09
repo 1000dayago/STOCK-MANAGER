@@ -42,3 +42,12 @@ t('신호 성적표: 같은 전략·종목은 10일 안에 한 번만 기록, �
   assert.equal(sum.strategies.z.h5.n, 1); assert.ok(!sum.strategies.z.h10, '10거래일이 아직 지나지 않은 신호는 채점하지 않음');
 });
 console.log(ok + ' passed');
+t('외국인·기관 순매수 순위 재료(tools/rank.js): 순매수 수량 × 그날 종가를 1·5·20거래일로 합산, 종가 없는 날은 제외', () => {
+  const { rankOf, computeRank } = require('../tools/rank.js');
+  const px = [['2026-12-01', 0, 0, 0, 100, 1], ['2026-12-02', 0, 0, 0, 110, 1], ['2026-12-03', 0, 0, 0, 120, 1]];
+  const fl = [['2026-12-01', '10', '-5', '0'], ['2026-12-02', '20', '5', '0'], ['2026-12-03', '-10', '30', '0'], ['2026-12-04', '99', '99', '0']];
+  const r = rankOf(px, fl); assert.equal(r.date, '2026-12-03'); assert.equal(r.f1, -1200); assert.equal(r.i1, 3600); assert.equal(r.f5, 10 * 100 + 20 * 110 - 10 * 120); assert.equal(r.i5, -500 + 550 + 3600, '종가가 없는 12-04는 제외');
+  assert.equal(rankOf([], fl), null); assert.equal(rankOf(px, []), null);
+  const all = computeRank([{ code: '000001', name: 'A', market: 'KOSPI', px, fl }, { code: '000002', px: [], fl: [] }], new Date('2026-12-09T00:00:00Z'));
+  assert.equal(all.stocks.length, 1); assert.equal(all.stocks[0].n, 'A'); assert.equal(all.date, '2026-12-03');
+});
