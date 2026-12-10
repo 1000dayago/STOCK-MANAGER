@@ -68,6 +68,31 @@
     if (!cur || cur.dataset.code !== st.code) return; // 그 사이에 화면이 바뀜
     cur.innerHTML = content(stc, d);
   }
+
+  /* ---------- 수집 대상 자동 반영(암호): 앱에만 있는 종목을 Worker 를 거쳐 저장소 수집 목록에 더함(추가만) ---------- */
+  const SYNC_KEY = 'sm.syncPass', SYNC_SIG = 'sm.syncSig';
+  function syncPassGet() { try { return localStorage.getItem(SYNC_KEY) || ''; } catch (e) { return ''; } }
+  A.sync = { msg: '', bad: false, busy: false, timer: 0 };
+  function syncSay(m) { A.sync.msg = m; const el = document.getElementById('syncMsg'); if (el) el.textContent = m; }
+  A.syncWatch = async (opt) => {
+    const o = opt || {}, base = cnBase(), pass = syncPassGet();
+    if (!base || !pass || A.sync.busy || (A.sync.bad && !o.manual)) return { skip: true };
+    A.sync.busy = true;
+    try {
+      const raw = await D.watchRaw(true), cs = A.getState().settings, cur = D.watchJson(A.getState().stocks, { years: cs.collectYears, from: cs.collectFrom, to: cs.collectTo });
+      const r = D.watchAddOnly(raw, cur);
+      if (!r) { syncSay('저장소의 수집 대상 목록에 이미 모두 들어 있습니다.'); return { same: true }; }
+      const sig = r.json; let last = null; try { last = JSON.parse(localStorage.getItem(SYNC_SIG) || 'null'); } catch (e) { /* 무시 */ }
+      if (!o.manual && last && last.sig === sig && Date.now() - last.at < 30 * 60000) return { skip: true }; // 같은 요청을 30분 안에 다시 보내지 않음
+      let j; try { const resp = await fetch(base + '/watchlist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pass, body: D.watchBody(r.json) }) }); j = await resp.json(); } catch (e) { syncSay('중계 서버에 연결하지 못했습니다. 나중에 다시 시도합니다.'); return { error: true }; }
+      if (j && j.ok) { try { localStorage.setItem(SYNC_SIG, JSON.stringify({ sig, at: Date.now() })); } catch (e) { /* 무시 */ } syncSay(j.started === false ? (j.reason || '방금 반영 요청이 있었습니다') : `수집 대상에 추가했습니다: ${r.added.slice(0, 5).join(', ')}${r.added.length > 5 ? ' 외' : ''}. 1~3분 뒤 자료가 들어옵니다.`); if (j.started !== false) A.toast(`수집 대상에 추가했습니다(${r.added.length}개). 1~3분 뒤 자료가 들어옵니다`); return { sent: true, added: r.added }; }
+      if (j && j.setup) { syncSay(j.error || '중계 서버에 자동 반영 설정이 없습니다. 설치 방법을 확인하세요.'); A.sync.bad = true; return { error: true }; }
+      A.sync.bad = true; syncSay((j && j.error) || '반영하지 못했습니다'); if (!o.manual) A.toast((j && j.error) || '자동 반영에 실패했습니다', true); return { error: true };
+    } catch (e) { syncSay('자동 반영 중 오류: ' + String(e.message || e).slice(0, 80)); return { error: true }; }
+    finally { A.sync.busy = false; }
+  };
+  const syncSoon = () => { if (A.sync.timer) clearTimeout(A.sync.timer); A.sync.timer = setTimeout(() => { A.sync.timer = 0; if (cnBase() && syncPassGet()) A.syncWatch(); }, 6000); };
+  ['home', 'stocks', 'settings'].forEach((v) => { A.afterRender[v] = ((o) => () => { if (o) o(); syncSoon(); })(A.afterRender[v]); });
   A.afterRender.stocks = ((o) => () => { if (o) o(); fillAuto(false); })(A.afterRender.stocks);
 
   /* ---------- 설정: 자동 수집 카드 ---------- */
@@ -154,6 +179,15 @@
         <li>Cloudflare Worker › <b>Settings › Variables and Secrets › Add</b>: 종류 <b>Secret</b>, 이름 <code>GH_TOKEN</code>, 값에 방금 만든 토큰. 한 번 더 <b>Add</b>: 종류 <b>Text</b>, 이름 <code>GH_REPO</code>, 값 <code>${esc((D.repo() && D.repo().full) || '계정/저장소이름')}</code>. <b>토큰은 이 Secret 칸에만</b> 넣고 앱·채팅·메모에는 넣지 마세요.</li>
         <li>(권장) Worker › <b>Settings › Trigger Events › Add › Cron Triggers</b>: <code>5 10 * * MON-FRI</code> 와 <code>5 11 * * MON-FRI</code> 두 개(한국시간 평일 19:05·20:05). GitHub 예약이 밀리거나 빠져도 수집이 확실히 시작되고, 이미 끝났으면 건너뜁니다.</li>
         <li>여기서 <b>최근 수집 상태</b>를 눌러 마지막 수집이 보이면 완료입니다.</li></ol></details>
+      <h3>🔐 수집 대상 자동 반영 <small class="muted">암호 방식</small></h3>
+      <p class="hint">종목을 추가하면 <b>수집 대상 목록에 자동으로 더하고</b> 바로 수집합니다(GitHub 이슈 화면을 열 필요 없음). 안전을 위해 <b>추가만 자동</b>이고, 목록에서 빼는 것은 계속 ‘수집 대상 반영’ 버튼으로 합니다. 암호를 모르면 아무도 목록을 바꿀 수 없습니다.</p>
+      <label class="sg"><span>자동 반영 암호 (이 기기에만 저장)</span><input class="inp" type="password" data-change="syncPass" value="${esc(syncPassGet())}" placeholder="Worker의 SYNC_PASS 와 같은 암호" autocomplete="off" autocapitalize="off"></label>
+      <p class="hint" id="syncMsg">${esc((A.sync && A.sync.msg) || (syncPassGet() ? (url ? '암호가 입력되어 있습니다. 새 종목을 추가하면 자동으로 반영됩니다.' : '위 중계 서버 주소를 먼저 넣으세요.') : '암호를 넣으면 자동 반영이 켜집니다.'))}</p>
+      <div class="btns"><button class="btn" type="button" data-act="syncNow" ${url && syncPassGet() ? '' : 'disabled'}>지금 반영 확인</button></div>
+      <details class="box"><summary>🔐 자동 반영 설정 (처음 한 번, 약 3분)</summary><ol class="steps">
+        <li>위 <b>Worker 코드 복사</b> → Cloudflare Worker <b>Edit code</b>에 다시 붙여 넣고 <b>Deploy</b>.</li>
+        <li>Cloudflare Worker › <b>Settings › Variables and Secrets › Add</b>: 종류 <b>Secret</b>, 이름 <code>SYNC_PASS</code>, 값은 <b>8자 이상 새 암호</b>(다른 곳에 쓰는 비밀번호는 쓰지 마세요). 기존 <code>GH_TOKEN</code>·<code>GH_REPO</code> 설정을 그대로 씁니다(토큰 권한도 그대로).</li>
+        <li>위 입력칸에 같은 암호를 한 번 넣으면 끝입니다. 암호는 채팅·코드에 붙여 넣지 마세요.</li></ol></details>
       <h3>내 기기 저장</h3>
       <p class="hint">한 번 받은 시세·수급 표는 이 기기에 저장하고, 다음부터는 최근 10거래일 묶음(약 10KB)만 받아 붙입니다. 과거 값이 바뀌면(액면분할 등) 그 종목만 다시 받습니다.</p>
       <p class="muted" id="storeInfo">확인 중…</p>
@@ -236,6 +270,8 @@
   A.liveKick = () => { if (liveActive() && !A.live.busy) A.liveTick(); else A.liveTag(); };
   if (typeof document !== 'undefined') { document.addEventListener('visibilitychange', () => A.liveSync()); setTimeout(() => { try { A.liveSync(); } catch (e) { /* 설정이 아직 없으면 다음 변경 때 시작 */ } }, 2000); }
   Object.assign(A.changeHandlers, { liveOn: (el) => { A.getState().settings.liveOn = !!el.checked; A.save(); A.liveSync(); A.render(); }, liveSec: (el) => { A.getState().settings.liveSec = [15, 30, 60, 120].includes(+el.value) ? +el.value : 30; A.save(); A.liveSync(); } });
+  A.changeHandlers.syncPass = (el) => { const v = String(el.value || '').trim(); try { if (v) localStorage.setItem(SYNC_KEY, v); else localStorage.removeItem(SYNC_KEY); localStorage.removeItem(SYNC_SIG); } catch (e) { /* 무시 */ } A.sync.bad = false; A.sync.msg = ''; A.render(); if (v) setTimeout(() => A.syncWatch({ manual: true }), 50); };
+  A.handlers.syncNow = () => { A.sync.bad = false; return A.syncWatch({ manual: true }).then((r) => { if (r && r.skip) A.toast('암호와 중계 서버 주소를 먼저 입력하세요', true); }); };
   A.changeHandlers.quoteUrl = (el) => { const v = SM.cleanQuoteUrl(el.value); if (el.value.trim() && !v) { A.toast('https:// 로 시작하는 주소를 넣어 주세요', true); return; } A.getState().settings.quoteUrl = v; A.save(); A.toast(v ? '시세 서버 주소를 저장했습니다' : '시세 서버 주소를 지웠습니다'); A.render(); };
   A.autoCard = () => {
     const repo = D.repo();

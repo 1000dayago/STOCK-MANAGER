@@ -188,6 +188,18 @@
     const optsChanged = (rr.years || null) !== (cur.years || null) || (rr.from || null) !== (cur.from || null) || (rr.to || null) !== (cur.to || null);
     return { same: !added.length && !removed.length && !optsChanged, added, removed, optsChanged, none: !raw };
   };
+  // 자동 반영용: 저장소 목록은 그대로 두고 앱에만 있는 종목을 뒤에 더한 목록(제외는 하지 않음). 더할 종목이 없으면 null
+  D.watchAddOnly = (raw, curJson) => {
+    const cur = JSON.parse(curJson), ok = (s) => s && /^[0-9A-Z]{6}$/.test(String(s.code)), rs = (Array.isArray(raw) ? raw : (raw && raw.stocks) || []).filter(ok);
+    const have = new Set(rs.map((s) => String(s.code))), plus = cur.stocks.filter((s) => ok(s) && !have.has(String(s.code)));
+    if (!plus.length) return null;
+    const base = raw && !Array.isArray(raw) ? raw : {}, out = {};
+    for (const k of ['years', 'from', 'to']) if (base[k] != null) out[k] = base[k];
+    if (!raw) for (const k of ['years', 'from', 'to']) if (cur[k] != null) out[k] = cur[k];
+    out.stocks = rs.concat(plus.map((s) => ({ code: String(s.code), name: s.name })));
+    return { json: JSON.stringify(out, null, 2), added: plus.map((s) => s.name || s.code) };
+  };
+  D.watchBody = (json) => `${D.MARKER}\n앱의 자동 반영 요청입니다. (내용은 고치지 마세요)\n\n\`\`\`json\n${json}\n\`\`\`\n`;
   // “수집 대상 반영” 이슈 주소: GitHub 새 이슈 화면(제목·본문 미리 채움). 저장소 주소를 알 수 없으면 null, 너무 길면 { tooLong: true }
   D.issueUrl = (curJson, opt) => {
     const r = D.repo();

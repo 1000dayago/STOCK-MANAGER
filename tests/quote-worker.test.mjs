@@ -1,5 +1,5 @@
 import assert from 'assert';
-import worker, { parseNaverBasic, cleanCodes, priceRows, flowRows, startCollect } from '../tools/quote-worker.mjs';
+import worker, { parseNaverBasic, cleanCodes, priceRows, flowRows, startCollect, syncWatchlist } from '../tools/quote-worker.mjs';
 let ok = 0; const t = async (n, f) => { try { await f(); ok++; console.log('✓', n); } catch (e) { console.log('✗', n, e.message); process.exitCode = 1; } };
 const basic = (o) => Object.assign({ itemCode: '005930', stockName: '삼성전자', closePrice: '191,100', compareToPreviousClosePrice: '12,000', compareToPreviousPrice: { code: '2' }, fluctuationsRatio: '6.70', marketStatus: 'CLOSE', marketSessionType: 'afterMarket', localTradedAt: '2026-11-30T20:20:23+09:00', delayTimeName: '실시간' }, o);
 await t('네이버 basic 응답 변환: 상승·하락·보합 부호, 전일 종가, 쉼표 숫자', () => {
@@ -23,6 +23,25 @@ await t('Worker: CORS 헤더, 코드 없으면 400, 일부 실패는 failed에, 
     r = await worker.fetch(new Request('https://w.dev/', { method: 'OPTIONS' }), {}); assert.equal(r.status, 204);
     r = await worker.fetch(req('?codes=005930', { Origin: 'https://evil.example' }), { ALLOW_ORIGIN: 'https://me.github.io' }); assert.equal(r.status, 403);
     r = await worker.fetch(req('?codes=005930', { Origin: 'https://me.github.io' }), { ALLOW_ORIGIN: 'https://me.github.io' }); assert.equal(r.status, 200); assert.equal(r.headers.get('Access-Control-Allow-Origin'), 'https://me.github.io');
+  } finally { globalThis.fetch = orig; }
+});
+await t('수집 대상 자동 반영: 암호가 맞을 때만 GitHub 작업을 시작, 형식·크기·연타 검사', async () => {
+  const orig = globalThis.fetch, calls = [];
+  const env = { GH_TOKEN: 't', GH_REPO: 'me/repo', SYNC_PASS: 'correct-horse' }, body = '<!-- stock-manager:watchlist -->\n```json\n{"stocks":[{"code":"005930","name":"삼성전자"}]}\n```';
+  let runs = [];
+  globalThis.fetch = async (u, o) => { calls.push([String(u), o && o.method]); if (String(u).includes('/runs')) return { ok: true, status: 200, json: async () => ({ workflow_runs: runs }) }; return { status: 204 }; };
+  try {
+    let r = await syncWatchlist({}, { pass: 'x', body }, 0, { delay: 0 }); assert.equal(r.status, 503); assert.equal(r.setup, true);
+    r = await syncWatchlist({ ...env, SYNC_PASS: 'short' }, { pass: 'short', body }, 0, { delay: 0 }); assert.equal(r.status, 503);
+    r = await syncWatchlist(env, { pass: 'wrong', body }, 0, { delay: 0 }); assert.equal(r.status, 401); assert.equal(calls.filter((c) => c[1] === 'POST').length, 0);
+    r = await syncWatchlist(env, { body }, 0, { delay: 0 }); assert.equal(r.status, 401);
+    r = await syncWatchlist(env, { pass: 'correct-horse', body: '아무 글' }, 0, { delay: 0 }); assert.equal(r.status, 400);
+    r = await syncWatchlist(env, { pass: 'correct-horse', body: body + 'x'.repeat(60001) }, 0, { delay: 0 }); assert.equal(r.status, 400);
+    r = await syncWatchlist(env, { pass: 'correct-horse', body }, Date.parse('2026-12-10T00:00:00Z'), { delay: 0 }); assert.equal(r.status, 200); assert.equal(r.started, true);
+    const post = calls.find((c) => c[1] === 'POST'); assert.ok(post[0].endsWith('/actions/workflows/watchlist-sync.yml/dispatches'));
+    runs = [{ created_at: '2026-12-10T00:00:00Z' }]; r = await syncWatchlist(env, { pass: 'correct-horse', body }, Date.parse('2026-12-10T00:00:10Z'), { delay: 0 }); assert.equal(r.started, false);
+    const w = await worker.fetch(new Request('https://w.dev/watchlist', { method: 'POST', body: JSON.stringify({ pass: 'nope', body }) }), { ...env }); assert.equal(w.status, 401);
+    const g = await worker.fetch(new Request('https://w.dev/watchlist'), env); assert.equal(g.status, 405);
   } finally { globalThis.fetch = orig; }
 });
 const kst = (y, m, d, h, mi) => Date.UTC(y, m - 1, d, h - 9, mi);

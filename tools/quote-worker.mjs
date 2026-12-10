@@ -19,6 +19,8 @@
  *     GH_REPO  (Text)   = 계정/저장소이름  예) myname/STOCK-MANAGER
  *     GH_TOKEN (Secret) = GitHub fine-grained 토큰(이 저장소만, Actions: Read and write). 토큰은 이 Secret 칸에만 넣고 앱·채팅·코드에는 절대 넣지 마세요.
  *   이미 수집이 진행 중이거나 10분 안에 시작된 수집이 있으면 새로 시작하지 않습니다(연타·남용 방지).
+ * 수집 대상 자동 반영(선택): POST <주소>/watchlist  본문 {pass, body} → 암호가 맞으면 GitHub “수집 대상 자동 반영”(watchlist-sync.yml)을 실행(목록 갱신 + 수집).
+ *   추가 설정: SYNC_PASS (Secret) = 8자 이상 암호(앱 설정 › 자동 수집에 같은 암호를 한 번 입력). 암호는 코드·채팅에 넣지 말고 이 Secret 칸과 앱 입력칸에만 쓰세요. 토큰 권한은 그대로(Actions)입니다.
  * 예약 수집(선택): Worker › Settings › Trigger Events › Cron Triggers 에 “5 10 * * MON-FRI”, “5 11 * * MON-FRI”(UTC, 한국시간 19:05·20:05). Cloudflare는 일요일=1 이라 숫자 1-5 대신 MON-FRI 로 쓰세요
  *   → 오늘 장 마감 뒤 성공한 수집이 이미 있으면 건너뜁니다. GitHub 예약 실행이 밀리거나 빠질 때 대신 확실히 시작합니다.
  * 주의: 네이버 모바일 증권의 비공식 주소를 씁니다. 주소·형식이 바뀌면 동작하지 않을 수 있고, 투자 판단·주문의 근거로 쓰기 전에 증권사 화면으로 확인하세요.
@@ -89,6 +91,25 @@ export async function startCollect(env, nowMs, opt) {
   return { ok: true, started: true, at: new Date(now).toISOString(), run: last };
 }
 
+/* ---------- 수집 대상 자동 반영(암호) ---------- */
+const WATCH_MARKER = '<!-- stock-manager:watchlist -->'; // tools/watchlist-issue.js·data.js 와 같아야 함
+function safeEq(a, b) { a = String(a == null ? '' : a); b = String(b == null ? '' : b); let d = a.length ^ b.length; for (let i = 0; i < Math.max(a.length, b.length); i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0); return d === 0; }
+// 암호가 맞을 때만 목록 반영 작업을 시작. 반환 { status, ok, ... }. opt.delay: 틀린 암호 응답을 늦추는 시간(ms, 기본 800)
+export async function syncWatchlist(env, input, nowMs, opt) {
+  if (!env || !env.SYNC_PASS || String(env.SYNC_PASS).length < 8) return { status: 503, ok: false, setup: true, error: 'Worker에 SYNC_PASS(Secret, 8자 이상) 설정이 없습니다' };
+  if (!ghReady(env)) return { status: 503, ok: false, setup: true, error: 'Worker에 GH_TOKEN(Secret)과 GH_REPO(계정/저장소) 설정이 없습니다' };
+  const inp = input && typeof input === 'object' ? input : {};
+  if (!safeEq(inp.pass, env.SYNC_PASS)) { const ms = opt && opt.delay != null ? opt.delay : 800; if (ms > 0) await new Promise((r) => setTimeout(r, ms)); return { status: 401, ok: false, error: '암호가 맞지 않습니다' }; }
+  const body = typeof inp.body === 'string' ? inp.body : '';
+  if (!body.includes(WATCH_MARKER) || body.length > 60000) return { status: 400, ok: false, error: '목록 형식이 올바르지 않습니다' };
+  const now = nowMs == null ? Date.now() : nowMs, wf = `https://api.github.com/repos/${env.GH_REPO}/actions/workflows/watchlist-sync.yml`;
+  const lr = await fetch(`${wf}/runs?per_page=1`, { headers: ghHeaders(env) });
+  if (lr.ok) { const x = ((await lr.json()).workflow_runs || [])[0]; if (x && now - Date.parse(x.created_at) < 20000) return { status: 200, ok: true, started: false, reason: '방금 반영 요청이 있었습니다. 잠시 뒤 다시 시도하세요' }; }
+  const r = await fetch(`${wf}/dispatches`, { method: 'POST', headers: { ...ghHeaders(env), 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: env.GH_REF || 'main', inputs: { body } }) });
+  if (r.status !== 204) return { status: 502, ok: false, error: `반영을 시작하지 못했습니다(GitHub HTTP ${r.status}${r.status === 401 || r.status === 403 || r.status === 404 ? ', GH_TOKEN 권한·GH_REPO 이름·저장소의 watchlist-sync.yml 확인' : ''})` };
+  return { status: 200, ok: true, started: true, at: new Date(now).toISOString() };
+}
+
 export function cleanCodes(q) { return [...new Set(String(q || '').split(',').map((s) => s.trim().toUpperCase()).filter((c) => /^[0-9A-Z]{6}$/.test(c)))].slice(0, 40); }
 
 const NAVER_H = { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' };
@@ -110,6 +131,11 @@ export default {
     if (route === '/collect') {
       if (request.method !== 'POST') return json({ ok: false, error: 'POST 로 요청하세요' }, 405);
       try { return json(await startCollect(env, undefined, { codes: cleanCodes(url.searchParams.get('codes')).slice(0, 10) })); } catch (e) { return json({ ok: false, error: e.message }, 502); }
+    }
+    if (route === '/watchlist') {
+      if (request.method !== 'POST') return json({ ok: false, error: 'POST 로 요청하세요' }, 405);
+      let inp = null; try { const t = await request.text(); inp = t.length <= 70000 ? JSON.parse(t) : null; } catch (e) { inp = null; }
+      try { const o = await syncWatchlist(env, inp); const { status, ...rest } = o; return json(rest, status); } catch (e) { return json({ ok: false, error: e.message }, 502); }
     }
     if (route === '/collect/status') {
       if (!ghReady(env)) return json({ ok: false, setup: true, error: 'Worker에 GH_TOKEN(Secret)과 GH_REPO 설정이 없습니다' });

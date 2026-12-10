@@ -958,6 +958,17 @@ t('수집 대상 반영: 이슈 주소 생성·저장소 목록과의 차이·�
   assert.equal(diff({ years: 3, stocks: [{ code: '003490' }, { code: '015760' }] }).optsChanged, true);
   assert.equal(diff(null).none, true); assert.equal(diff([{ code: '003490' }, { code: '015760' }]).optsChanged, true); // 예전 배열 형식 + 기간 없음
 });
+t('수집 대상 자동 반영: 추가만 더하고(제외 없음) 이슈 처리기와 호환', () => {
+  const W = require('../tools/watchlist-issue.js'), D = SM.data;
+  const mk = (n, c) => SM.newStock({ name: n, code: c, market: 'KR' });
+  const cur = D.watchJson([mk('대한항공', '003490'), mk('한국전력', '015760')], { years: 3 });
+  const raw = { years: 10, stocks: [{ code: '003490', name: '대한항공' }, { code: '005930', name: '삼성전자' }] };
+  const r = D.watchAddOnly(raw, cur); const o = JSON.parse(r.json);
+  assert.deepEqual(o.stocks.map((x) => x.code), ['003490', '005930', '015760']); assert.equal(o.years, 10); assert.deepEqual(r.added, ['한국전력']); // 삼성전자는 앱에 없어도 남김
+  assert.equal(D.watchAddOnly(raw, D.watchJson([mk('대한항공', '003490')], { years: 3 })), null);
+  assert.equal(JSON.parse(D.watchAddOnly(null, cur).json).years, 3); // 저장소 목록이 없으면 앱 기간 사용
+  const ap = W.applyWatchlist(D.watchBody(r.json), raw); assert.equal(ap.ok, true); assert.deepEqual(ap.added, ['한국전력']); assert.deepEqual(ap.removed, []);
+});
 t('수집 대상에서 빠진 종목과 이유', () => {
   const D = SM.data, mk = (o) => SM.newStock(Object.assign({ name: 'x', code: '', market: 'KR' }, o));
   const stocks = [mk({ name: '보유A', code: '003490' }), mk({ name: '관심켬', code: '015760', watch: true }), mk({ name: '관심꺼짐', code: '005930', watch: true }), mk({ name: '코드없음', code: '', watch: true }), mk({ name: '코드이상', code: '12345' }), mk({ name: '애플', code: 'AAPL', market: 'US' })];
