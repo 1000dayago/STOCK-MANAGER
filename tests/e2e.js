@@ -1371,13 +1371,16 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await addStocks(page);
     const r = await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); const d0 = '2026-12-01'; const none = A.buyDone('003490', 4, '2026-12-20'); const l = SM.addLot(st, { date: '2026-12-21', qty: 2, price: 20000, fee: 0 }, A.getState().settings); const part = A.buyDone('003490', 4, '2026-12-20'); SM.addLot(st, { date: '2026-12-22', qty: 3, price: 20000, fee: 0 }, A.getState().settings); const done = A.buyDone('003490', 4, '2026-12-20'); return { none: none.state, part: part.state + ':' + part.bought, done: done.state + ':' + done.bought, hold: done.hold, chip: A.buyDoneChip(done), chip2: A.buyDoneChip(part), chip0: A.buyDoneChip(none) }; });
     ok('매수 후보 표시: 신호일 이후 안 샀으면 none, 일부면 part, 후보 수량 이상이면 done(보유 수량 포함)', r.none === 'none' && r.part === 'part:2' && r.done === 'done:5' && /✓ 매수함 · 보유/.test(r.chip) && /일부 매수 2\/4주/.test(r.chip2) && r.chip0 === '', r);
+    const bl = await page.evaluate(() => { const A = SM.app, res = { date: '2026-12-20', sheet: { buys: [{ code: '003490', qty: 4 }, { code: '003490', qty: 99 }, { code: '999999', qty: 1 }] } }; return A.buysLeft(res); });
+    ok('홈 요약 후보 개수: 후보 수량 이상 산 것은 빼고 센다(3개 중 1개 제외 → 2)', bl === 2, bl);
     ok('14) 오류 없음', errs.length === 0, errs); await ctx.close(); }
 
   /* 10) 매수 창: 수량 ↔ 금액 양방향 자동 계산 */
   { const { ctx, page, errs } = await open(412, 915);
     await addStocks(page);
-    await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); A.ui.view = 'stocks'; A.ui.stockId = st.id; A.render(); A.handlers.addLot ? A.handlers.addLot({ dataset: { id: st.id } }) : null; });
+    await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); st.price = 25000; A.ui.view = 'stocks'; A.ui.stockId = st.id; A.render(); A.handlers.addLot ? A.handlers.addLot({ dataset: { id: st.id } }) : null; });
     await page.waitForSelector('#mform [name=amount]', { timeout: 8000 });
+    ok('매수 창: 매수가 칸에 현재가가 미리 들어 있음(수정 가능)', await page.evaluate(() => { const st = SM.app.getState().stocks.find((x) => x.code === '003490'); return !!st.price && document.querySelector('#mform [name=price]').value.replace(/,/g, '') === String(st.price); }));
     await page.fill('#mform [name=price]', '10000'); await page.fill('#mform [name=qty]', '7');
     const q1 = await page.evaluate(() => ({ amt: document.querySelector('#mform [name=amount]').value, prev: document.getElementById('lotPrev').textContent }));
     ok('수량을 입력하면 금액 칸에 총금액(수량×매수가)이 자동으로 들어가고 안내도 나옴', q1.amt.replace(/,/g, '') === '70000' && /70,000/.test(q1.prev), q1);

@@ -590,7 +590,7 @@
       ${paper ? '<p class="hint">실제 계좌와 무관한 가상 기록입니다. 가상 손익에만 반영됩니다.</p>' : ''}
       ${opt.hint ? `<p class="hint warn">${esc(opt.hint)}</p>` : ''}
       <div class="grid2"><label>매수일<input type="date" name="date" value="${lot ? lot.date : (pf.date || todayStr())}" required></label>
-      <label>매수가 (${cur})<input name="price" value="${lot ? lot.price : (pf.price || '')}" inputmode="decimal" required></label>
+      <label>매수가 (${cur})${!lot && !pf.price && st.price ? ' <small class="muted">현재가 자동 입력 · 수정 가능</small>' : ''}<input name="price" value="${lot ? lot.price : (pf.price || st.price || '')}" inputmode="decimal" required></label>
       <label>수량(주) <small class="muted">입력하면 총금액 계산</small><input name="qty" value="${lot ? lot.qty : (pf.qty || '')}" inputmode="decimal" required></label>
       <label class="amtrow">금액 (${cur}) <small class="muted">입력하면 수량 자동 계산</small><input name="amount" inputmode="decimal" placeholder="예: ${us ? '1000' : '1000000'}"></label>
       ${us ? `<label>매수 환율 (원/$)<input name="fx" value="${lot ? lot.fx : state.settings.fxNow}" inputmode="decimal"></label>` : ''}

@@ -1781,3 +1781,5 @@ button.sq-row.on em { margin-left: auto; font-style: normal; color: var(--accent
 .sitem.done, .trow.done { opacity: .5; }
 .chip.done { background: rgba(22, 163, 74, .14); color: #15803d; font-weight: 700; }
 .chip.partial { background: rgba(234, 179, 8, .18); color: #a16207; font-weight: 700; }
+
+.tnum small { display: block; font-size: 11px; opacity: .75; font-weight: 500; }
