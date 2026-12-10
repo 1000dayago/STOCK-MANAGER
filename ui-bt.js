@@ -1654,6 +1654,16 @@
     const sel = selOf(st), sx = sel.map((id) => { const q = stratsFor(st).find((x) => (x.id || '') === id); return q ? { id, name: q.name } : null; }).filter(Boolean);
     return A.eventChartBlob(st, { center: last, before: 180, after: 0, lots: (st.lots || []).map((l) => ({ date: l.date, no: l.no })), sells: sellMarks(st), strats: sx, title: `현재 차트 · ${st.name} (${last} 기준, 최근 6개월${sx.length ? ' · 켠 전략 ' + sx.map((x) => shortName({ name: x.name }).split(' → ')[0]).join(', ') : ''})` });
   };
+  // 매수 창 참고용: 이 종목에 연결된 전략들이 ‘내일 사라’고 하는 수량·금액
+  A.fillStratQty = async (st) => {
+    const host = document.getElementById('stratQty'); if (!host || !st) return;
+    const list = stratsFor(st).slice(0, 4); if (!list.length) { host.innerHTML = ''; return; }
+    host.innerHTML = '<small class="muted">전략 참고 수량을 계산하는 중…</small>';
+    const res = await Promise.all(list.map((q) => A.chartStratMarks(st, q.id || '').catch(() => null))); const h2 = document.getElementById('stratQty'); if (!h2 || h2.dataset.done) return;
+    const rows = list.map((q, i) => { const m = res[i], nm = esc(shortName({ name: q.name }).split(' → ')[0]); if (!m || m.err) return `<div class="sq-row"><b>${nm}</b> <small class="muted">${esc(m ? m.err : '계산 못 함')}</small></div>`;
+      return m.tomorrow === 'B' && m.buy ? `<button type="button" class="sq-row on" data-act="fillQty" data-qty="${esc(m.buy.qty)}" data-px="${esc(m.close || '')}"><b>${nm}</b><span>내일 매수 <b>${fmtNum(m.buy.qty, 0)}주</b> · 약 ${fmtNum(Math.round(m.buy.qty * m.close), 0)}원</span><em>수량 넣기</em></button>` : `<div class="sq-row"><b>${nm}</b> <small class="muted">${m.tomorrow === 'S' ? '지금은 매도 신호' : '내일 매수 신호 없음'}</small></div>`; });
+    h2.innerHTML = `<div class="lbl">전략 참고 수량 <small class="muted">(${esc(res.find((m) => m && !m.err) ? res.find((m) => m && !m.err).asOf : '')} 종가 기준 · 눌러서 수량 넣기)</small></div>${rows.join('')}`;
+  };
   A.handlers.lotChartShot = async (el) => {
     const st = A.curStock && A.curStock(), lot = st && st.lots.find((l) => l.id === el.dataset.id), cv = document.querySelector('#lcHost canvas'); if (!lot || !cv) return toast('차트가 아직 그려지지 않았습니다', true);
     try {

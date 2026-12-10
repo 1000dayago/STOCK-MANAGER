@@ -365,8 +365,10 @@
   /* ---------- 목록 순서·그룹 ----------
      kind: 'held'(보유) | 'watch'(관심). state.layout[kind] = [종목 id | {g, name}] — 그룹 칸 아래에 오는 종목이 그 그룹.
      layout에 없는 종목은 맨 뒤에, 없어진 종목·다른 목록으로 간 종목은 건너뜀. 반환: [{sep: false, st} | {sep: true, g, name}] */
+  // 청산 종목: 매수 기록이 있고 남은 수량이 모두 0인 보유 종목(기록은 그대로, 보유 목록에서만 빠짐)
+  const isClosed = (st) => !!st && !st.watch && !st.temp && (st.lots || []).length > 0 && st.lots.every((l) => lotRem(st, l) <= 0);
   function orderedList(state, kind) {
-    const pool = state.stocks.filter((x) => !!x.watch === (kind === 'watch')), byId = new Map(pool.map((x) => [x.id, x])), seen = new Set(), out = [];
+    const pool = state.stocks.filter((x) => (kind === 'watch' ? !!x.watch : kind === 'sold' ? isClosed(x) : (!x.watch && !isClosed(x)))), byId = new Map(pool.map((x) => [x.id, x])), seen = new Set(), out = [];
     for (const e of (state.layout && state.layout[kind]) || []) {
       if (typeof e === 'string') { const st = byId.get(e); if (st && !seen.has(e)) { seen.add(e); out.push({ sep: false, st }); } }
       else if (e && e.g) out.push({ sep: true, g: e.g, name: e.name || '' });
@@ -839,7 +841,7 @@
     DEFAULT_SETTINGS, uid, todayStr, num, isBlank, daysBetween, fmtNum, fmtMoney, fmtPct, curOf, ratesOf,
     newState, normalizeState, newStock, lotSold, lotRem, lotFeePerShare, addLot, addStrat, updateLot, deleteLot,
     mergeLots, unmergeLot, splitLot, stockSummary, lotView, computeSale, allocate, remainingAfter,
-    recordSale, lotStrats, krTick, roundTick, SALE_REASONS, stratLedger, pnlReport, orderedList, layoutMove, layoutMoveBlock, layoutMoveGroupStep, layoutGroupSpan, layoutAddGroup, layoutRename, layoutRemoveGroup, avgCalc, qtyForTarget, breakEvenPrice, autoBuyFee,
+    recordSale, isClosed, lotStrats, krTick, roundTick, SALE_REASONS, stratLedger, pnlReport, orderedList, layoutMove, layoutMoveBlock, layoutMoveGroupStep, layoutGroupSpan, layoutAddGroup, layoutRename, layoutRemoveGroup, avgCalc, qtyForTarget, breakEvenPrice, autoBuyFee,
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

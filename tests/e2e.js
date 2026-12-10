@@ -893,6 +893,11 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           const e2 = await page.evaluate(async () => { const st = SM.app.getState().stocks.find((x) => x.code === '333333'), n = await SM.media.getNote('lot_' + st.lots[0].id); return { closed: !document.getElementById('edRoot'), img: !!(n && /data-img=/.test(n.html)) }; });
           ok('저장하면 사유 창이 저절로 닫히고 사진이 저장됨', e2.closed && e2.img, e2);
         }
+        { // 매수 창: 이 종목에 연결된 전략들의 ‘참고 수량’ 줄이 나옴
+          await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '333333'); A.closeModal(); A.ui.stockId = st.id; A.handlers.addLot(); });
+          await page.waitForFunction(() => { const e = document.getElementById('stratQty'); return e && /전략 참고 수량/.test(e.textContent); }, null, { timeout: 30000 });
+          ok('매수 창: 연결된 전략마다 내일 매수 수량(또는 신호 없음)이 참고로 보임', await page.evaluate(() => document.querySelectorAll('#stratQty .sq-row').length >= 1));
+        }
         await page.evaluate(async () => { const A = SM.app, S = A.getState(); A.closeModal(); A.stockDataset = window.__keepDS; S.stocks = S.stocks.filter((x) => x.code !== '333333'); A.ui.chartStrat = {}; A.setChartMarks(null); A.save(); A.ui.view = 'home'; A.render(); });
       }
       { // (전략 설정 화면 안에서) 여러 전략이 후보로 올린 종목을 누르면 시뮬레이션 차트로 가고, 후보 전략들을 체크해 한 차트에서 겹쳐 봄
@@ -1326,6 +1331,30 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.click('#rsList .rsrow'); await page.waitForSelector('.viewer', { timeout: 5000 });
     ok('줄을 누르면 그때의 사유 세부 보기 창이 열림', await page.evaluate(() => /실적 개선 기대/.test(document.querySelector('.viewer').textContent)));
     ok('11) 오류 없음', errs.length === 0, errs); await ctx.close(); }
+
+  /* 12) 전량 매도 → 청산 · 매도 창 보유 수량·즉시 총금액 · 매수 창 즉시 총금액 · 손익의 종합 수익·거래 내역 */
+  { const { ctx, page, errs } = await open(412, 915);
+    await addStocks(page);
+    await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.stockId = st.id; A.ui.dTab = 'trade'; A.render(); A.handlers.addLot(); });
+    await page.waitForSelector('#mform [name=qty]'); await page.click('#mform [name=qty]'); await page.keyboard.type('3'); await page.click('#mform [name=price]'); await page.keyboard.type('20000');
+    const b1 = await page.evaluate(() => document.getElementById('lotLive').textContent);
+    ok('매수 창: 수량·매수가를 입력하는 순간 총금액이 눈에 띄게 나옴(3주 × 20,000원 = 60,000원)', /60,000/.test(b1), b1);
+    await page.evaluate(() => SM.app.handlers.closeModal());
+    await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); A.ui.stockId = st.id; A.render(); A.handlers.openSell(); });
+    await page.waitForSelector('#sTotal', { timeout: 8000 });
+    await page.fill('#sPrice', '30000'); await page.click('#sTotal'); await page.keyboard.type('5');
+    const s1 = await page.evaluate(() => ({ hold: document.getElementById('sHold').textContent, live: document.getElementById('sLive').textContent, amt: document.getElementById('sAmt').value }));
+    ok('매도 창: 전체 보유 수량이 보이고, 수량을 입력하는 순간 총금액(5주 × 30,000원)과 금액 칸이 채워짐', /전체 보유/.test(s1.hold) && /30주/.test(s1.hold) && /150,000/.test(s1.live) && s1.amt.replace(/,/g, '') === '150000', s1);
+    await page.click('#sAmt'); await page.keyboard.press('Control+A'); await page.keyboard.type('600000');
+    const s2 = await page.evaluate(() => ({ tot: document.getElementById('sTotal').value, live: document.getElementById('sLive').textContent }));
+    ok('매도 창: 금액을 입력하면 수량이 자동 계산됨(600,000원 ÷ 30,000원 = 20주)', s2.tot.replace(/,/g, '') === '20' && /20주/.test(s2.live), s2);
+    await page.evaluate(() => SM.app.handlers.closeModal());
+    const c1 = await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); const set = A.getState().settings; const lines = st.lots.map((l) => ({ lotId: l.id, qty: SM.lotRem(st, l) })); const c = SM.computeSale(st, lines, { price: 30000, date: '2026-12-10' }, set); SM.recordSale(st, c); A.save(); A.ui.stockTab = 'held'; A.ui.stockId = st.id; A.render(); return { closed: SM.isClosed(st), tab: A.ui.stockTab, seg: document.querySelector('.grpseg').textContent }; });
+    ok('전량 매도하면 보유 목록에서 빠지고 ‘청산’ 탭으로 옮겨짐', c1.closed && c1.tab === 'sold' && /청산/.test(c1.seg), c1);
+    await page.evaluate(() => { SM.app.ui.view = 'pnl'; SM.app.render(); });
+    const p1 = await page.evaluate(() => ({ tot: !!document.querySelector('.sitem') && /종목별 종합 수익/.test(document.body.textContent), trade: /거래 내역/.test(document.body.textContent) && document.querySelectorAll('.trd').length >= 3, preset: document.querySelectorAll('.pnlpreset .chip').length }));
+    ok('손익 화면: 기간 바로가기, 종목별 종합 수익, 일자별 거래 내역(매수·매도)이 나옴', p1.tot && p1.trade && p1.preset === 5, p1);
+    ok('12) 오류 없음', errs.length === 0, errs); await ctx.close(); }
 
   /* 10) 매수 창: 수량 ↔ 금액 양방향 자동 계산 */
   { const { ctx, page, errs } = await open(412, 915);
