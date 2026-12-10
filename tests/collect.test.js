@@ -119,6 +119,19 @@ const KEYS = { DATA_GO_KR_KEY: 'pub+key/with=chars', DART_API_KEY: 'dartSecret12
     assert.deepEqual(m.rows.map((r) => [r.d, r.c]), [['2026-01-05', 1], ['2026-01-06', 9], ['2026-01-07', 8]]);
     assert.equal(m.text.split('\n')[0], 'date,open,high,low,close,volume');
   });
+  await t('종목별 자료 업데이트(COLLECT_CODES): 고른 종목만 받고 다른 종목의 상태·지수는 그대로 둠', async () => {
+    const dir = tmp();
+    fs.writeFileSync(path.join(dir, 'watchlist.json'), JSON.stringify({ stocks: [{ code: '015760', name: '한국전력' }, { code: '005930', name: '삼성전자' }] }));
+    await C.run({ env: KEYS, dataDir: dir, fetch: mockFetch({}), today: new Date('2026-11-27T00:00:00Z'), log: () => {} });
+    const before = JSON.parse(fs.readFileSync(path.join(dir, 'status.json'), 'utf8')), calls = [];
+    const f = mockFetch({}), spy = async (u, init) => { calls.push(String(u)); return f(u, init); };
+    await C.run({ env: Object.assign({}, KEYS, { COLLECT_CODES: '015760' }), dataDir: dir, fetch: spy, today: new Date('2026-11-28T00:00:00Z'), log: () => {} });
+    const after = JSON.parse(fs.readFileSync(path.join(dir, 'status.json'), 'utf8'));
+    assert(calls.some((u) => u.includes('015760')), '고른 종목은 받음'); assert(!calls.some((u) => u.includes('005930')), '다른 종목은 받지 않음');
+    assert.deepEqual(after.stocks['005930'], before.stocks['005930'], '다른 종목 상태 유지'); assert.deepEqual(after.index, before.index, '지수 상태 유지');
+    assert.notEqual(after.stocks['015760'].prices.at, before.stocks['015760'].prices.at, '고른 종목은 새로 기록');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'recent.json'), 'utf8')).files['prices/005930.csv'] != null, true, '빠른 갱신 자료는 전체 종목 유지');
+  });
   await t('재무: 연결 우선, 계정명 매핑', () => {
     const p = C.parseFinancials([{ fs_div: 'OFS', account_nm: '매출액', thstrm_amount: '1' }, { fs_div: 'CFS', account_nm: '매출액', thstrm_amount: '30,000' }, { fs_div: 'CFS', account_nm: '영업이익(손실)', thstrm_amount: '-5' }]);
     assert.deepEqual(p, { fs: '연결', revenue: 30000, op: -5 });
@@ -444,6 +457,8 @@ const KEYS = { DATA_GO_KR_KEY: 'pub+key/with=chars', DART_API_KEY: 'dartSecret12
     assert(!f.calls.some((u) => /corp_code=00000002/.test(u)));
     const r2 = await U.finUpdate(dir, { key: 'k', fetch: f, now: now + 86400000, log: () => {} }); assert.equal(r2.ok + r2.fail, 0); // 하루 뒤: 모두 14일 안이라 받지 않음
     assert.equal((await U.finUpdate(dir, { key: '', log: () => {} })).skipped, true);
+    const f3 = mockFetch({ finData, filings: [['20261114', '분기보고서 (2026.09)']] }), r3 = await U.finUpdate(dir, { key: 'k', fetch: f3, now: now + 86400000, codes: ['222220'], log: () => {} }); // 종목별 자료 업데이트: 14일 규칙 없이 고른 종목만
+    assert.equal(r3.ok, 1); assert(fs.existsSync(path.join(dir, 'uni', 'fin', '222220.json'))); assert(!f3.calls.some((u) => /corp_code=00000001/.test(u)));
   });
   console.log(`${ok} passed${bad ? ', ' + bad + ' failed' : ''}`);
 })();

@@ -1356,6 +1356,16 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('손익 화면: 기간 바로가기, 종목별 종합 수익, 일자별 거래 내역(매수·매도)이 나옴', p1.tot && p1.trade && p1.preset === 5, p1);
     ok('12) 오류 없음', errs.length === 0, errs); await ctx.close(); }
 
+  /* 13) 종목별 자료 업데이트 버튼: 시세 서버에 그 종목 코드만 수집 요청 */
+  { const { ctx, page, errs } = await open(412, 915);
+    await addStocks(page);
+    const reqs = []; await page.route('https://w.example/**', (r) => { const u = r.request().url(); reqs.push(r.request().method() + ' ' + u); if (/\/collect\/status/.test(u)) return r.fulfill({ json: { ok: true, run: { status: 'completed', conclusion: 'success', created: new Date(Date.now() + 5000).toISOString() } } }); r.fulfill({ json: { ok: true, started: true } }); });
+    await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); A.getState().settings.quoteUrl = 'https://w.example'; A.cnPollMs = 200; A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.stockId = st.id; A.render(); });
+    ok('종목 화면에 ‘자료 업데이트’ 버튼이 있음', !!(await page.$('[data-act=collectStock]')));
+    await page.click('[data-act=collectStock]'); await page.waitForTimeout(1500);
+    ok('버튼을 누르면 시세 서버에 그 종목 코드(003490)만 수집을 요청함', reqs.some((x) => x === 'POST https://w.example/collect?codes=003490'), reqs);
+    ok('13) 오류 없음', errs.length === 0, errs); await ctx.close(); }
+
   /* 10) 매수 창: 수량 ↔ 금액 양방향 자동 계산 */
   { const { ctx, page, errs } = await open(412, 915);
     await addStocks(page);

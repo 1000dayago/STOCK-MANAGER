@@ -12,6 +12,10 @@ on:
         description: '일부만 실행 (prices, flow, news, dart, fin, uni 중 쉼표로 구분, 비우면 전부)'
         required: false
         default: ''
+      codes:
+        description: '종목 코드만 수집 (쉼표로 구분, 비우면 전체) — 앱의 ‘이 종목 자료 업데이트’ 버튼이 씁니다'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -36,9 +40,10 @@ jobs:
           NAVER_CLIENT_ID: ${{ secrets.NAVER_CLIENT_ID }}
           NAVER_CLIENT_SECRET: ${{ secrets.NAVER_CLIENT_SECRET }}
           COLLECT_ONLY: ${{ github.event.inputs.only }}
+          COLLECT_CODES: ${{ github.event.inputs.codes }}
         run: node tools/collect.js
       - name: 넓은 종목 수집 (시세·수급만, data/uni)
-        if: ${{ github.event.inputs.only == '' || github.event.inputs.only == null || contains(github.event.inputs.only, 'uni') }}
+        if: ${{ (github.event.inputs.only == '' || github.event.inputs.only == null || contains(github.event.inputs.only, 'uni')) && (github.event.inputs.codes == '' || github.event.inputs.codes == null) }}
         continue-on-error: true
         run: node tools/universe.js update
       - name: 넓은 종목 영업이익 (DART, 하루 100종목씩 차례로)
@@ -46,6 +51,7 @@ jobs:
         continue-on-error: true
         env:
           DART_API_KEY: ${{ secrets.DART_API_KEY }}
+          UNI_FIN_CODES: ${{ github.event.inputs.codes }}
         run: node tools/universe.js fin
       - name: 변경 사항 저장
         if: always()

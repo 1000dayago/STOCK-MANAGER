@@ -45,6 +45,9 @@ await t('지금 수집: 설정 없으면 안내, 진행 중·10분 안이면 건
     r = await startCollect(env, now); assert.equal(r.started, true); assert.deepEqual(log, ['GET o/r/actions/workflows/collect.yml/runs?per_page=1', 'POST o/r/actions/workflows/collect.yml/dispatches']);
     r = await startCollect(env, now, { cron: true }); assert.equal(r.started, false, '예약: 오늘 마감 뒤 성공했으면 건너뜀');
     globalThis.fetch = ghMock([{ id: 1, status: 'completed', conclusion: 'success', created_at: new Date(kst(2026, 11, 27, 19, 0)).toISOString() }], log); assert.equal((await startCollect(env, now, { cron: true })).started, true);
+    { const bodies = []; globalThis.fetch = async (u, init) => { if (/dispatches$/.test(u)) { bodies.push(init.body); return { status: 204, ok: true, json: async () => ({}) }; } return { ok: true, status: 200, json: async () => ({ workflow_runs: [{ id: 1, status: 'completed', conclusion: 'success', created_at: new Date(now - 5 * 60000).toISOString() }] }) }; };
+      r = await startCollect(env, now, { codes: ['005930'] }); assert.equal(r.started, true, '종목별은 5분 전 수집이 있어도 시작(2분 간격)'); assert.deepEqual(JSON.parse(bodies[0]), { ref: 'main', inputs: { codes: '005930' } });
+      const res = await worker.fetch(new Request('https://w.example/collect?codes=005930,bad,000660', { method: 'POST' }), env); assert.equal((await res.json()).started, true); assert.deepEqual(JSON.parse(bodies[1]).inputs, { codes: '005930,000660' }); }
     globalThis.fetch = async () => ({ ok: false, status: 401, json: async () => ({}) }); await assert.rejects(startCollect(env, now), /GH_TOKEN/);
   } finally { globalThis.fetch = orig; }
 });

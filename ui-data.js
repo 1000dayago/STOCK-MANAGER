@@ -93,16 +93,17 @@
     return j;
   }
   const cnWait = (ms) => new Promise((ok) => setTimeout(ok, ms));
-  A.collectNow = async () => {
+  A.collectNow = async (o) => {
+    const codes = o && Array.isArray(o.codes) ? o.codes : null, what = o && o.label ? `${o.label} ` : '';
     const base = cnBase();
-    if (!base) { const u = nowUrl(); if (u) { window.open(u, '_blank', 'noopener'); A.toast('GitHub 화면에서 초록색 Create 를 누르면 수집이 시작됩니다'); } else A.toast('저장소 주소를 알 수 없습니다', true); return; }
+    if (!base) { const u = nowUrl(); if (u) { window.open(u, '_blank', 'noopener'); A.toast(codes ? `GitHub 화면의 ‘종목 코드만 수집’ 칸에 ${codes.join(',')} 를 넣고 초록색 버튼을 누르세요. (설정 › 자동 수집에서 ⚡ 지금 수집을 설정하면 앱에서 바로 됩니다)` : 'GitHub 화면에서 초록색 Create 를 누르면 수집이 시작됩니다'); } else A.toast('저장소 주소를 알 수 없습니다', true); return; }
     if (A.cn.busy) { A.toast(A.cn.msg || '수집 진행 상황을 확인하는 중입니다'); return; }
     const set = (msg) => { A.cn.msg = msg; A.render(); };
     A.cn.busy = true; set('수집을 요청하는 중…');
     try {
-      const t0 = Date.now(), j = await cnJson(`${base}/collect`, { method: 'POST' });
+      const t0 = Date.now(), j = await cnJson(`${base}/collect${codes ? '?codes=' + encodeURIComponent(codes.join(',')) : ''}`, { method: 'POST' });
       if (!j.ok) { if (j.setup) { const u = nowUrl(); A.toast('시세 서버에 GitHub 연결(GH_TOKEN·GH_REPO)이 아직 없습니다. 설정 › 자동 수집 › “⚡ 지금 수집 설정”을 따라 하세요' + (u ? ' (이번에는 GitHub 화면으로 엽니다)' : ''), true); if (u) window.open(u, '_blank', 'noopener'); return; } throw new Error(j.error || '수집을 시작하지 못했습니다'); }
-      A.toast(j.started ? '수집을 시작했습니다. 보통 2~4분 — 끝나면 자동으로 반영합니다' : `${j.reason} — 끝나면 자동으로 반영합니다`);
+      A.toast(j.started ? (codes ? `${what}자료 수집을 시작했습니다. 보통 1~3분 — 끝나면 자동으로 반영합니다` : '수집을 시작했습니다. 보통 2~4분 — 끝나면 자동으로 반영합니다') : `${j.reason} — 끝나면 자동으로 반영합니다`);
       const since = j.started ? t0 - 60000 : Date.parse((j.run && j.run.created) || '') || t0 - 600000;
       let run = null;
       for (let k = 0; k < 48; k++) { // 최대 약 12분
@@ -298,6 +299,7 @@
   Object.assign(A.handlers, {
     quoteRefresh: (el) => A.refreshQuotes(el && el.dataset && el.dataset.id ? { id: el.dataset.id } : null),
     collectNow: () => A.collectNow(),
+    collectStock: (el) => { const st = A.getState().stocks.find((x) => x.id === (el.dataset.id || '')) || (A.curStock && A.curStock()); const code = st ? String(st.code || '').trim().toUpperCase() : ''; if (!st || st.market !== 'KR' || !/^[0-9A-Z]{6}$/.test(code)) return A.toast('국내 종목(6자리 코드)만 자료를 받을 수 있습니다', true); A.collectNow({ codes: [code], label: st.name }); },
     collectStatus: async () => {
       const base = cnBase(); if (!base) return;
       try {

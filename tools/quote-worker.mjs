@@ -78,12 +78,13 @@ export async function startCollect(env, nowMs, opt) {
   if (!ghReady(env)) return { ok: false, setup: true, error: 'Worker에 GH_TOKEN(Secret)과 GH_REPO(계정/저장소) 설정이 없습니다' };
   const now = nowMs == null ? Date.now() : nowMs, last = await latestRun(env);
   if (last && (last.status === 'queued' || last.status === 'in_progress' || last.status === 'waiting' || last.status === 'requested' || last.status === 'pending')) return { ok: true, started: false, reason: '이미 수집이 진행 중입니다', run: last };
-  if (last && now - Date.parse(last.created) < 10 * 60000) return { ok: true, started: false, reason: '10분 안에 시작된 수집이 있습니다', run: last };
+  const codes = opt && opt.codes && opt.codes.length ? opt.codes : null; // 종목별 수집은 더 짧은 간격(2분)만 막음
+  if (last && now - Date.parse(last.created) < (codes ? 2 : 10) * 60000) return { ok: true, started: false, reason: codes ? '2분 안에 시작된 수집이 있습니다' : '10분 안에 시작된 수집이 있습니다', run: last };
   if (opt && opt.cron && last && last.conclusion === 'success') {
     const k = kstParts(now), close = Date.parse(k.ymd + 'T15:40:00+09:00');
     if (Date.parse(last.created) >= close) return { ok: true, started: false, reason: '오늘 장 마감 뒤 수집을 이미 마쳤습니다', run: last };
   }
-  const r = await fetch(`${ghBase(env)}/dispatches`, { method: 'POST', headers: { ...ghHeaders(env), 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: env.GH_REF || 'main' }) });
+  const r = await fetch(`${ghBase(env)}/dispatches`, { method: 'POST', headers: { ...ghHeaders(env), 'Content-Type': 'application/json' }, body: JSON.stringify(codes ? { ref: env.GH_REF || 'main', inputs: { codes: codes.join(',') } } : { ref: env.GH_REF || 'main' }) });
   if (r.status !== 204) throw new Error(`수집을 시작하지 못했습니다(GitHub HTTP ${r.status}${r.status === 401 || r.status === 403 || r.status === 404 ? ', GH_TOKEN 권한·GH_REPO 이름 확인' : ''})`);
   return { ok: true, started: true, at: new Date(now).toISOString(), run: last };
 }
@@ -108,7 +109,7 @@ export default {
     const url = new URL(request.url), route = url.pathname.replace(/\/+$/, '') || '/';
     if (route === '/collect') {
       if (request.method !== 'POST') return json({ ok: false, error: 'POST 로 요청하세요' }, 405);
-      try { return json(await startCollect(env)); } catch (e) { return json({ ok: false, error: e.message }, 502); }
+      try { return json(await startCollect(env, undefined, { codes: cleanCodes(url.searchParams.get('codes')).slice(0, 10) })); } catch (e) { return json({ ok: false, error: e.message }, 502); }
     }
     if (route === '/collect/status') {
       if (!ghReady(env)) return json({ ok: false, setup: true, error: 'Worker에 GH_TOKEN(Secret)과 GH_REPO 설정이 없습니다' });

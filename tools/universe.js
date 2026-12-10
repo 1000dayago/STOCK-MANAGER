@@ -96,7 +96,8 @@ async function finUpdate(dataDir, opt = {}) {
   const fetchFn = opt.fetch || (process.env.UNIVERSE_CURL ? curlFetch : fetch), max = opt.max || Number(process.env.UNI_FIN_MAX) || 100, years = opt.years || 3, now = opt.now || Date.now();
   const sf = path.join(out, 'status.json'); let stj; try { stj = JSON.parse(fs.readFileSync(sf, 'utf8')); } catch (e) { log('data/uni/status.json 이 없어 건너뜁니다(먼저 update)'); return { ok: 0, fail: 0, skipped: true }; }
   const S = stj.stocks || {}, AGE = 14 * 86400000;
-  const due = Object.keys(S).filter((c) => !S[c].finAt || now - Date.parse(S[c].finAt) > AGE).sort((a, b) => (S[a].finAt ? Date.parse(S[a].finAt) : 0) - (S[b].finAt ? Date.parse(S[b].finAt) : 0)).slice(0, max);
+  const forced = (opt.codes || String(process.env.UNI_FIN_CODES || '').split(',')).map((x) => String(x).trim().toUpperCase()).filter((c) => /^[0-9A-Z]{6}$/.test(c) && S[c]); // 종목별 자료 업데이트: 고른 종목은 14일 규칙 없이 바로 받음
+  const due = forced.length ? forced : Object.keys(S).filter((c) => !S[c].finAt || now - Date.parse(S[c].finAt) > AGE).sort((a, b) => (S[a].finAt ? Date.parse(S[a].finAt) : 0) - (S[b].finAt ? Date.parse(S[b].finAt) : 0)).slice(0, max);
   if (!due.length) { log('넓은 종목 영업이익: 모두 최근에 받음'); return { ok: 0, fail: 0 }; }
   let corp = {}; try { corp = await C.loadCorpMap(dir, due, key, fetchFn); } catch (e) { log('DART 고유번호 오류: ' + String(e.message).replace(key, '***')); return { ok: 0, fail: due.length }; }
   fs.mkdirSync(path.join(out, 'fin'), { recursive: true });

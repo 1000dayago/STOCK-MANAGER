@@ -442,8 +442,11 @@ async function run(opt = {}) {
   const want = (k) => !only.length || only.includes(k);
   const keys = { prices: env.DATA_GO_KR_KEY, dart: env.DART_API_KEY, newsId: env.NAVER_CLIENT_ID, newsSecret: env.NAVER_CLIENT_SECRET };
   const mask = makeMask([keys.prices, keys.dart, keys.newsId, keys.newsSecret]);
-  const wl = readWatchlist(dir);
-  const status = { updatedAt: new Date().toISOString(), keys: { prices: !!keys.prices, dart: !!keys.dart, news: !!(keys.newsId && keys.newsSecret) }, skipped: wl.skipped, stocks: {} };
+  const wlAll = readWatchlist(dir);
+  const codeSel = new Set(String(env.COLLECT_CODES || '').split(',').map((x) => x.trim().toUpperCase()).filter((c) => /^[0-9A-Z]{6}$/.test(c))); // 종목별 자료 업데이트: 고른 종목만 받음
+  const wl = codeSel.size ? Object.assign({}, wlAll, { stocks: wlAll.stocks.filter((s) => codeSel.has(String(s.code).toUpperCase())) }) : wlAll;
+  const prevStatus = readJSON(path.join(dir, 'status.json'), {});
+  const status = { updatedAt: new Date().toISOString(), keys: { prices: !!keys.prices, dart: !!keys.dart, news: !!(keys.newsId && keys.newsSecret) }, skipped: wl.skipped, stocks: codeSel.size ? Object.assign({}, prevStatus.stocks || {}) : {} };
   const log = opt.log || ((m) => console.log(m));
   let changed = 0, attempts = 0, failures = 0;
   const step = async (code, kind, enabled, skipMsg, fn) => {
@@ -566,7 +569,8 @@ async function run(opt = {}) {
     });
   }
   // 시장 지수(코스피·코스닥): 시장 국면 조건(지수가 N일선 위/아래 등)에 쓰는 일봉. 거래량은 없음. COLLECT_INDEX=0이면 끔
-  if (wl.stocks.length) {
+  if (codeSel.size) status.index = prevStatus.index || {}; // 종목만 받을 때는 지수를 건드리지 않음
+  else if (wl.stocks.length) {
     status.index = {};
     const prevIdx = readJSON(path.join(dir, 'status.json'), {}).index || {};
     const iy = Math.max(3, wl.years || 0, ...wl.stocks.map((s) => s.years || 0)), istart = ymd(new Date(today.getTime() - iy * 365.25 * 86400000)), todayYmd2 = ymd(today), skipDate2 = today.getUTCHours() < 16 ? todayYmd2 : null;
@@ -586,7 +590,7 @@ async function run(opt = {}) {
     }
   }
   writeJSON(path.join(dir, 'status.json'), status);
-  if (wl.stocks.length) fs.writeFileSync(path.join(dir, 'recent.json'), JSON.stringify(buildRecent(dir, wl.stocks.map((s) => s.code))) + '\n'); // 앱의 빠른 갱신용(매번 새로 씀)
+  if (wlAll.stocks.length) fs.writeFileSync(path.join(dir, 'recent.json'), JSON.stringify(buildRecent(dir, wlAll.stocks.map((s) => s.code))) + '\n'); // 앱의 빠른 갱신용(매번 새로 씀)
   const summary = `수집 완료: 종목 ${wl.stocks.length}개, 변경된 파일 ${changed}개, 실패 ${failures}건`;
   log(summary);
   return { status, changed, attempts, failures, summary };

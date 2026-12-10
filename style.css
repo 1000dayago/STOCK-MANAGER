@@ -1773,3 +1773,6 @@ button.sq-row.on em { margin-left: auto; font-style: normal; color: var(--accent
 .trd:active { background: var(--sel); }
 .trd-a { margin-left: auto; font-weight: 700; }
 .pnlpreset { margin: 8px 0; }
+
+.btn.upd { white-space: nowrap; background: var(--card); color: var(--accent); border-color: var(--accent); font-weight: 700; }
+.btn.upd[aria-busy=true] { opacity: .55; }
