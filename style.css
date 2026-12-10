@@ -1776,3 +1776,8 @@ button.sq-row.on em { margin-left: auto; font-style: normal; color: var(--accent
 
 .btn.upd { white-space: nowrap; background: var(--card); color: var(--accent); border-color: var(--accent); font-weight: 700; }
 .btn.upd[aria-busy=true] { opacity: .55; }
+
+/* 매수 후보: 이미 산 것 표시 */
+.sitem.done, .trow.done { opacity: .5; }
+.chip.done { background: rgba(22, 163, 74, .14); color: #15803d; font-weight: 700; }
+.chip.partial { background: rgba(234, 179, 8, .18); color: #a16207; font-weight: 700; }

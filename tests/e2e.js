@@ -1366,6 +1366,13 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('버튼을 누르면 시세 서버에 그 종목 코드(003490)만 수집을 요청함', reqs.some((x) => x === 'POST https://w.example/collect?codes=003490'), reqs);
     ok('13) 오류 없음', errs.length === 0, errs); await ctx.close(); }
 
+  /* 14) 매수 후보: 이미 산 것·일부만 산 것 표시 */
+  { const { ctx, page, errs } = await open(412, 915);
+    await addStocks(page);
+    const r = await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); const d0 = '2026-12-01'; const none = A.buyDone('003490', 4, '2026-12-20'); const l = SM.addLot(st, { date: '2026-12-21', qty: 2, price: 20000, fee: 0 }, A.getState().settings); const part = A.buyDone('003490', 4, '2026-12-20'); SM.addLot(st, { date: '2026-12-22', qty: 3, price: 20000, fee: 0 }, A.getState().settings); const done = A.buyDone('003490', 4, '2026-12-20'); return { none: none.state, part: part.state + ':' + part.bought, done: done.state + ':' + done.bought, hold: done.hold, chip: A.buyDoneChip(done), chip2: A.buyDoneChip(part), chip0: A.buyDoneChip(none) }; });
+    ok('매수 후보 표시: 신호일 이후 안 샀으면 none, 일부면 part, 후보 수량 이상이면 done(보유 수량 포함)', r.none === 'none' && r.part === 'part:2' && r.done === 'done:5' && /✓ 매수함 · 보유/.test(r.chip) && /일부 매수 2\/4주/.test(r.chip2) && r.chip0 === '', r);
+    ok('14) 오류 없음', errs.length === 0, errs); await ctx.close(); }
+
   /* 10) 매수 창: 수량 ↔ 금액 양방향 자동 계산 */
   { const { ctx, page, errs } = await open(412, 915);
     await addStocks(page);
