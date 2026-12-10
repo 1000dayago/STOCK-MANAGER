@@ -1375,6 +1375,18 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('홈 요약 후보 개수: 후보 수량 이상 산 것은 빼고 센다(3개 중 1개 제외 → 2)', bl === 2, bl);
     ok('14) 오류 없음', errs.length === 0, errs); await ctx.close(); }
 
+  /* 15) 후보 비교: 후보마다 전략 성적·수급·실적·위치를 한 줄씩 */
+  { const { ctx, page, errs } = await open(412, 915);
+    await addStocks(page);
+    await page.waitForTimeout(2500);
+    await page.evaluate(() => { const A = SM.app, S = A.getState(), sv = (S.strategies || [])[0]; A.todo.at = Date.now() + 6e5; A.todo.res = { date: '2026-11-26', sells: [], sheet: { remaining: null, buys: [{ code: '003490', name: '대한항공', qty: 4, amt: 100000, close: 25000, hits: ['예시 전략'], sids: sv ? [sv.id] : [], held: false }, { code: '003490', name: '대한항공2', qty: 1, amt: 25000, close: 25000, hits: [], sids: [], held: false }] } }; A.cmpOpen(); });
+    await page.waitForSelector('#cmpBody .cmprow[data-code]', { timeout: 30000 }); await page.waitForFunction(() => !document.querySelector('#cmpBody .fitprog'), null, { timeout: 30000 });
+    const c = await page.evaluate(() => ({ rows: document.querySelectorAll('#cmpBody .cmprow[data-code]').length, txt: document.getElementById('cmpBody').textContent, sc: !!document.querySelector('#cmpBody .cm-sc') }));
+    ok('후보 비교: 후보마다 전략·수급·실적·위치 줄과 참고 점수가 나옴', c.rows === 2 && /전략/.test(c.txt) && /수급/.test(c.txt) && /20일선 대비/.test(c.txt) && /60일 고점 대비/.test(c.txt) && c.sc, c);
+    await page.click('#cmpBody [data-act=cmpSort][data-v=flow]'); await page.click('#cmpBody [data-act=cmpHideDone]');
+    ok('정렬·‘산 것 숨김’ 칩을 눌러도 목록이 유지됨', await page.evaluate(() => document.querySelectorAll('#cmpBody .cmprow[data-code]').length === 2));
+    ok('15) 오류 없음', errs.length === 0, errs); await ctx.close(); }
+
   /* 10) 매수 창: 수량 ↔ 금액 양방향 자동 계산 */
   { const { ctx, page, errs } = await open(412, 915);
     await addStocks(page);
