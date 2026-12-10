@@ -182,7 +182,7 @@
       <h3>🔐 수집 대상 자동 반영 <small class="muted">암호 방식</small></h3>
       <p class="hint">종목을 추가하면 <b>수집 대상 목록에 자동으로 더하고</b> 바로 수집합니다(GitHub 이슈 화면을 열 필요 없음). 안전을 위해 <b>추가만 자동</b>이고, 목록에서 빼는 것은 계속 ‘수집 대상 반영’ 버튼으로 합니다. 암호를 모르면 아무도 목록을 바꿀 수 없습니다.</p>
       <label class="sg"><span>자동 반영 암호 (이 기기에만 저장)</span><input class="inp" type="password" data-change="syncPass" value="${esc(syncPassGet())}" placeholder="Worker의 SYNC_PASS 와 같은 암호" autocomplete="off" autocapitalize="off"></label>
-      <p class="hint" id="syncMsg">${esc((A.sync && A.sync.msg) || (syncPassGet() ? (url ? '암호가 입력되어 있습니다. 새 종목을 추가하면 자동으로 반영됩니다.' : '위 중계 서버 주소를 먼저 넣으세요.') : '암호를 넣으면 자동 반영이 켜집니다.'))}</p>
+      <p class="hint keep" id="syncMsg">${esc((A.sync && A.sync.msg) || (syncPassGet() ? (url ? '암호가 입력되어 있습니다. 새 종목을 추가하면 자동으로 반영됩니다.' : '위 중계 서버 주소를 먼저 넣으세요.') : '암호를 넣으면 자동 반영이 켜집니다.'))}</p>
       <div class="btns"><button class="btn" type="button" data-act="syncNow" ${url && syncPassGet() ? '' : 'disabled'}>지금 반영 확인</button></div>
       <details class="box"><summary>🔐 자동 반영 설정 (처음 한 번, 약 3분)</summary><ol class="steps">
         <li>위 <b>Worker 코드 복사</b> → Cloudflare Worker <b>Edit code</b>에 다시 붙여 넣고 <b>Deploy</b>.</li>
