@@ -1363,9 +1363,9 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); A.getState().settings.quoteUrl = 'https://w.example'; A.cnPollMs = 200; A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.stockId = st.id; A.render(); });
     ok('종목 화면에 ‘자료 업데이트’ 버튼이 있음', !!(await page.$('[data-act=collectStock]')));
     await page.click('[data-act=collectStock]'); await page.waitForTimeout(900);
-    const pb = await page.evaluate(() => { const b = document.querySelector('[data-act=collectStock]'); return { prog: b.classList.contains('prog'), p: parseFloat(b.style.getPropertyValue('--p')) || 0, txt: b.textContent.trim(), busy: b.getAttribute('aria-busy') }; });
-    ok('자료 업데이트 버튼이 진행바가 됨: 채워진 비율(--p)과 단계 글자가 나오고 누를 수 없음', pb.prog && pb.p >= 20 && pb.txt !== '자료 업데이트' && pb.busy === 'true', pb);
-    await page.waitForFunction(() => { const b = document.querySelector('[data-act=collectStock]'); return b && !b.classList.contains('prog') && b.textContent.trim() === '자료 업데이트'; }, null, { timeout: 15000 }).then(() => ok('끝나면 버튼이 원래 모양으로 돌아옴', true)).catch(() => ok('끝나면 버튼이 원래 모양으로 돌아옴', false));
+    const pb = await page.evaluate(() => { const b = document.querySelector('[data-act=collectStock]'), bar = document.getElementById('syncBar'); return { txt: b.textContent.trim(), busy: b.getAttribute('aria-busy'), bar: !!bar && !bar.hidden, barTxt: bar ? bar.textContent : '', p: bar ? parseFloat(bar.style.getPropertyValue('--p')) || 0 : 0, pad: document.body.classList.contains('has-sb') }; });
+    ok('자료 업데이트: 위쪽 띠에 종목 이름·단계가 나오고 채워지며, 버튼은 ‘수집 중…’으로 바뀌어 눌리지 않음', pb.bar && /대한항공/.test(pb.barTxt) && pb.p >= 20 && pb.txt === '수집 중…' && pb.busy === 'true' && pb.pad, pb);
+    await page.waitForFunction(() => { const b = document.querySelector('[data-act=collectStock]'); return b && b.textContent.trim() === '자료 업데이트' && !b.getAttribute('aria-busy'); }, null, { timeout: 15000 }).then(() => ok('끝나면 버튼이 원래 모양으로 돌아오고 띠는 완료를 알림', true)).catch(() => ok('끝나면 버튼이 원래 모양으로 돌아오고 띠는 완료를 알림', false));
     ok('버튼을 누르면 시세 서버에 그 종목 코드(003490)만 수집을 요청함', reqs.some((x) => x === 'POST https://w.example/collect?codes=003490'), reqs);
     ok('13) 오류 없음', errs.length === 0, errs); await ctx.close(); }
 
