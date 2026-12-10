@@ -1418,6 +1418,21 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('같은 요청은 다시 보내지 않음', reqs.length === 1, reqs.length);
     ok('16) 오류 없음', errs.length === 0, errs); await ctx.close(); }
 
+  /* 17) 전략 차트 기간(산 시점부터·1/3/5/10년) · 전략 비교표 · 기간별 성적 */
+  { const { ctx, page, errs } = await open(412, 915); await addStocks(page); await page.waitForTimeout(1500);
+    await page.evaluate(() => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'); S.strategies.slice(0, 2).forEach((sv) => A.attachSavedStrategy(st, sv)); A.save(); A.ui.chartStrat[st.id] = (st.strats || []).filter((q) => q.cfg).map((q) => q.id).slice(0, 2); A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.stockId = st.id; A.ui.dTab = 'chart'; A.render(); });
+    await page.waitForSelector('.stcmp', { timeout: 40000 });
+    ok('기간 칩 5개(산 시점부터·1·3·5·10년)', await page.evaluate(() => document.querySelectorAll('.rangechips [data-act="chartRange"]').length === 5));
+    ok('캡션에 기준일(내 첫 매수일)이 나옴', await page.evaluate(() => /기준일 2026-06-08/.test(document.getElementById('rgCap').textContent)));
+    ok('전략 비교표가 선택한 전략 수만큼', await page.evaluate(() => document.querySelectorAll('.stcmp tbody tr').length === 2));
+    await page.click('.rangechips [data-v="3"]'); await page.waitForSelector('.rangechips .rgchip.on[data-v="3"]'); await page.waitForSelector('.stcmp');
+    ok('기간 바꾸면 선택 표시가 옮겨감', await page.evaluate(() => SM.app.ui.chartRange[SM.app.curStock().id] === '3'));
+    await page.waitForSelector('.perfbox .pfrow', { timeout: 40000 });
+    ok('기간별 성적 표가 5줄', await page.evaluate(() => document.querySelectorAll('.perfbox')[0].querySelectorAll('.pfrow').length === 5));
+    await page.click('.perfbox .pfrow[data-v="buy"]'); await page.waitForSelector('.rangechips .rgchip.on[data-v="buy"]');
+    ok('성적 줄을 누르면 그 기간으로 바뀜', true);
+    ok('17) 오류 없음', errs.length === 0, errs); await ctx.close(); }
+
   await browser.close(); srv.close();
   console.log(`\n${pass} passed${fail ? ', ' + fail + ' failed' : ''}`);
 })().catch((e) => { console.error('브라우저 테스트 중 오류:', e.message); process.exit(1); });
