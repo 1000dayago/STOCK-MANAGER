@@ -284,7 +284,7 @@ details.sec[open] > summary .chev { transform: rotate(-135deg); margin-top: 3px;
 /* ===== 매수 순번: 작은 리스트 ===== */
 .lots { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
 .lhead { display: none; }
-.lrow { display: grid; grid-template-columns: 28px max-content 1fr auto; grid-template-areas: "chk no qty ret" "chk date date pnl" ". det det det" ". acts acts acts"; gap: 0 8px; align-items: center; padding: 6px 10px 6px 2px; border-top: 1px solid var(--line); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.lrow { display: grid; grid-template-columns: 28px minmax(54px, 30%) 1fr auto; grid-template-areas: "chk no qty ret" "chk date date pnl" ". det det det" ". acts acts acts"; gap: 0 8px; align-items: center; padding: 6px 10px 6px 2px; border-top: 1px solid var(--line); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .lhead + .lrow, .lots > .lrow:first-child { border-top: 0; }
 .lrow:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
 .lrow.open { background: color-mix(in srgb, var(--accent) 7%, transparent); }
@@ -305,10 +305,10 @@ details.sec[open] > summary .chev { transform: rotate(-135deg); margin-top: 3px;
 .tag { font-size: 11px; padding: 0 5px; border-radius: 4px; font-weight: 600; }
 
 @media (min-width: 700px) {
-  .lhead { display: grid; grid-template-columns: 28px 84px 100px minmax(150px, 1fr) 90px 120px auto; gap: 0 8px; padding: 6px 10px 6px 2px; font-size: 11px; color: var(--muted); background: var(--bg); border-bottom: 1px solid var(--line); font-weight: 600; }
+  .lhead { display: grid; grid-template-columns: 28px 190px 100px minmax(120px, 1fr) 90px 120px auto; gap: 0 8px; padding: 6px 10px 6px 2px; font-size: 11px; color: var(--muted); background: var(--bg); border-bottom: 1px solid var(--line); font-weight: 600; }
   .lhead span:nth-child(5), .lhead span:nth-child(6) { text-align: right; }
   .lhead::after { content: ''; width: 132px; }
-  .lrow { grid-template-columns: 28px 84px 100px minmax(150px, 1fr) 90px 120px auto; grid-template-areas: "chk no date qty ret pnl acts" ". det det det det det det"; padding: 4px 10px 4px 2px; min-height: 34px; }
+  .lrow { grid-template-columns: 28px 190px 100px minmax(120px, 1fr) 90px 120px auto; grid-template-areas: "chk no date qty ret pnl acts" ". det det det det det det"; padding: 4px 10px 4px 2px; min-height: 34px; }
   .lrow .acts { display: flex; padding: 0; gap: 1px; justify-content: flex-end; width: 132px; flex-wrap: nowrap; }
   .lrow .acts .ab { border-color: transparent; background: transparent; padding: 3px 6px; }
   .lrow .acts .ab span { display: none; } .lrow .acts .ab:hover { background: var(--bg); }
@@ -347,9 +347,9 @@ table { font-size: 13px; } th, td { padding: 6px 7px; }
 
 /* v1.4 보정: 데스크톱 머리글 정렬, 모바일 요약 압축 */
 @media (min-width: 700px) {
-  .lhead { grid-template-columns: 28px 84px 100px minmax(150px, 1fr) 90px 120px 132px; }
+  .lhead { grid-template-columns: 28px 190px 100px minmax(120px, 1fr) 90px 120px 132px; }
   .lhead::after { content: none; }
-  .lrow { grid-template-columns: 28px 84px 100px minmax(150px, 1fr) 90px 120px 132px; }
+  .lrow { grid-template-columns: 28px 190px 100px minmax(120px, 1fr) 90px 120px 132px; }
 }
 @media (max-width: 699px) {
   .stockhead .cards { grid-template-columns: repeat(3, 1fr); gap: 5px; }
@@ -543,13 +543,13 @@ input, select, textarea { border-radius: 9px; background: color-mix(in srgb, var
 
 /* 목록 열 너비 보정 (태블릿 폭에서도 액션 아이콘이 잘리지 않게) */
 @media (min-width: 700px) {
-  .lhead { grid-template-columns: 26px 62px 92px minmax(100px, 1fr) 78px 104px 108px; gap: 0 6px; }
-  .lrow { grid-template-columns: 26px 62px 92px minmax(100px, 1fr) 78px 104px 108px; gap: 0 6px; }
+  .lhead { grid-template-columns: 26px 120px 92px minmax(100px, 1fr) 78px 104px 108px; gap: 0 6px; }
+  .lrow { grid-template-columns: 26px 120px 92px minmax(100px, 1fr) 78px 104px 108px; gap: 0 6px; }
   .lrow .acts { width: 108px; }
   .lrow .acts .ab { padding: 3px 4px; }
 }
 @media (min-width: 1000px) {
-  .lhead, .lrow { grid-template-columns: 28px 70px 100px minmax(140px, 1fr) 90px 120px 120px; gap: 0 8px; }
+  .lhead, .lrow { grid-template-columns: 28px 172px 100px minmax(140px, 1fr) 90px 120px 120px; gap: 0 8px; }
   .lrow .acts { width: 120px; }
 }
 
@@ -557,7 +557,7 @@ input, select, textarea { border-radius: 9px; background: color-mix(in srgb, var
 .lots, .slist { container-type: inline-size; }
 @container (max-width: 719px) {
   .lhead { display: none; }
-  .lrow { grid-template-columns: 28px max-content 1fr auto; grid-template-areas: "chk no qty ret" "chk date date pnl" ". det det det" ". acts acts acts"; gap: 0 8px; padding: 6px 10px 6px 2px; min-height: 0; }
+  .lrow { grid-template-columns: 28px minmax(54px, 30%) 1fr auto; grid-template-areas: "chk no qty ret" "chk date date pnl" ". det det det" ". acts acts acts"; gap: 0 8px; padding: 6px 10px 6px 2px; min-height: 0; }
   .lrow .acts { display: none; width: auto; flex-wrap: wrap; gap: 4px; padding: 5px 0 3px; justify-content: flex-start; }
   .lrow.open .acts { display: flex; }
   .lrow .acts .ab { border-color: var(--line); background: var(--card); padding: 4px 9px; }
@@ -1804,3 +1804,7 @@ button.sq-row.on em { margin-left: auto; font-style: normal; color: var(--accent
 @keyframes sbspin { to { transform: rotate(360deg); } }
 
 button.btn.prog { opacity: 1 !important; position: relative; overflow: hidden; background-image: linear-gradient(90deg, color-mix(in srgb, var(--accent) 38%, transparent) var(--p, 0%), transparent var(--p, 0%)); background-repeat: no-repeat; border-color: var(--accent); transition: background-size .4s; pointer-events: none; font-variant-numeric: tabular-nums; }
+
+/* 매수 순번 줄: 번호 칸의 전략 태그가 옆 칸(매수일)과 겹치지 않게 줄바꿈·말줄임 */
+.lno { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; min-width: 0; overflow: hidden; }
+.lno .tag.stratag { margin-left: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
