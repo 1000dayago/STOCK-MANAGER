@@ -642,6 +642,7 @@
       }
       let moved = false;
       if (!lot && st.watch) { st.watch = false; ui.stockTab = 'held'; moved = true; }
+      if (!lot) ui.heldOpen = true; // 매수 직후에는 보유 목록을 펼친 채로 보여 줌(한 줄만 남아 ‘안 펼쳐진’ 것처럼 보이는 것 방지)
       if (step) { step.done = true; step.realLot = saved.id; }
       if (!lot && SM.lotStrats(saved).length && A.buyWhy) setTimeout(() => A.buyWhy(st, saved), 0); // 체크한 전략들의 매수 조건이 그날 어떻게 참이었는지 자동 문장으로 남김
       if (opt.fromPaper) { const pl = st.paper.lots.find((x) => x.id === opt.fromPaper); if (pl) pl.realLot = saved.id; }
