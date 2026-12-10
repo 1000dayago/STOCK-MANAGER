@@ -1403,11 +1403,14 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
 
   /* 16) 수집 대상 자동 반영(암호): 새 종목을 더하면 Worker 로 암호와 함께 목록 요청이 나감(추가만) */
   { const { ctx, page, errs } = await open(412, 915);
-    const reqs = []; await page.route('https://w.example.workers.dev/**', (r) => { const q = r.request(); if (q.method() === 'POST' && /\/watchlist$/.test(q.url())) { reqs.push(JSON.parse(q.postData() || '{}')); return r.fulfill({ json: { ok: true, started: true }, headers: { 'Access-Control-Allow-Origin': '*' } }); } return r.fulfill({ status: 404, body: '' }); });
+    let polls = 0; const reqs = []; await page.route('https://w.example.workers.dev/**', (r) => { const q = r.request(); if (q.method() === 'POST' && /\/watchlist$/.test(q.url())) { reqs.push(JSON.parse(q.postData() || '{}')); return r.fulfill({ json: { ok: true, started: true }, headers: { 'Access-Control-Allow-Origin': '*' } }); } if (/\/collect\/status$/.test(q.url())) { polls++; return r.fulfill({ json: { ok: true, run: { created: new Date().toISOString(), status: polls < 3 ? 'in_progress' : 'completed', conclusion: 'success' } }, headers: { 'Access-Control-Allow-Origin': '*' } }); } return r.fulfill({ status: 404, body: '' }); });
     await addStocks(page);
+    await page.evaluate(() => { SM.app.cnPollMs = 300; });
     await page.evaluate(() => { const A = SM.app, S = A.getState(); S.settings.quoteUrl = 'https://w.example.workers.dev'; try { localStorage.setItem('sm.syncPass', 'correct-horse'); } catch (e) { /* 무시 */ } S.stocks.push(SM.newStock({ name: '삼성전자', code: '005930', market: 'KR' })); A.save(); A.ui.view = 'home'; A.render(); });
     await page.waitForFunction(() => document.getElementById('autoStatus') !== undefined, null, { timeout: 3000 }).catch(() => {}); await page.waitForTimeout(8500);
     ok('자동 반영: 새 종목을 더하면 암호와 함께 /watchlist 요청이 나감(목록에 대한항공·삼성전자)', reqs.length === 1 && reqs[0].pass === 'correct-horse' && /005930/.test(reqs[0].body) && /003490/.test(reqs[0].body) && reqs[0].body.includes('stock-manager:watchlist'), reqs);
+    ok('진행 띠: 반영 뒤 수집 진행 상황이 화면 위에 나옴(삼성전자 수집 중 → 끝남)', await page.waitForFunction(() => { const b = document.getElementById('syncBar'); return b && !b.hidden && /삼성전자/.test(b.textContent) && /자료가 들어왔|수집은 끝났지만/.test(b.textContent); }, null, { timeout: 15000 }).then(() => true).catch(() => false), await page.evaluate(() => { const b = document.getElementById('syncBar'); return b && b.textContent; }));
+    ok('진행 띠에 닫기 버튼이 있고 누르면 사라짐', await page.evaluate(() => { const x = document.querySelector('#syncBar .sb-x'); if (!x) return false; x.click(); return document.getElementById('syncBar').hidden; }));
     await go(page, 'home'); await page.waitForTimeout(8000);
     ok('같은 요청은 다시 보내지 않음', reqs.length === 1, reqs.length);
     ok('16) 오류 없음', errs.length === 0, errs); await ctx.close(); }

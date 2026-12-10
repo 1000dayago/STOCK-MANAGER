@@ -85,12 +85,47 @@
       const sig = r.json; let last = null; try { last = JSON.parse(localStorage.getItem(SYNC_SIG) || 'null'); } catch (e) { /* 무시 */ }
       if (!o.manual && last && last.sig === sig && Date.now() - last.at < 30 * 60000) return { skip: true }; // 같은 요청을 30분 안에 다시 보내지 않음
       let j; try { const resp = await fetch(base + '/watchlist', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pass, body: D.watchBody(r.json) }) }); j = await resp.json(); } catch (e) { syncSay('중계 서버에 연결하지 못했습니다. 나중에 다시 시도합니다.'); return { error: true }; }
-      if (j && j.ok) { try { localStorage.setItem(SYNC_SIG, JSON.stringify({ sig, at: Date.now() })); } catch (e) { /* 무시 */ } syncSay(j.started === false ? (j.reason || '방금 반영 요청이 있었습니다') : `수집 대상에 추가했습니다: ${r.added.slice(0, 5).join(', ')}${r.added.length > 5 ? ' 외' : ''}. 1~3분 뒤 자료가 들어옵니다.`); if (j.started !== false) A.toast(`수집 대상에 추가했습니다(${r.added.length}개). 1~3분 뒤 자료가 들어옵니다`); return { sent: true, added: r.added }; }
+      if (j && j.ok) { try { localStorage.setItem(SYNC_SIG, JSON.stringify({ sig, at: Date.now() })); } catch (e) { /* 무시 */ } syncSay(j.started === false ? (j.reason || '방금 반영 요청이 있었습니다') : `수집 대상에 추가했습니다: ${r.added.slice(0, 5).join(', ')}${r.added.length > 5 ? ' 외' : ''}. 1~3분 뒤 자료가 들어옵니다.`); if (j.started !== false) A.toast(`수집 대상에 추가했습니다(${r.added.length}개). 1~3분 뒤 자료가 들어옵니다`); A.syncTrack({ names: r.added, codes: r.codes, since: Date.now() - 60000 }); return { sent: true, added: r.added }; }
       if (j && j.setup) { syncSay(j.error || '중계 서버에 자동 반영 설정이 없습니다. 설치 방법을 확인하세요.'); A.sync.bad = true; return { error: true }; }
       A.sync.bad = true; syncSay((j && j.error) || '반영하지 못했습니다'); if (!o.manual) A.toast((j && j.error) || '자동 반영에 실패했습니다', true); return { error: true };
     } catch (e) { syncSay('자동 반영 중 오류: ' + String(e.message || e).slice(0, 80)); return { error: true }; }
     finally { A.sync.busy = false; }
   };
+
+  /* ---------- 반영 후 진행 상황 띠: 수집 대상 반영 → 자료 수집 → 앱에 올라오기까지 화면 위에 표시, 끝나면 자동 새로고침 ---------- */
+  const TRK = 'sm.syncTrack';
+  const trkBar = () => { let b = document.getElementById('syncBar'); if (!b) { b = document.createElement('div'); b.id = 'syncBar'; b.className = 'syncbar'; b.setAttribute('role', 'status'); b.setAttribute('aria-live', 'polite'); b.hidden = true; document.body.appendChild(b); } return b; };
+  const trkShow = (msg, tone, close) => { const b = trkBar(); b.hidden = !msg; b.dataset.tone = tone || ''; b.innerHTML = msg ? `<span class="sb-m">${tone === 'ok' ? '✓ ' : tone === 'bad' ? '⚠ ' : '<i class="sb-spin"></i>'}${esc(msg)}</span>${close ? '<button type="button" class="sb-x" aria-label="닫기">✕</button>' : ''}` : ''; const x = b.querySelector('.sb-x'); if (x) x.onclick = () => { b.hidden = true; }; };
+  A.sync.track = null;
+  A.syncTrack = async (t) => {
+    if (!cnBase()) return;
+    if (A.sync.track) { const a = A.sync.track; a.names = [...new Set(a.names.concat(t.names || []))]; a.codes = [...new Set(a.codes.concat(t.codes || []))]; a.since = Math.min(a.since, t.since); try { localStorage.setItem(TRK, JSON.stringify(a)); } catch (e) { /* 무시 */ } return; }
+    const tr = A.sync.track = { names: t.names || [], codes: t.codes || [], since: t.since || Date.now() - 60000 };
+    try { localStorage.setItem(TRK, JSON.stringify(tr)); } catch (e) { /* 무시 */ }
+    const label = () => (tr.names.length > 2 ? tr.names.slice(0, 2).join(', ') + ` 외 ${tr.names.length - 2}개` : tr.names.join(', '));
+    const done = (msg, tone) => { A.sync.track = null; try { localStorage.removeItem(TRK); } catch (e) { /* 무시 */ } trkShow(msg, tone, true); if (tone === 'ok') setTimeout(() => { const b = document.getElementById('syncBar'); if (b && b.dataset.tone === 'ok') b.hidden = true; }, 12000); };
+    try {
+      const base = cnBase(); let run = null;
+      for (let k = 0; k < 90; k++) { // 최대 약 15분
+        const s = await cnJson(`${base}/collect/status`).catch(() => null);
+        run = s && s.ok && s.run && Date.parse(s.run.created) >= tr.since ? s.run : null;
+        if (!run) trkShow(`${label()}: 수집 대상에 넣는 중… (보통 1분 안팎)`);
+        else if (run.status !== 'completed') trkShow(`${label()}: 자료 수집 중… ${Math.max(1, Math.round((Date.now() - Date.parse(run.created)) / 60000))}분째 (보통 2~4분)`);
+        else break;
+        await cnWait(Math.min(A.cnPollMs, 10000));
+      }
+      if (!run || run.status !== 'completed') return done(`${label()}: 수집이 아직 끝나지 않았습니다. 설정 › 최근 수집 상태에서 확인하세요`, 'bad');
+      if (run.conclusion !== 'success') return done(`${label()}: 수집이 실패했습니다(${run.conclusion || '알 수 없음'}). 설정 › 자동 수집에서 이유를 확인하세요`, 'bad');
+      trkShow(`${label()}: 수집 완료 · 앱에 올라오기를 기다리는 중…`);
+      for (let k = 0; k < 18; k++) { const rec = await D.recent(true).catch(() => null); if (rec && Date.parse(rec.at) >= Date.parse(run.created)) break; await cnWait(Math.min(A.cnPollMs, 10000)); }
+      await A.refreshPrices().catch(() => {});
+      const st = await D.status(true).catch(() => null), per = tr.codes.map((c) => { const x = st && st.stocks && st.stocks[c]; return x && x.prices && x.prices.ok ? 1 : 0; });
+      const okN = per.reduce((a, v) => a + v, 0);
+      done(okN === tr.codes.length ? `${label()}: 자료가 들어왔습니다. 차트와 수급을 볼 수 있습니다` : `${label()}: 수집은 끝났지만 시세를 받지 못한 종목이 있습니다(${tr.codes.length - okN}개). 설정 › 자동 수집에서 이유를 확인하세요`, okN === tr.codes.length ? 'ok' : 'bad');
+      A.render();
+    } catch (e) { done(`${label()}: 진행 상황을 확인하지 못했습니다(${String(e.message || e).slice(0, 60)})`, 'bad'); }
+  };
+  setTimeout(() => { try { const t = JSON.parse(localStorage.getItem(TRK) || 'null'); if (t && t.names && Date.now() - t.since < 20 * 60000 && cnBase()) A.syncTrack(t); else if (t) localStorage.removeItem(TRK); } catch (e) { /* 무시 */ } }, 1500); // 앱을 닫았다 열어도 이어서 확인
   const syncSoon = () => { if (A.sync.timer) clearTimeout(A.sync.timer); A.sync.timer = setTimeout(() => { A.sync.timer = 0; if (cnBase() && syncPassGet()) A.syncWatch(); }, 6000); };
   ['home', 'stocks', 'settings'].forEach((v) => { A.afterRender[v] = ((o) => () => { if (o) o(); syncSoon(); })(A.afterRender[v]); });
   A.afterRender.stocks = ((o) => () => { if (o) o(); fillAuto(false); })(A.afterRender.stocks);

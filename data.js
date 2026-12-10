@@ -197,7 +197,7 @@
     for (const k of ['years', 'from', 'to']) if (base[k] != null) out[k] = base[k];
     if (!raw) for (const k of ['years', 'from', 'to']) if (cur[k] != null) out[k] = cur[k];
     out.stocks = rs.concat(plus.map((s) => ({ code: String(s.code), name: s.name })));
-    return { json: JSON.stringify(out, null, 2), added: plus.map((s) => s.name || s.code) };
+    return { json: JSON.stringify(out, null, 2), added: plus.map((s) => s.name || s.code), codes: plus.map((s) => String(s.code)) };
   };
   D.watchBody = (json) => `${D.MARKER}\n앱의 자동 반영 요청입니다. (내용은 고치지 마세요)\n\n\`\`\`json\n${json}\n\`\`\`\n`;
   // “수집 대상 반영” 이슈 주소: GitHub 새 이슈 화면(제목·본문 미리 채움). 저장소 주소를 알 수 없으면 null, 너무 길면 { tooLong: true }
