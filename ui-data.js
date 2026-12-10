@@ -144,7 +144,10 @@
   /* ---------- 실시간 현재가(선택): 중계 서버 주소 등록, 현재가 새로고침 ---------- */
   A.quotes = { at: '', map: {}, busy: false }; // 마지막으로 받은 시세(아침 체크리스트의 갭 확인에도 씀)
   /* ---------- ⚡ 지금 수집(원버튼): 시세 서버(Worker)가 GitHub ‘자료 수집’을 바로 실행 → 끝날 때까지 지켜보다가 자동으로 새로고침 ---------- */
-  A.cn = { busy: false, msg: '' };
+  A.cn = { busy: false, msg: '', pct: 0, short: '', codes: null, t: 0 };
+  // 버튼 진행바: 실제로 확인된 단계에서만 채움(요청 15 → 시작 30 → 수집 중 30~80(천천히) → 완료 85 → 앱에 올라옴 95 → 100)
+  A.cnView = (code) => { const c = A.cn; return { on: !!c.busy && (!c.codes || (code != null && c.codes.includes(String(code)))), pct: c.pct || 0, short: c.short || '수집 중' }; };
+  A.cnPaint = () => { const c = A.cn; document.querySelectorAll('button.upd[data-act=collectStock], button.cnmain').forEach((b) => { const code = b.dataset.code, mine = !!c.busy && (!c.codes ? b.classList.contains('cnmain') : (code != null && c.codes.includes(String(code).toUpperCase()))); b.classList.toggle('prog', mine); if (mine) { b.style.setProperty('--p', c.pct + '%'); b.textContent = c.short; b.setAttribute('aria-busy', 'true'); } else { b.style.removeProperty('--p'); b.removeAttribute('aria-busy'); if (b.dataset.label) b.textContent = b.dataset.label; } }); };
   A.cnPollMs = 15000; // 진행 확인 간격(테스트에서 줄임)
   const cnBase = () => String(A.getState().settings.quoteUrl || '').trim().replace(/\/+$/, '');
   async function cnJson(url, init) {
@@ -158,11 +161,13 @@
     const base = cnBase();
     if (!base) { const u = nowUrl(); if (u) { window.open(u, '_blank', 'noopener'); A.toast(codes ? `GitHub 화면의 ‘종목 코드만 수집’ 칸에 ${codes.join(',')} 를 넣고 초록색 버튼을 누르세요. (설정 › 자동 수집에서 ⚡ 지금 수집을 설정하면 앱에서 바로 됩니다)` : 'GitHub 화면에서 초록색 Create 를 누르면 수집이 시작됩니다'); } else A.toast('저장소 주소를 알 수 없습니다', true); return; }
     if (A.cn.busy) { A.toast(A.cn.msg || '수집 진행 상황을 확인하는 중입니다'); return; }
-    const set = (msg) => { A.cn.msg = msg; A.render(); };
-    A.cn.busy = true; set('수집을 요청하는 중…');
+    const set = (msg, pct, short) => { A.cn.msg = msg; if (pct != null) A.cn.pct = Math.max(A.cn.pct || 0, pct); if (short) A.cn.short = short; A.cnPaint(); };
+    A.cn.busy = true; A.cn.codes = codes ? codes.map(String) : null; A.cn.pct = 0; A.cn.msg = ''; A.cn.short = '요청 중'; A.render(); set('수집을 요청하는 중…', 8, '요청 중');
+    let fail = '';
     try {
       const t0 = Date.now(), j = await cnJson(`${base}/collect${codes ? '?codes=' + encodeURIComponent(codes.join(',')) : ''}`, { method: 'POST' });
       if (!j.ok) { if (j.setup) { const u = nowUrl(); A.toast('시세 서버에 GitHub 연결(GH_TOKEN·GH_REPO)이 아직 없습니다. 설정 › 자동 수집 › “⚡ 지금 수집 설정”을 따라 하세요' + (u ? ' (이번에는 GitHub 화면으로 엽니다)' : ''), true); if (u) window.open(u, '_blank', 'noopener'); return; } throw new Error(j.error || '수집을 시작하지 못했습니다'); }
+      set('', 20, j.started ? '시작함' : '진행 중');
       A.toast(j.started ? (codes ? `${what}자료 수집을 시작했습니다. 보통 1~3분 — 끝나면 자동으로 반영합니다` : '수집을 시작했습니다. 보통 2~4분 — 끝나면 자동으로 반영합니다') : `${j.reason} — 끝나면 자동으로 반영합니다`);
       const since = j.started ? t0 - 60000 : Date.parse((j.run && j.run.created) || '') || t0 - 600000;
       let run = null;
@@ -170,24 +175,26 @@
         await cnWait(A.cnPollMs);
         const s = await cnJson(`${base}/collect/status`).catch(() => null);
         run = s && s.ok && s.run && Date.parse(s.run.created) >= since ? s.run : run;
-        if (!run) { set('수집 대기 중…'); continue; }
-        if (run.status !== 'completed') { set(`수집 중… (${Math.max(1, Math.round((Date.now() - Date.parse(run.created)) / 60000))}분째)`); continue; }
+        if (!run) { set('수집 대기 중…', 25, '대기 중'); continue; }
+        if (run.status !== 'completed') { const mins = (Date.now() - Date.parse(run.created)) / 60000; set(`수집 중… (${Math.max(1, Math.round(mins))}분째)`, 30 + Math.min(50, (mins / 4) * 50), `수집 중 ${Math.max(1, Math.round(mins))}분`); continue; }
         break;
       }
-      if (!run || run.status !== 'completed') { A.toast('수집이 아직 끝나지 않았습니다. 몇 분 뒤 ⟳ 현재가 새로고침을 눌러 주세요', true); return; }
-      if (run.conclusion !== 'success') { A.toast(`수집이 실패했습니다(${run.conclusion || '알 수 없음'}). 설정 › 자동 수집에서 이유를 확인하세요`, true); return; }
-      set('수집 완료 · 앱 주소에 올라오기를 기다리는 중…'); // GitHub Pages 반영까지 보통 1분 안팎
+      if (!run || run.status !== 'completed') { fail = '수집이 아직 끝나지 않았습니다. 몇 분 뒤 ⟳ 현재가 새로고침을 눌러 주세요'; return; }
+      if (run.conclusion !== 'success') { fail = `수집이 실패했습니다(${run.conclusion || '알 수 없음'}). 설정 › 자동 수집에서 이유를 확인하세요`; return; }
+      set('수집 완료 · 앱 주소에 올라오기를 기다리는 중…', 85, '반영 중'); // GitHub Pages 반영까지 보통 1분 안팎
       for (let k = 0; k < 16; k++) {
         const rec = await D.recent(true);
         if (rec && Date.parse(rec.at) >= Date.parse(run.created)) break;
+        set('', Math.min(95, 86 + k), '반영 중');
         await cnWait(Math.min(A.cnPollMs, 15000));
       }
-      A.cn.busy = false; A.cn.msg = '';
+      set('', 98, '불러오는 중');
       await A.refreshPrices();
-    } catch (e) { A.toast(e.message || '지금 수집에 실패했습니다', true); }
-    finally { A.cn.busy = false; A.cn.msg = ''; A.render(); }
+      set('', 100, '완료 ✓'); await cnWait(1200);
+    } catch (e) { fail = e.message || '지금 수집에 실패했습니다'; }
+    finally { const bad = !!fail; A.cn.busy = false; A.cn.msg = ''; A.cn.codes = null; A.cn.pct = 0; A.cn.short = ''; if (bad) A.toast(fail, true); A.render(); }
   };
-  A.collectBtn = (cls) => cnBase() ? `<button class="btn ${cls || 'sm'}" type="button" data-act="collectNow" ${A.cn.busy ? 'aria-busy="true"' : ''} title="GitHub 자료 수집을 지금 실행하고, 끝나면 자동으로 반영">${A.cn.busy ? esc(A.cn.msg || '수집 중…') : '⚡ 지금 수집'}</button>` : '';
+  A.collectBtn = (cls) => cnBase() ? `<button class="btn cnmain ${cls || 'sm'} ${A.cn.busy && !A.cn.codes ? 'prog' : ''}" style="${A.cn.busy && !A.cn.codes ? '--p:' + A.cn.pct + '%' : ''}" data-label="⚡ 지금 수집" type="button" data-act="collectNow" ${A.cn.busy ? 'aria-busy="true"' : ''} title="GitHub 자료 수집을 지금 실행하고, 끝나면 자동으로 반영">${A.cn.busy && !A.cn.codes ? esc(A.cn.short || '수집 중') : '⚡ 지금 수집'}</button>` : '';
   A.storeLine = async () => {
     const el = document.getElementById('storeInfo'); if (!el) return;
     const i = await D.store.info().catch(() => null), s = D.stats;
