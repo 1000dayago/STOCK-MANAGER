@@ -2652,15 +2652,15 @@
   const cmp = (A.cmp = { cache: {}, sort: 'score', hideDone: true, run: 0, items: [], busy: false, prog: 0 });
   const sumLast = (arr, n) => { if (!arr) return null; let t = 0, any = false; for (let i = arr.length - 1, k = 0; i >= 0 && k < n; i--, k++) if (arr[i] != null) { t += arr[i]; any = true; } return any ? t : null; };
   async function cmpOne(b, asOf) {
-    const key = b.code + '|' + asOf + '|' + (b.sids || []).join(','); if (cmp.cache[key]) return cmp.cache[key];
-    const out = { code: b.code, strat: null, stratAll: [], flow: null, earn: null, pos: null, err: '' };
+    const key = b.code + '|' + asOf + '|' + (b.sids || []).join(','); if (cmp.cache[key] && cmp.cache[key].v === 2) return cmp.cache[key];
+    const out = { v: 2, code: b.code, strat: null, stratAll: [], flow: null, earn: null, pos: null, err: '' };
     const ds = await A.stockDataset({ id: 'cmp_' + b.code, market: 'KR', code: b.code, name: b.name, lots: [] }).catch(() => null);
     if (!ds || !ds.data) { out.err = '가격 데이터 없음'; return (cmp.cache[key] = out); }
     const d = ds.data, n = d.c.length, S = A.getState();
     // 위치: 20일선 대비·60일 고점 대비·5일 등락
     const ma = (k) => (n >= k ? d.c.slice(n - k).reduce((a, x) => a + x, 0) / k : null), hi60 = Math.max(...d.c.slice(Math.max(0, n - 60)));
-    out.pos = { ma20: ma(20) ? d.c[n - 1] / ma(20) - 1 : null, dd60: hi60 > 0 ? d.c[n - 1] / hi60 - 1 : null, r5: n > 5 ? d.c[n - 1] / d.c[n - 6] - 1 : null, vol: d.v ? d.v[n - 1] * d.c[n - 1] : null };
-    if (d.frgn || d.inst) out.flow = { f5: sumLast(d.frgn, 5), f20: sumLast(d.frgn, 20), i5: sumLast(d.inst, 5), i20: sumLast(d.inst, 20) };
+    out.pos = { ma20: ma(20) ? d.c[n - 1] / ma(20) - 1 : null, dd60: hi60 > 0 ? d.c[n - 1] / hi60 - 1 : null, r5: n > 5 ? d.c[n - 1] / d.c[n - 6] - 1 : null, vol: d.v ? d.v[n - 1] * d.c[n - 1] : null, vol20: d.v && n >= 20 ? d.c.slice(n - 20).reduce((a, x, i) => a + x * (d.v[n - 20 + i] || 0), 0) / 20 : null };
+    if (d.frgn || d.inst) { const tv = d.v ? sumLast(d.v, 20) : null; out.flow = { f5: sumLast(d.frgn, 5), f20: sumLast(d.frgn, 20), i5: sumLast(d.inst, 5), i20: sumLast(d.inst, 20), rf: tv > 0 && sumLast(d.frgn, 20) != null ? sumLast(d.frgn, 20) / tv : null, ri: tv > 0 && sumLast(d.inst, 20) != null ? sumLast(d.inst, 20) / tv : null }; } // rf·ri = 20일 순매수 ÷ 20일 총 거래량(규모)
     await A.btMarketLoad().catch(() => {});
     for (const sid of (b.sids || []).slice(0, 4)) {
       const sv = strategies().find((x) => x.id === sid); if (!sv || !sv.cfg) continue; let r = null;
@@ -2673,14 +2673,20 @@
       if (q) { const l = q[q.length - 1], p = q.find((x) => x.year === l.year - 1 && x.q === l.q); out.earn = { label: l.label, op: l.op, yoy: p && p.op > 0 && l.op != null ? l.op / p.op - 1 : null, turn: p && p.op <= 0 && l.op > 0 }; } } catch (e) { /* 실적 자료 없음 */ }
     return (cmp.cache[key] = out);
   }
-  // 참고 점수(0~7): 전략 성적이 믿을 만한가(표본·승률·수익) + 수급 + 실적 + 전략 중복. 순서를 정하는 참고용입니다.
+  // 참고 점수(0~9): 전략 성적 2 + 수급(규모 반영) 2 + 실적 2 + 위치 2 + 전략 중복 1, 거래대금이 너무 적으면 -1. 순서를 정하는 참고용입니다.
+  const CMP_MAX = 9, fmtSc = (v) => (v % 1 ? v.toFixed(1) : String(v));
   const cmpScore = (b, m) => {
     let sc = 0; const why = [];
-    if (m.strat) { if (m.strat.n >= 10 && m.strat.ret > 0 && m.strat.win >= 0.5) { sc += 2; why.push('전략 성적 양호'); } else if (m.strat.n >= 10 && m.strat.ret > 0) { sc += 1; why.push('전략 수익 있음'); } else if (m.strat.n < 10) why.push('표본 적음'); }
-    if (m.flow) { const f = m.flow.f20, i = m.flow.i20; if (f != null && f > 0) { sc += 1; why.push('외국인 순매수'); } if (i != null && i > 0) { sc += 1; why.push('기관 순매수'); } }
-    if (m.earn) { if (m.earn.op > 0) sc += 1; if ((m.earn.yoy != null && m.earn.yoy > 0) || m.earn.turn) { sc += 1; why.push('영업이익 증가'); } }
-    if ((b.hits || []).length >= 2) { sc += 1; why.push('전략 ' + b.hits.length + '개 신호'); }
-    return { sc, why };
+    const add = (pt, t) => { sc += pt; why.push(`${pt > 0 ? '+' : ''}${fmtSc(pt)} ${t}`); };
+    if (m.strat) { if (m.strat.n >= 10 && m.strat.ret > 0 && m.strat.win >= 0.5) add(2, '전략 성적 양호'); else if (m.strat.n >= 10 && m.strat.ret > 0) add(1, '전략 수익 있음(승률 낮음)'); else if (m.strat.n < 10) why.push('0 전략 표본 적음'); }
+    if (m.flow) { // 20일 순매수가 +이면 0.5, 20일 총 거래량의 2% 이상이면 1 (외국인·기관 각각)
+      for (const [nm, v, r] of [['외국인', m.flow.f20, m.flow.rf], ['기관', m.flow.i20, m.flow.ri]]) { if (v == null || !(v > 0)) continue; if (r != null && r >= 0.02) add(1, `${nm} 순매수 큼(${(r * 100).toFixed(1)}%)`); else add(0.5, `${nm} 순매수`); } }
+    if (m.earn) { if (m.earn.op > 0) add(1, '영업이익 흑자'); if ((m.earn.yoy != null && m.earn.yoy > 0) || m.earn.turn) add(1, '영업이익 증가'); }
+    if (m.pos) { const p = m.pos; // 20일선 -8%~+5%(눌림·근처)는 1, 60일 고점 대비 -30%~-5%(조정 구간, 급락·고점 근처 제외)는 1
+      if (p.ma20 != null && p.ma20 >= -0.08 && p.ma20 <= 0.05) add(1, '20일선 근처(눌림)'); if (p.dd60 != null && p.dd60 >= -0.30 && p.dd60 <= -0.05) add(1, '고점 대비 조정 구간'); else if (p.dd60 != null && p.dd60 < -0.30) why.push('0 급락 구간(고점 대비 -30% 초과)');
+      if (p.vol20 != null && p.vol20 < 5e8) add(-1, '거래대금 적음(20일 평균 5억 미만)'); }
+    if ((b.hits || []).length >= 2) add(1, '전략 ' + b.hits.length + '개 신호');
+    return { sc: Math.max(0, sc), why };
   };
   const cmpBoxHtml = () => {
     const r = todo.res, all = (r && r.sheet && r.sheet.buys) || [], key = cmp.sort;
@@ -2689,18 +2695,18 @@
     rows.sort((a, c) => val(c) - val(a));
     const chip = (v, t) => `<button type="button" class="chip ${key === v ? 'on' : 'off'}" data-act="cmpSort" data-v="${v}">${t}</button>`, sg = (v) => (v == null ? '-' : (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%'), cl = (v) => (v == null ? '' : v >= 0 ? 'rise' : 'fall'), k = (v) => (v == null ? '-' : (v >= 0 ? '+' : '') + (Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : Math.abs(v) >= 1e3 ? Math.round(v / 1e3) + 'K' : Math.round(v)));
     const done = all.length - rows.length;
-    let h = `<p class="hint keep">${esc(r ? r.date : '')} 종가 기준 후보 ${all.length}종목${done ? ` (이미 산 ${done}종목 숨김)` : ''}. 점수는 순서를 정하는 <b>참고용</b>(0~7)입니다 — 전략 성적(표본 10번 이상) · 외국인/기관 20일 순매수 · 영업이익 · 전략 중복에 가점을 주며, 과거 자료라 미래를 보장하지 않습니다.</p>
+    let h = `<p class="hint keep">${esc(r ? r.date : '')} 종가 기준 후보 ${all.length}종목${done ? ` (이미 산 ${done}종목 숨김)` : ''}. 점수는 순서를 정하는 <b>참고용</b>(0~9)입니다 — 전략 성적 2(표본 10번 이상) · 수급 2(외국인·기관 20일 순매수, 거래량 대비 2% 이상이면 가점 두 배) · 실적 2 · 위치 2(20일선 근처·고점 대비 조정 구간) · 전략 중복 1, 거래대금이 적으면 -1. 자세한 근거는 점수를 길게 누르거나 카드 아래 줄에서 봅니다.</p>
       <div class="chips" role="group" aria-label="정렬">${chip('score', '점수순')}${chip('strat', '전략 성적순')}${chip('flow', '수급순')}${chip('earn', '실적순')}${chip('dd', '낙폭 적은 순')}<button type="button" class="chip ${cmp.hideDone ? 'on' : 'off'}" data-act="cmpHideDone">산 것 숨김</button></div>`;
     if (cmp.busy) h += `<div class="fitprog"><i style="width:${all.length ? Math.round(cmp.prog / all.length * 100) : 5}%"></i></div><p class="muted">후보 ${cmp.prog}/${all.length}개 계산 중… (먼저 끝난 순서로 아래에 나옵니다)</p>`;
     h += `<div class="cmplist">${rows.map((x) => { const { b, m, bd, sc } = x; if (!m) return `<div class="cmprow dim"><b>${esc(b.name)}</b> <small class="muted">계산 대기…</small></div>`;
       const s = m.strat, f = m.flow, e = m.earn, p = m.pos;
       return `<button type="button" class="cmprow ${bd.state === 'done' ? 'done' : ''}" data-act="cmpGo" data-code="${esc(b.code)}" data-name="${esc(b.name)}" data-sid="${esc((b.sids || [])[0] || '')}" data-sids="${esc((b.sids || []).join(','))}">
-        <div class="cm-h"><b>${esc(b.name)}</b><small class="muted"> ${esc(b.code)}</small>${b.held ? ' <span class="chip neu">보유중</span>' : ''}${A.buyDoneChip(bd)}<span class="cm-sc" title="${esc(sc.why.join(' · '))}">${sc.sc}<small>/7</small></span></div>
+        <div class="cm-h"><b>${esc(b.name)}</b><small class="muted"> ${esc(b.code)}</small>${b.held ? ' <span class="chip neu">보유중</span>' : ''}${A.buyDoneChip(bd)}<span class="cm-sc" title="${esc(sc.why.join(' · '))}">${fmtSc(sc.sc)}<small>/${CMP_MAX}</small></span></div>
         <div class="cm-l"><span>전략</span>${s ? `<b>${esc(s.name)}</b> 거래 ${s.n} · 승률 ${s.win == null ? '-' : Math.round(s.win * 100) + '%'} · <b class="${cl(s.ret)}">${sg(s.ret)}</b>${s.n < 10 ? ' <span class="chip warnc">표본 적음</span>' : ''}` : '<span class="muted">계산 못 함</span>'}</div>
         <div class="cm-l"><span>수급</span>${f ? `외국인 5일 <b class="${cl(f.f5)}">${k(f.f5)}</b> · 20일 <b class="${cl(f.f20)}">${k(f.f20)}</b> / 기관 5일 <b class="${cl(f.i5)}">${k(f.i5)}</b> · 20일 <b class="${cl(f.i20)}">${k(f.i20)}</b>` : '<span class="muted">수급 자료 없음</span>'}</div>
         <div class="cm-l"><span>실적</span>${e ? `${esc(e.label)} 영업이익 <b class="${cl(e.op)}">${e.op == null ? '-' : fmtNum(Math.round(e.op / 1e8), 0) + '억'}</b>${e.turn ? ' <span class="chip up">흑자전환</span>' : e.yoy != null ? ` · 전년 동기 <b class="${cl(e.yoy)}">${sg(e.yoy)}</b>` : ''}` : '<span class="muted">영업이익 자료 없음</span>'}</div>
         <div class="cm-l"><span>위치</span>${p ? `20일선 대비 <b class="${cl(p.ma20)}">${sg(p.ma20)}</b> · 60일 고점 대비 <b class="${cl(p.dd60)}">${sg(p.dd60)}</b> · 5일 <b class="${cl(p.r5)}">${sg(p.r5)}</b>${p.vol ? ` · 거래대금 ${fmtNum(Math.round(p.vol / 1e8), 0)}억` : ''}` : '-'}</div>
-        <div class="cm-f">후보 ${fmtNum(b.qty, 0)}주 · 약 ${fmtNum(b.amt, 0)}원 · 신호 전략 ${(b.hits || []).length}개 ${esc((b.hits || []).slice(0, 2).join(', '))}${m.err ? ' · ' + esc(m.err) : ''} <em>눌러서 차트 ›</em></div></button>`; }).join('') || '<p class="muted">비교할 후보가 없습니다.</p>'}</div>`;
+        <div class="cm-f">후보 ${fmtNum(b.qty, 0)}주 · 약 ${fmtNum(b.amt, 0)}원 · 신호 전략 ${(b.hits || []).length}개 ${esc((b.hits || []).slice(0, 2).join(', '))}${m.err ? ' · ' + esc(m.err) : ''} <em>눌러서 차트 ›</em></div><div class="cm-w">${esc(sc.why.join(' · ') || '가점 없음')}</div></button>`; }).join('') || '<p class="muted">비교할 후보가 없습니다.</p>'}</div>`;
     return h;
   };
   const cmpPaint = () => { const el = document.getElementById('cmpBody'); if (el) el.innerHTML = cmpBoxHtml(); };
