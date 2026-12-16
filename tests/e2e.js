@@ -1435,11 +1435,12 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
 
   /* 18) 일괄 매도 기록: 매도 후보 여러 건을 한 번에(체크·수량·가격 수정 가능, FIFO) */
   { const { ctx, page, errs, dlg } = await open(412, 915); await addStocks(page); await page.waitForTimeout(1500);
-    await page.evaluate(() => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'); A.todo.at = Date.now() + 6e5; A.todo.res = { date: '2026-11-26', sells: [{ id: st.id, name: st.name, qty: 30, close: 30000, avg: 26000, text: '평단 +5% 도달', sname: '시험' }], sheet: { remaining: null, buys: [] } }; A.ui.view = 'stocks'; A.ui.stockTab = 'rec'; A.render(); });
+    await page.evaluate(() => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'); A.todo.at = Date.now() + 6e5; A.todo.res = { date: '2026-11-26', sells: [{ id: st.id, name: st.name, qty: 30, close: 30000, avg: 26000, text: '평단 +5% 도달', sname: '시험' }], rawBuys: [{ code: '003490', name: st.name, close: 30000, sname: '시험', sid: 'x', qtyShown: 1 }], sheet: { remaining: null, skipped: [], buys: [{ code: '003490', name: st.name, qty: 1, amt: 30000, close: 30000, hits: ['시험'], sids: [], held: true }] } }; A.ui.view = 'stocks'; A.ui.stockTab = 'rec'; A.render(); });
     await page.waitForSelector('[data-act="bulkSellOpen"]', { timeout: 15000 });
     ok('매도 후보 제목에 ‘일괄 매도 기록’ 버튼', true);
     await page.click('[data-act="bulkSellOpen"]'); await page.waitForSelector('.bsrow');
     ok('일괄 창: 기본 체크·수량 30·예상손익 표시', await page.evaluate(() => document.querySelector('.bsck').checked && document.querySelector('.bsq').value === '30' && /\d/.test(document.querySelector('.bspnl').textContent)));
+    ok('일괄 창: 매수 신호도 있는 종목에 경고 표시', await page.evaluate(() => /매수 신호도 있음/.test(document.querySelector('.bsrow').textContent)));
     await page.fill('.bsq', '10'); await page.fill('.bsp', '31000');
     await page.click('.modal button[type=submit], .modal .btn.primary[type=submit]').catch(() => page.evaluate(() => document.querySelector('.bstab').closest('form').requestSubmit()));
     await page.waitForTimeout(600);
