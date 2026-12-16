@@ -1067,7 +1067,7 @@
     if (!r) return h + `<p class="muted">${todo.busy ? '수집된 시세로 신호를 계산하는 중…' : '자동 수집 데이터가 없거나 아직 읽지 못했습니다.'}</p></section>`;
     const age = r.date ? SM.daysBetween(r.date, todayStr()) : 0;
     if (age > 4) h += `<p class="hint warn">${ic('alert')} 시세가 ${age}일 전(${esc(r.date)})까지만 수집되어 있습니다. 오래된 신호일 수 있습니다.</p>`;
-    h += `<h4 class="tsub sell">매도 <small class="muted">${r.sells.length ? r.sells.length + '건' : '해당 없음'}</small></h4>`;
+    h += `<h4 class="tsub sell">매도 후보 <small class="muted">${r.sells.length ? r.sells.length + '건' : '해당 없음'}</small></h4>`;
     if (r.sells.length) h += `<div class="slist">${r.sells.map((x) => `<div class="sitem clk" data-act="goStock" data-id="${esc(x.id)}"><div class="s1"><b>${esc(x.name)}</b><span class="chip ${x.close >= x.avg ? 'up' : 'down'}">${((x.close / x.avg - 1) * 100).toFixed(1)}%</span></div><div class="s2"><span class="chip off">${fmtNum(x.qty, 0)}주</span><span class="chip off">종가 ${fmtNum(x.close, 0)}</span></div><div class="s3">${esc(x.text)} · ${esc(x.sname)}${x.loose ? ' · <small class="muted">전략 기록이 없는 매수분 포함</small>' : ''}</div>${rowBtns('sell', { id: x.id, name: x.name, sid: x.sid || '', qty: x.qty, px: x.close })}</div>`).join('')}</div>`;
     const sheet = r.sheet;
     h += `<h4 class="tsub buy">매수 후보 <small class="muted">${sheet.buys.length ? (A.buysLeft(todo.res) < sheet.buys.length ? `${A.buysLeft(todo.res)}종목 (이미 산 ${sheet.buys.length - A.buysLeft(todo.res)}종목 제외)` : sheet.buys.length + '종목') : '해당 없음'}</small> ${sheet.buys.length > 1 ? '<button type="button" class="btn sm" data-act="cmpOpen">후보 비교</button>' : ''}</h4>`;
@@ -1092,7 +1092,7 @@
     if (!r) return head('') + `<p class="muted">${todo.busy ? '수집된 시세로 신호를 계산하는 중…' : '자동 수집 데이터가 없거나 아직 읽지 못했습니다.'}</p>`;
     const sells = r.sells || [], buys = (r.sheet && r.sheet.buys) || [];
     const age = r.date ? SM.daysBetween(r.date, todayStr()) : 0;
-    let h = head(esc(r.date) + ' 종가 기준') + `<div class="tsum"><button type="button" class="tnum sell" data-act="stockTab" data-v="rec" data-go="1"><span>매도</span><b>${sells.length}</b></button><button type="button" class="tnum buy" data-act="stockTab" data-v="rec" data-go="1"><span>매수 후보</span><b>${A.buysLeft(r)}</b>${A.buysLeft(r) < buys.length ? `<small>산 것 ${buys.length - A.buysLeft(r)} 제외</small>` : ''}</button></div>`;
+    let h = head(esc(r.date) + ' 종가 기준') + `<div class="tsum"><button type="button" class="tnum sell" data-act="stockTab" data-v="rec" data-go="1"><span>매도 후보</span><b>${sells.length}</b></button><button type="button" class="tnum buy" data-act="stockTab" data-v="rec" data-go="1"><span>매수 후보</span><b>${A.buysLeft(r)}</b>${A.buysLeft(r) < buys.length ? `<small>산 것 ${buys.length - A.buysLeft(r)} 제외</small>` : ''}</button></div>`;
     if (age > 4) h += `<p class="hint warn keep">${ic('alert')} 시세가 ${age}일 전(${esc(r.date)})까지만 수집되어 있습니다.</p>`;
     const ns = Math.min(sells.length, buys.length ? 2 : 3), nb = Math.min(buys.length, 3 - ns);
     const rows = sells.slice(0, ns).map((x) => `<button type="button" class="trow sell" data-act="goStock" data-id="${esc(x.id)}"><i>매도</i><b>${esc(x.name)}</b><span>${fmtNum(x.qty, 0)}주</span><em class="${x.close >= x.avg ? 'rise' : 'fall'}">${((x.close / x.avg - 1) * 100).toFixed(1)}%</em></button>`)
