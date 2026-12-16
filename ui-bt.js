@@ -2739,21 +2739,36 @@
   // 참고 점수(0~9): 전략 성적 2 + 수급(규모 반영) 2 + 실적 2 + 위치 2 + 전략 중복 1, 거래대금이 너무 적으면 -1. 순서를 정하는 참고용입니다.
   const CMP_MAX = 9, fmtSc = (v) => (v % 1 ? v.toFixed(1) : String(v));
   const cmpScore = (b, m) => {
-    let sc = 0; const why = [];
-    const add = (pt, t) => { sc += pt; why.push(`${pt > 0 ? '+' : ''}${fmtSc(pt)} ${t}`); };
+    let sc = 0; const why = [], parts = { st: 0, fl: 0, ea: 0, po: 0, du: 0 }; let cat = 'st';
+    const add = (pt, t) => { sc += pt; parts[cat] += pt; why.push(`${pt > 0 ? '+' : ''}${fmtSc(pt)} ${t}`); };
     if (m.strat) { if (m.strat.n >= 10 && m.strat.ret > 0 && m.strat.win >= 0.5) add(2, '전략 성적 양호'); else if (m.strat.n >= 10 && m.strat.ret > 0) add(1, '전략 수익 있음(승률 낮음)'); else if (m.strat.n < 10) why.push('0 전략 표본 적음'); }
-    if (m.flow) { // 20일 순매수가 +이면 0.5, 20일 총 거래량의 2% 이상이면 1 (외국인·기관 각각)
+    cat = 'fl'; if (m.flow) { // 20일 순매수가 +이면 0.5, 20일 총 거래량의 2% 이상이면 1 (외국인·기관 각각)
       for (const [nm, v, r] of [['외국인', m.flow.f20, m.flow.rf], ['기관', m.flow.i20, m.flow.ri]]) { if (v == null || !(v > 0)) continue; if (r != null && r >= 0.02) add(1, `${nm} 순매수 큼(${(r * 100).toFixed(1)}%)`); else add(0.5, `${nm} 순매수`); } }
-    if (m.earn) { if (m.earn.op > 0) add(1, '영업이익 흑자'); if ((m.earn.yoy != null && m.earn.yoy > 0) || m.earn.turn) add(1, '영업이익 증가'); }
-    if (m.pos) { const p = m.pos; // 20일선 -8%~+5%(눌림·근처)는 1, 60일 고점 대비 -30%~-5%(조정 구간, 급락·고점 근처 제외)는 1
+    cat = 'ea'; if (m.earn) { if (m.earn.op > 0) add(1, '영업이익 흑자'); if ((m.earn.yoy != null && m.earn.yoy > 0) || m.earn.turn) add(1, '영업이익 증가'); }
+    cat = 'po'; if (m.pos) { const p = m.pos; // 20일선 -8%~+5%(눌림·근처)는 1, 60일 고점 대비 -30%~-5%(조정 구간, 급락·고점 근처 제외)는 1
       if (p.ma20 != null && p.ma20 >= -0.08 && p.ma20 <= 0.05) add(1, '20일선 근처(눌림)'); if (p.dd60 != null && p.dd60 >= -0.30 && p.dd60 <= -0.05) add(1, '고점 대비 조정 구간'); else if (p.dd60 != null && p.dd60 < -0.30) why.push('0 급락 구간(고점 대비 -30% 초과)');
       if (p.vol20 != null && p.vol20 < 5e8) add(-1, '거래대금 적음(20일 평균 5억 미만)'); }
-    if ((b.hits || []).length >= 2) add(1, '전략 ' + b.hits.length + '개 신호');
-    return { sc: Math.max(0, sc), why };
+    cat = 'du'; if ((b.hits || []).length >= 2) add(1, '전략 ' + b.hits.length + '개 신호');
+    return { sc: Math.max(0, sc), why, parts };
   };
+  // 항목별 순위(후보 전체 중): 같은 점수 안에서도 원래 값으로 줄 세움. 한 항목만 튀는 종목을 알아보기 위한 정보(정렬은 바꾸지 않음)
+  const RK_KEYS = [['st', '전략'], ['fl', '수급'], ['ea', '실적'], ['po', '위치']];
+  const rkVal = (k, x) => { const m = x.m; if (!m || m.err) return null;
+    if (k === 'st') return m.strat ? (m.strat.n >= 10 ? 1e3 : 0) + (m.strat.ret || 0) : null;
+    if (k === 'fl') return m.flow ? (m.flow.rf || 0) + (m.flow.ri || 0) : null;
+    if (k === 'ea') return m.earn ? (m.earn.turn ? 100 : m.earn.yoy != null ? m.earn.yoy : m.earn.op > 0 ? -50 : -100) : null;
+    if (k === 'po') return m.pos ? (x.sc.parts ? x.sc.parts.po : 0) * 10 - Math.abs(m.pos.ma20 || 0) : null;
+    return null; };
+  function cmpRanks(rows) {
+    const out = { n: rows.filter((x) => x.m && !x.m.err).length, by: {} };
+    for (const [k] of RK_KEYS) { const vs = rows.map((x) => ({ c: x.b.code, v: rkVal(k, x) })).filter((y) => y.v != null).sort((p, q) => q.v - p.v); const mp = {}; vs.forEach((y, i) => { mp[y.c] = i > 0 && y.v === vs[i - 1].v ? mp[vs[i - 1].c] : i + 1; }); out.by[k] = { mp, n: vs.length }; }
+    return out;
+  }
+  const cmpRkHtml = (RK, code) => { if (!RK || RK.n < 3) return ''; return `<div class="cm-rk"><span>순위</span>${RK_KEYS.map(([k, t]) => { const g = RK.by[k], v = g && g.mp[code]; if (!v) return `<i class="rk none">${t} -</i>`; const cl = v <= Math.ceil(g.n / 3) ? 'top' : v > Math.floor(g.n * 2 / 3) ? 'low' : 'mid'; return `<i class="rk ${cl}" title="${t}: 후보 ${g.n}개 중 ${v}위">${t} <b>${v}</b></i>`; }).join('')}<small class="muted">/ ${RK.n}</small></div>`; };
   const cmpBoxHtml = () => {
     const r = todo.res, all = (r && r.sheet && r.sheet.buys) || [], key = cmp.sort;
-    const rows = all.map((b) => { const m = cmp.cache[b.code + '|' + r.date + '|' + (b.sids || []).join(',')], bd = A.buyDone(b.code, b.qty, r.date); return { b, m, bd, sc: m ? cmpScore(b, m) : { sc: -1, why: [] } }; }).filter((x) => !(cmp.hideDone && x.bd.state === 'done'));
+    const allRows = all.map((b) => { const m = cmp.cache[b.code + '|' + r.date + '|' + (b.sids || []).join(',')], bd = A.buyDone(b.code, b.qty, r.date); return { b, m, bd, sc: m ? cmpScore(b, m) : { sc: -1, why: [] } }; });
+    const RK = cmpRanks(allRows), rows = allRows.filter((x) => !(cmp.hideDone && x.bd.state === 'done'));
     const val = (x) => (!x.m ? -1e9 : key === 'strat' ? (x.m.strat && x.m.strat.n >= 10 ? (x.m.strat.ret || 0) : -1e8) : key === 'flow' ? ((x.m.flow && ((x.m.flow.f20 || 0) > 0) + ((x.m.flow.i20 || 0) > 0)) || 0) * 1e6 + (x.m.flow && x.m.flow.f20 != null ? 1 : 0) : key === 'earn' ? (x.m.earn ? (x.m.earn.yoy != null ? x.m.earn.yoy : (x.m.earn.turn ? 9 : -5)) : -1e8) : key === 'dd' ? (x.m.pos && x.m.pos.dd60 != null ? x.m.pos.dd60 : -1e8) : x.sc.sc * 1000 + (x.m.strat ? (x.m.strat.ret || 0) : 0));
     rows.sort((a, c) => val(c) - val(a));
     const chip = (v, t) => `<button type="button" class="chip ${key === v ? 'on' : 'off'}" data-act="cmpSort" data-v="${v}">${t}</button>`, sg = (v) => (v == null ? '-' : (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%'), cl = (v) => (v == null ? '' : v >= 0 ? 'rise' : 'fall'), k = (v) => (v == null ? '-' : (v >= 0 ? '+' : '') + (Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : Math.abs(v) >= 1e3 ? Math.round(v / 1e3) + 'K' : Math.round(v)));
@@ -2765,7 +2780,7 @@
       const s = m.strat, f = m.flow, e = m.earn, p = m.pos;
       return `<button type="button" class="cmprow ${bd.state === 'done' ? 'done' : ''}" data-act="cmpGo" data-code="${esc(b.code)}" data-name="${esc(b.name)}" data-sid="${esc((b.sids || [])[0] || '')}" data-sids="${esc((b.sids || []).join(','))}">
         <div class="cm-h"><b>${esc(b.name)}</b><small class="muted"> ${esc(b.code)}</small>${b.held ? ' <span class="chip neu">보유중</span>' : ''}${A.buyDoneChip(bd)}<span class="cm-sc" title="${esc(sc.why.join(' · '))}">${fmtSc(sc.sc)}<small>/${CMP_MAX}</small></span></div>
-        <div class="cm-l"><span>전략</span>${s ? `<b>${esc(s.name)}</b> 거래 ${s.n} · 승률 ${s.win == null ? '-' : Math.round(s.win * 100) + '%'} · <b class="${cl(s.ret)}">${sg(s.ret)}</b>${s.n < 10 ? ' <span class="chip warnc">표본 적음</span>' : ''}` : '<span class="muted">계산 못 함</span>'}</div>
+        ${cmpRkHtml(RK, b.code)}<div class="cm-l"><span>전략</span>${s ? `<b>${esc(s.name)}</b> 거래 ${s.n} · 승률 ${s.win == null ? '-' : Math.round(s.win * 100) + '%'} · <b class="${cl(s.ret)}">${sg(s.ret)}</b>${s.n < 10 ? ' <span class="chip warnc">표본 적음</span>' : ''}` : '<span class="muted">계산 못 함</span>'}</div>
         <div class="cm-l"><span>수급</span>${f ? `외국인 5일 <b class="${cl(f.f5)}">${k(f.f5)}</b> · 20일 <b class="${cl(f.f20)}">${k(f.f20)}</b> / 기관 5일 <b class="${cl(f.i5)}">${k(f.i5)}</b> · 20일 <b class="${cl(f.i20)}">${k(f.i20)}</b>` : '<span class="muted">수급 자료 없음</span>'}</div>
         <div class="cm-l"><span>실적</span>${e ? `${esc(e.label)} 영업이익 <b class="${cl(e.op)}">${e.op == null ? '-' : fmtNum(Math.round(e.op / 1e8), 0) + '억'}</b>${e.turn ? ' <span class="chip up">흑자전환</span>' : e.yoy != null ? ` · 전년 동기 <b class="${cl(e.yoy)}">${sg(e.yoy)}</b>` : ''}` : '<span class="muted">영업이익 자료 없음</span>'}</div>
         <div class="cm-l"><span>위치</span>${p ? `20일선 대비 <b class="${cl(p.ma20)}">${sg(p.ma20)}</b> · 60일 고점 대비 <b class="${cl(p.dd60)}">${sg(p.dd60)}</b> · 5일 <b class="${cl(p.r5)}">${sg(p.r5)}</b>${p.vol ? ` · 거래대금 ${fmtNum(Math.round(p.vol / 1e8), 0)}억` : ''}` : '-'}</div>
@@ -2773,17 +2788,55 @@
     return h;
   };
   const cmpPaint = () => { const el = document.getElementById('cmpBody'); if (el) el.innerHTML = cmpBoxHtml(); };
+  /* ---------- 점수 성적표: 후보 비교 점수를 날마다 기록 → 5·20거래일 뒤 실제 수익으로 점수가 맞는지 검증 ---------- */
+  const SLOG = 'sm.scoreLog';
+  const slogGet = () => { try { const o = JSON.parse(localStorage.getItem(SLOG) || 'null'); return o && o.days ? o : { v: 1, days: {} }; } catch (e) { return { v: 1, days: {} }; } };
+  A.scoreLogGet = slogGet;
+  A.scoreLogSave = (date, list) => { // 계산된 후보만 — 같은 날은 덮어씀, 최근 300일만. [코드, 점수, 전략, 수급, 실적, 위치, 종가]
+    if (!date) return; const items = list.filter((x) => x.m && !x.m.err && x.sc).map((x) => [x.b.code, x.sc.sc, x.sc.parts.st, x.sc.parts.fl, x.sc.parts.ea, x.sc.parts.po, Number(x.b.close) || 0]); if (!items.length) return;
+    const o = slogGet(); o.days[date] = items; const ks = Object.keys(o.days).sort(); while (ks.length > 300) delete o.days[ks.shift()];
+    try { localStorage.setItem(SLOG, JSON.stringify(o)); } catch (e) { /* 저장 공간 부족 등 — 기록만 건너뜀 */ }
+  };
+  const avgOf = (a) => (a.length ? a.reduce((p, q) => p + q, 0) / a.length : null);
+  A.scoreReport = async (onProg) => {
+    const o = slogGet(), dates = Object.keys(o.days).sort(), px = new Map(), recs = [];
+    const codes = [...new Set(dates.flatMap((d) => o.days[d].map((x) => x[0])))];
+    let k = 0; for (const c of codes) { const ds = await A.stockDataset({ id: 'cmp_' + c, market: 'KR', code: c, name: c, lots: [] }).catch(() => null); if (ds && ds.data) px.set(c, ds.data); if (onProg) onProg(++k, codes.length); await new Promise((r) => setTimeout(r, 0)); }
+    for (const d of dates) for (const [c, sc, st, fl, ea, po, close] of o.days[d]) {
+      const D = px.get(c); if (!D) continue; let i = -1; for (let j = D.d.length - 1; j >= 0; j--) if (D.d[j] <= d) { i = j; break; } if (i < 0) continue;
+      const base = D.c[i] || close; if (!(base > 0)) continue;
+      recs.push({ d, c, sc, st, fl, ea, po, r5: i + 5 < D.c.length ? D.c[i + 5] / base - 1 : null, r20: i + 20 < D.c.length ? D.c[i + 20] / base - 1 : null });
+    }
+    const grp = (f) => { const g = recs.filter(f), a5 = g.filter((x) => x.r5 != null).map((x) => x.r5), a20 = g.filter((x) => x.r20 != null).map((x) => x.r20); return { n: g.length, n5: a5.length, n20: a20.length, r5: avgOf(a5), r20: avgOf(a20), w5: a5.length ? a5.filter((v) => v > 0).length / a5.length : null, w20: a20.length ? a20.filter((v) => v > 0).length / a20.length : null }; };
+    return { days: dates.length, first: dates[0] || '', last: dates[dates.length - 1] || '', recs: recs.length,
+      all: grp(() => true), buckets: [['6점 이상', (x) => x.sc >= 6], ['4~5.5점', (x) => x.sc >= 4 && x.sc < 6], ['4점 미만', (x) => x.sc < 4]].map(([t, f]) => ({ t, g: grp(f) })),
+      factors: [['st', '전략 성적'], ['fl', '수급'], ['ea', '실적'], ['po', '위치']].map(([kk, t]) => ({ t, yes: grp((x) => x[kk] > 0), no: grp((x) => !(x[kk] > 0)) })) };
+  };
+  const pc1 = (v) => (v == null ? '-' : (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%'), cl1 = (v) => (v == null ? '' : v >= 0 ? 'rise' : 'fall');
+  A.scoreRepHtml = (R) => {
+    if (!R.days) return '<p class="muted">아직 기록이 없습니다. 후보 비교 계산이 끝날 때마다 그날 점수가 이 기기에 기록됩니다.</p>';
+    const few = (g) => (g.n5 < 30 ? ' <small class="chip warnc">표본 적음</small>' : '');
+    const row = (t, g) => `<tr><td>${t}${few(g)}</td><td>${g.n}</td><td class="${cl1(g.r5)}">${pc1(g.r5)}</td><td>${g.w5 == null ? '-' : Math.round(g.w5 * 100) + '%'}</td><td class="${cl1(g.r20)}">${pc1(g.r20)}</td><td>${g.w20 == null ? '-' : Math.round(g.w20 * 100) + '%'}</td></tr>`;
+    const diff = (a, b) => (a == null || b == null ? '-' : `<b class="${cl1(a - b)}">${(a - b >= 0 ? '+' : '') + ((a - b) * 100).toFixed(1)}%p</b>`);
+    return `<p class="hint keep">기록 ${R.days}일 (${esc(R.first)} ~ ${esc(R.last)}) · 후보 ${R.recs}건. 기록일 종가에 샀다고 보고 <b>5거래일·20거래일 뒤</b> 종가까지의 수익률입니다(수수료 제외). 아직 그만큼 지나지 않은 기록은 빠집니다.</p>
+      <div class="tablewrap"><table class="cytab srtab"><thead><tr><th>점수 구간</th><th>건수</th><th>5일</th><th>오른 비율</th><th>20일</th><th>오른 비율</th></tr></thead><tbody>${R.buckets.map((x) => row(x.t, x.g)).join('')}${row('<b>후보 전체</b>', R.all)}</tbody></table></div>
+      <h4 class="srh">항목별: 가점을 받은 후보 − 못 받은 후보</h4>
+      <div class="tablewrap"><table class="cytab srtab"><thead><tr><th>항목</th><th>가점 / 없음</th><th>5일 차이</th><th>20일 차이</th></tr></thead><tbody>${R.factors.map((f) => `<tr><td>${f.t}${few(f.yes)}</td><td>${f.yes.n} / ${f.no.n}</td><td>${diff(f.yes.r5, f.no.r5)}</td><td>${diff(f.yes.r20, f.no.r20)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="hint keep"><small>점수가 높을수록 수익이 좋고, 항목 차이가 꾸준히 +이면 그 항목이 쓸모 있다는 뜻입니다. 같은 종목이 여러 날 후보에 오르면 겹쳐 세므로 실제 표본은 건수보다 적고, 한 시장 국면(상승장 등)만 보면 틀릴 수 있습니다. 기록은 이 기기에만 저장됩니다.</small></p>`;
+  };
   A.cmpOpen = async () => {
     const r = todo.res, all = (r && r.sheet && r.sheet.buys) || []; if (!all.length) return A.toast('비교할 매수 후보가 없습니다', true);
-    A.openModal(`<h3>매수 후보 비교 <small class="muted">${all.length}종목</small></h3><div id="cmpBody"></div><div class="btns"><button type="button" class="btn primary" data-act="closeModal">닫기</button></div>`, null, true);
+    A.openModal(`<h3>매수 후보 비교 <small class="muted">${all.length}종목</small></h3><div id="cmpBody"></div><details class="perfbox scorerep"><summary><b>📊 점수 성적표</b> <small class="muted">점수가 실제로 맞았는지 · 기록 ${Object.keys(slogGet().days).length}일</small></summary><div id="scoreRep"><button type="button" class="btn sm" data-act="scoreRep">성적표 계산</button></div></details><div class="btns"><button type="button" class="btn primary" data-act="closeModal">닫기</button></div>`, null, true);
     const run = ++cmp.run; cmp.busy = true; cmp.prog = 0; cmpPaint();
     const todoList = all.slice().sort((x, y) => (A.buyDone(x.code, x.qty, r.date).state === 'done') - (A.buyDone(y.code, y.qty, r.date).state === 'done')).slice(0, 60);
     for (const b of todoList) { if (cmp.run !== run) return; try { await cmpOne(b, r.date); } catch (e) { cmp.cache[b.code + '|' + r.date + '|' + (b.sids || []).join(',')] = { code: b.code, err: '계산 실패', strat: null, stratAll: [], flow: null, earn: null, pos: null }; } cmp.prog++; cmpPaint(); }
     cmp.busy = false; cmpPaint();
+    A.scoreLogSave(r.date, all.map((b) => { const m = cmp.cache[b.code + '|' + r.date + '|' + (b.sids || []).join(',')]; return { b, m, sc: m && !m.err ? cmpScore(b, m) : null }; }));
   };
   Object.assign(A.handlers, {
     cmpOpen: () => A.cmpOpen(),
     cmpSort: (el) => { cmp.sort = el.dataset.v; cmpPaint(); },
+    scoreRep: async () => { const put = (h) => { const e = document.getElementById('scoreRep'); if (e) e.innerHTML = h; }; put('<p class="muted">계산 중…</p>'); try { const R = await A.scoreReport((k, n) => put(`<p class="muted">시세 읽는 중… ${k}/${n}</p>`)); put(A.scoreRepHtml(R) + '<button type="button" class="btn sm" data-act="scoreRep">다시 계산</button>'); } catch (e) { put('<p class="muted">계산하지 못했습니다.</p>'); } },
     cmpHideDone: () => { cmp.hideDone = !cmp.hideDone; cmpPaint(); },
     cmpGo: (el) => { cmp.run++; A.closeModal(); A.handlers.sgOpenSim(el); },
   });

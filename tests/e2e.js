@@ -1448,6 +1448,22 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('일괄 매도 저장: 매도 1건 기록·남은 수량 20', r.sales === 1 && r.rem === 20, r);
     ok('18) 오류 없음', errs.length === 0, errs); await ctx.close(); }
 
+  /* 19) 후보 비교: 항목별 순위 배지 · 점수 기록 · 점수 성적표 */
+  { const { ctx, page, errs } = await open(412, 915);
+    await page.route('**/data/prices/*.csv*', (r) => r.fulfill({ body: F.px, contentType: 'text/csv' })); await page.route('**/data/flow/*.csv*', (r) => r.fulfill({ body: F.fl, contentType: 'text/csv' })); await page.route('**/data/fin/*.json*', (r) => r.fulfill({ json: F.fin }));
+    { const one = { prices: { ok: true, source: 'naver', last: F.last, close: F.close, from: '2025-06-01', count: 360 }, flow: { ok: true, last: F.last, from: '2025-06-01', count: 360 }, fin: { ok: true, quarters: 8, last: '2026-12' } }; await page.route('**/data/status.json*', (r) => r.fulfill({ json: { updatedAt: new Date().toISOString(), keys: {}, stocks: { '003490': one, '005930': one, '062040': one } } })); await page.route('**/data/watchlist.json*', (r) => r.fulfill({ json: { years: 3, stocks: [{ code: '003490', name: '대한항공' }, { code: '005930', name: '삼성전자' }, { code: '062040', name: '산일전기' }] } })); await page.reload(); await page.waitForSelector('.empty'); }
+    await addStocks(page); await page.waitForTimeout(1500);
+    await page.evaluate((last) => { const A = SM.app, sv = (A.getState().strategies || [])[0], mk = (code, name) => ({ code, name, qty: 3, amt: 75000, close: 25000, hits: ['예시'], sids: sv ? [sv.id] : [], held: false });
+      try { localStorage.setItem('sm.scoreLog', JSON.stringify({ v: 1, days: { '2026-06-01': [['003490', 6, 2, 1, 2, 1, 0], ['005930', 3, 0, 1, 1, 1, 0]] } })); } catch (e) { /* 무시 */ }
+      A.todo.at = Date.now() + 6e5; A.todo.res = { date: last, sells: [], rawBuys: [], sheet: { remaining: null, skipped: [], buys: [mk('003490', '대한항공'), mk('005930', '삼성전자'), mk('062040', '산일전기')] } }; A.cmpOpen(); }, F.last);
+    await page.waitForFunction(() => !SM.app.cmp.busy && document.querySelectorAll('#cmpBody .cmprow[data-code]').length === 3, null, { timeout: 60000 });
+    ok('순위 배지: 후보마다 전략·수급·실적·위치 순위가 나옴', await page.evaluate(() => document.querySelectorAll('#cmpBody .cm-rk').length === 3 && /전략 \d/.test(document.querySelector('#cmpBody .cm-rk').textContent)));
+    ok('점수 기록: 계산이 끝나면 그날 후보 점수가 기기에 저장됨', await page.evaluate((last) => { const o = JSON.parse(localStorage.getItem('sm.scoreLog')); return o.days[last] && o.days[last].length === 3 && o.days['2026-06-01']; }, F.last));
+    await page.click('.scorerep summary'); await page.click('[data-act="scoreRep"]');
+    await page.waitForSelector('#scoreRep .srtab', { timeout: 30000 });
+    ok('점수 성적표: 점수 구간·항목별 표가 나오고 지난 기록의 5·20일 수익률이 계산됨', await page.evaluate(() => document.querySelectorAll('#scoreRep .srtab').length === 2 && /[+-]\d+\.\d%/.test(document.querySelector('#scoreRep .srtab').textContent)));
+    ok('19) 오류 없음', errs.length === 0, errs); await ctx.close(); }
+
   await browser.close(); srv.close();
   console.log(`\n${pass} passed${fail ? ', ' + fail + ' failed' : ''}`);
 })().catch((e) => { console.error('브라우저 테스트 중 오류:', e.message); process.exit(1); });

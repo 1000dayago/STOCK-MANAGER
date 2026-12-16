@@ -1830,3 +1830,9 @@ body.has-sb header.top { top: var(--sbh); padding-top: 8px; }
 .tmB { color: #e11d48; } .tmS { color: #2563eb; }
 .rgchip { font: inherit; font-size: 12px; font-weight: 700; padding: 5px 10px; min-height: 32px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); cursor: pointer; }
 .rgchip.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* 후보 비교: 항목별 순위 배지 · 점수 성적표 */
+.cm-rk { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 2px 0 4px; font-size: 12px; } .cm-rk > span { color: var(--muted); width: 44px; flex: none; }
+.cm-rk .rk { font-style: normal; padding: 1px 7px; border-radius: 999px; background: var(--bg); color: var(--muted); } .cm-rk .rk b { font-weight: 800; }
+.cm-rk .rk.top { background: color-mix(in srgb, #16a34a 14%, transparent); color: #15803d; } .cm-rk .rk.low { opacity: .7; } .cm-rk .rk.none { opacity: .5; }
+.scorerep { margin-top: 12px; } .srtab { font-size: 12px; } .srtab td, .srtab th { white-space: nowrap; } .srh { margin: 10px 0 4px; font-size: 13px; }
