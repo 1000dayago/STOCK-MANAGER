@@ -1067,7 +1067,7 @@
     if (!r) return h + `<p class="muted">${todo.busy ? '수집된 시세로 신호를 계산하는 중…' : '자동 수집 데이터가 없거나 아직 읽지 못했습니다.'}</p></section>`;
     const age = r.date ? SM.daysBetween(r.date, todayStr()) : 0;
     if (age > 4) h += `<p class="hint warn">${ic('alert')} 시세가 ${age}일 전(${esc(r.date)})까지만 수집되어 있습니다. 오래된 신호일 수 있습니다.</p>`;
-    h += `<h4 class="tsub sell">매도 후보 <small class="muted">${r.sells.length ? r.sells.length + '건' : '해당 없음'}</small></h4>`;
+    h += `<h4 class="tsub sell">매도 후보 <small class="muted">${r.sells.length ? r.sells.length + '건' : '해당 없음'}</small> ${r.sells.length ? '<button type="button" class="btn sm" data-act="bulkSellOpen">일괄 매도 기록</button>' : ''}</h4>`;
     if (r.sells.length) h += `<div class="slist">${r.sells.map((x) => `<div class="sitem clk" data-act="goStock" data-id="${esc(x.id)}"><div class="s1"><b>${esc(x.name)}</b><span class="chip ${x.close >= x.avg ? 'up' : 'down'}">${((x.close / x.avg - 1) * 100).toFixed(1)}%</span></div><div class="s2"><span class="chip off">${fmtNum(x.qty, 0)}주</span><span class="chip off">종가 ${fmtNum(x.close, 0)}</span></div><div class="s3">${esc(x.text)} · ${esc(x.sname)}${x.loose ? ' · <small class="muted">전략 기록이 없는 매수분 포함</small>' : ''}</div>${rowBtns('sell', { id: x.id, name: x.name, sid: x.sid || '', qty: x.qty, px: x.close })}</div>`).join('')}</div>`;
     const sheet = r.sheet;
     h += `<h4 class="tsub buy">매수 후보 <small class="muted">${sheet.buys.length ? (A.buysLeft(todo.res) < sheet.buys.length ? `${A.buysLeft(todo.res)}종목 (이미 산 ${sheet.buys.length - A.buysLeft(todo.res)}종목 제외)` : sheet.buys.length + '종목') : '해당 없음'}</small> ${sheet.buys.length > 1 ? '<button type="button" class="btn sm" data-act="cmpOpen">후보 비교</button>' : ''}</h4>`;
@@ -1243,6 +1243,18 @@
       const sels = ids.filter(okId).map(valOf), allIds = boxes.length ? boxes.map((b) => b.value) : (el.dataset.sids ? String(el.dataset.sids).split(',').filter(Boolean) : [el.dataset.sid].filter(Boolean)), cands = [...new Set(allIds)].filter(okId).map(valOf);
       A.lotForm(st, null, { newStock: fresh, stratSels: sels, stratCands: cands.length ? cands : null, sig: el.dataset.px ? { px: el.dataset.px, date: todayStr(), sid: ids[0] || '', sids: ids } : null, prefill: { qty: el.dataset.qty || '', price: el.dataset.px || '' }, hint: el.dataset.px ? `후보 화면의 종가(${fmtNum(Number(el.dataset.px), 0)}원)로 채웠습니다. 실제 체결가와 수량으로 고쳐서 저장하세요. 저장하기 전에는 아무것도 기록되지 않습니다.` : '실제 체결가와 수량을 입력해 저장하세요. 저장하기 전에는 아무것도 기록되지 않습니다.' });
     },
+    bulkSellOpen: () => {
+      const S = A.getState(), r = todo.res; if (!r) return;
+      const rows = (r.sells || []).map((x) => { const st = S.stocks.find((q) => q.id === x.id); if (!st || st.watch) return null; const rem = SM.stockSummary(st, S.settings).qty; return rem > 0 ? { st, x, qty: Math.min(Number(x.qty) || rem, rem) } : null; }).filter(Boolean);
+      if (!rows.length) return toast('기록할 내 보유 매도 후보가 없습니다', true);
+      A.openModal(`<h3>일괄 매도 기록</h3><p class="hint keep">체크한 종목만, 아래 수량·가격으로 <b>먼저 산 순서(FIFO)</b>로 매도를 기록합니다. 가격은 종가 기준 예상값이니 <b>실제 체결가</b>로 고치세요. 저장 전에는 아무것도 기록되지 않습니다.</p>
+        <label>매도일 <input id="bsDate" class="inp" type="date" value="${todayStr()}"></label>
+        <div class="tablewrap"><table class="cytab bstab"><thead><tr><th></th><th>종목</th><th>수량</th><th>매도가</th><th>예상손익</th></tr></thead><tbody>${rows.map(({ st, x, qty }) => `<tr class="bsrow" data-id="${esc(st.id)}"><td><input type="checkbox" class="bsck" checked></td><td><b>${esc(st.name)}</b><br><small class="muted">${esc(x.sname || '')}</small></td><td><input class="inp bsq" inputmode="decimal" value="${qty}"></td><td><input class="inp bsp" inputmode="decimal" value="${Number(x.close) || ''}"></td><td class="bspnl">-</td></tr>`).join('')}</tbody></table></div>
+        <p class="hint keep" id="bsSum"></p>
+        <div class="btns"><button class="btn primary" type="submit">체크한 종목 매도 기록</button><button class="btn" type="button" data-act="closeModal">닫기</button></div>`, () => A.bulkSellSave(), true);
+      const calc = () => { let tot = 0, n = 0; document.querySelectorAll('.bsrow').forEach((tr) => { const st = S.stocks.find((q) => q.id === tr.dataset.id), on = tr.querySelector('.bsck').checked, q = Number(tr.querySelector('.bsq').value), px = Number(tr.querySelector('.bsp').value), c = tr.querySelector('.bspnl'); if (!st || !(q > 0) || !(px > 0)) { c.textContent = '-'; return; } try { const lines = Object.entries(SM.allocate(st, q, 'fifo')).map(([lotId, qq]) => ({ lotId, qty: qq })), cs = SM.computeSale(st, lines, { price: px }, S.settings); c.innerHTML = `<b class="${cs.pnlKRW >= 0 ? 'rise' : 'fall'}">${fmtNum(cs.pnlKRW, 0)}</b>`; if (on) { tot += cs.pnlKRW; n++; } } catch (e) { c.textContent = '-'; } }); const sm = document.getElementById('bsSum'); if (sm) sm.innerHTML = `선택 ${n}종목 · 예상 실현손익 합계 <b>${fmtNum(tot, 0)}원</b> (수수료·세금 반영)`; };
+      const box = document.querySelector('.bstab'); if (box) { box.addEventListener('input', calc); box.addEventListener('change', calc); } calc();
+    },
     rowNoop: () => { /* 체크박스 클릭이 줄 전체(차트 열기)로 번지지 않게 */ },
     rowWatch: (el) => {
       const S = A.getState(), code = el.dataset.code, sv = strategies().find((x) => x.id === el.dataset.sid); let st = ownByCode(code);
@@ -1258,6 +1270,26 @@
     },
   });
 
+  A.bulkSellSave = () => {
+    const S = A.getState(), plan = [], bad = [];
+    document.querySelectorAll('.bsrow').forEach((tr) => {
+      if (!tr.querySelector('.bsck').checked) return;
+      const st = S.stocks.find((q) => q.id === tr.dataset.id), q = Number(tr.querySelector('.bsq').value), px = Number(tr.querySelector('.bsp').value); if (!st) return;
+      const rem = SM.stockSummary(st, S.settings).qty;
+      if (!(q > 0) || !(px > 0) || q > rem + 1e-9) { bad.push(st.name); return; }
+      plan.push({ st, q, px });
+    });
+    if (bad.length) return toast(`수량·가격을 확인하세요: ${bad.join(', ')}`, true);
+    if (!plan.length) return toast('매도할 종목을 체크하세요', true);
+    const date = (document.getElementById('bsDate') || {}).value || todayStr();
+    if (!confirm(`${plan.length}종목 매도를 기록합니다.\n${plan.map((x) => `${x.st.name} ${fmtNum(x.q, 0)}주 @${fmtNum(x.px, 0)}`).join('\n')}\n\n기록할까요?`)) return;
+    let closed = 0;
+    for (const { st, q, px } of plan) {
+      const lines = Object.entries(SM.allocate(st, q, 'fifo')).map(([lotId, qq]) => ({ lotId, qty: qq })), c = SM.computeSale(st, lines, { price: px, date }, S.settings);
+      SM.recordSale(st, c, '전략 매도 신호'); if (!st.price) SM.setPrice(st, c.price); if (SM.isClosed(st)) closed++;
+    }
+    A.save(); A.closeModal(); A.render(); toast(`${plan.length}종목 매도를 기록했습니다${closed ? ` (전량 매도 ${closed}종목은 ‘청산’ 탭으로 이동)` : ''}`);
+  };
   const setNum = (k) => (el) => { const S = A.getState(), v = Math.max(0, Math.round(Number(el.value) || 0)); S.settings[k] = v; A.save(); setTimeout(() => A.fillTodo(false), 0); }; // 입력 칸이 포커스를 잃는 중에 다시 그리면 오류가 나므로 한 박자 늦춤
   Object.assign(A.changeHandlers, { todoBudget: setNum('todoBudget'), todoPer: setNum('todoPer') });
   A.afterRender.home = () => { A.fillSignals(); A.fillTodo(false); };
