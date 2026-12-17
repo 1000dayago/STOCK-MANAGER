@@ -1847,7 +1847,9 @@ body.has-sb header.top { top: var(--sbh); padding-top: 8px; }
 .hsort { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 6px; } .hsort small { font-size: 11.5px; }
 
 /* 추천 목록: 점수 · 정렬 */
-.recsort { margin: 6px 0 4px; } .rsprog { font-size: 12px; margin: 0 0 4px; }
+.recsort { margin: 6px 0 4px; } .rsprog { margin: 2px 0 8px; } .rsprog small { font-size: 12px; display: block; margin-top: 3px; }
+.rsbar { height: 6px; border-radius: 99px; background: var(--line, rgba(0,0,0,.08)); overflow: hidden; } .rsbar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .3s; }
+.btn.buylock[disabled] { opacity: .55; cursor: wait; }
 .sitem .s1 .rsc { margin-left: 8px; font-size: 15px; font-weight: 800; color: var(--accent); white-space: nowrap; } .sitem .s1 .rsc small { font-size: 11px; color: var(--muted); font-weight: 600; } .rsc.pend { color: var(--muted); }
 .hrow .hn .hsc { display: block; width: fit-content; margin: 2px 0 0; }
 
