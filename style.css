@@ -407,7 +407,7 @@ h2, h3, h4, b { letter-spacing: -.015em; }
 /* 헤더 / 로고 / 상태 배지 */
 header.top { gap: 14px; border-bottom: 1px solid var(--line); }
 .brand { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; letter-spacing: -.02em; }
-.logo { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(135deg, #0f8a7f, #0b4a6f); color: #fff; box-shadow: 0 1px 3px rgba(11, 74, 111, .35); }
+.logo { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(135deg, #ea580c, #f59e0b); color: #fff; box-shadow: 0 1px 3px rgba(11, 74, 111, .35); }
 .logo .ic { width: 16px; height: 16px; stroke-width: 2.2; vertical-align: 0; }
 .nav-top button { display: inline-flex; align-items: center; font-weight: 600; font-size: 13.5px; padding: 6px 12px; border-radius: 9px; }
 .badge { gap: 6px; padding: 3px 10px 3px 8px; font-weight: 600; }
@@ -1098,12 +1098,12 @@ table.cyc table.cycmini th.c-why, table.cyc table.cycmini td.c-why { min-width: 
 .stratsave .stratnote, .stratsave + .stratnote { margin: 0 0 6px; }
 
 /* S·E 지정: 차트에서 날짜 고르기 모드 */
-.chartwrap.picking { outline: 2px dashed #5b21b6; outline-offset: -2px; }
+.chartwrap.picking { outline: 2px dashed var(--accent); outline-offset: -2px; }
 .chartwrap.picking::after { content: attr(data-pick); position: absolute; left: 50%; top: 8px; transform: translateX(-50%); background: rgba(17, 24, 39, .88); color: #fff; padding: 5px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600; pointer-events: none; z-index: 5; white-space: nowrap; }
-.rp-se .se.on { box-shadow: 0 0 0 2px #5b21b6; }
+.rp-se .se.on { box-shadow: 0 0 0 2px var(--accent); }
 
 /* 종목에 기록된 전략 */
-.tag.stratag { background: color-mix(in srgb, #5b21b6 14%, var(--card)); color: #5b21b6; font-weight: 700; margin-left: 4px; }
+.tag.stratag { background: color-mix(in srgb, var(--hi) 14%, var(--card)); color: var(--hi); font-weight: 700; margin-left: 4px; }
 .stratline { margin-top: 2px; }
 .stratcard { padding: 8px 0; border-top: 1px solid var(--line); } .stratcard:first-child { border-top: 0; } .stratcard .hint { margin: 4px 0; }
 .modeseg { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
@@ -1600,7 +1600,7 @@ h2 .qm { flex: none; }
 .tempbar .btn { min-height: 36px; }
 .stockhead.temp .tprice b { font-size: 22px; }
 .fitprog { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 6px 0; }
-.fitprog i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), #a855f7); transition: width .2s; }
+.fitprog i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), #facc15); transition: width .2s; }
 .fitcard .fdrow { cursor: pointer; border-left: 4px solid transparent; }
 .fitcard .fdrow.on { border-left-color: var(--sc, var(--accent)); background: color-mix(in srgb, var(--sc, var(--accent)) 10%, transparent); }
 .fitcard .fdrow .scdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--sc); margin-right: 6px; vertical-align: middle; }
@@ -1617,17 +1617,19 @@ h2 .qm { flex: none; }
 .chartstrat .chartchips { flex-wrap: wrap; overflow: visible; white-space: normal; }
 
 /* ================= v1.144 테마 ‘오로라’: 일렉트릭 바이올렛 → 마젠타. 상승(빨강)·하락(파랑)과 겹치지 않는 색으로 강조 ================= */
-:root {
-  --bg: #f3f1fa; --card: #ffffff; --fg: #140f2b; --muted: #6b6788; --line: #e7e3f3;
-  --accent: #6d28d9; --accent-fg: #ffffff; --accent-soft: color-mix(in srgb, #6d28d9 11%, transparent); --sel: #efe9ff;
-  --grad-accent: linear-gradient(120deg, #5b21b6 0%, #7c3aed 45%, #c026d3 100%);
-  --grad-hero: linear-gradient(135deg, #2e1065 0%, #5b21b6 38%, #9333ea 70%, #c026d3 100%);
-  --glow: 0 8px 28px rgba(109, 40, 217, .28);
-  --shadow: 0 1px 2px rgba(30, 16, 70, .05), 0 6px 18px rgba(30, 16, 70, .06);
+:root { /* 메인 테마: 주황·노랑(따뜻한 계열). 강조색(--hi)은 짙은 청록으로 따로 */
+  --bg: #fbf6ee; --card: #ffffff; --fg: #2a1a0a; --muted: #7a6a58; --line: #f0e4d2;
+  --accent: #ea580c; --accent-fg: #ffffff; --accent-soft: color-mix(in srgb, #ea580c 11%, transparent); --sel: #fff1dc;
+  --grad-accent: linear-gradient(120deg, #c2410c 0%, #ea580c 50%, #f59e0b 100%); /* 흰 글씨가 잘 읽히도록 노랑 끝은 빼고 주황~호박색 */
+  --grad-hero: linear-gradient(135deg, #9a3412 0%, #ea580c 38%, #f59e0b 72%, #fbbf24 100%);
+  --glow: 0 8px 26px rgba(234, 88, 12, .28);
+  --shadow: 0 1px 2px rgba(80, 40, 0, .05), 0 6px 18px rgba(80, 40, 0, .06);
+  --hi: #0f766e; --tone-teal: #0f766e; --tone-indigo: #0e7490;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #09071a; --card: #141029; --fg: #efeaff; --muted: #a29cc4; --line: #2a2347; --accent: #a78bfa; --accent-fg: #1a0b3d; --sel: #231a47;
-    --grad-accent: linear-gradient(120deg, #7c3aed 0%, #a855f7 50%, #e879f9 100%); --grad-hero: linear-gradient(135deg, #1e0b4b 0%, #4c1d95 45%, #86198f 100%); --glow: 0 8px 30px rgba(168, 85, 247, .25); --shadow: 0 1px 2px rgba(0,0,0,.4); }
+  :root { --bg: #140d05; --card: #1f160c; --fg: #fdf1e2; --muted: #b8a58c; --line: #3a2b1a; --accent: #fb923c; --accent-fg: #2a1200; --sel: #3a2410;
+    --grad-accent: linear-gradient(120deg, #c2410c 0%, #ea580c 50%, #f59e0b 100%); --grad-hero: linear-gradient(135deg, #431407 0%, #9a3412 45%, #d97706 100%); --glow: 0 8px 30px rgba(251, 146, 60, .25); --shadow: 0 1px 2px rgba(0,0,0,.4);
+    --hi: #2dd4bf; --tone-teal: #2dd4bf; --tone-indigo: #22d3ee; }
 }
 body:not(.ios-sim) .btn.primary { background: var(--grad-accent); color: #fff; border-color: transparent; box-shadow: var(--glow); }
 .nav-bottom { backdrop-filter: blur(14px); background: color-mix(in srgb, var(--card) 90%, transparent); }
@@ -1733,7 +1735,7 @@ body .dock .btn.buy { background: linear-gradient(135deg, #e11d48, #f43f5e); col
 .ed-row1 .tg { flex-wrap: wrap; gap: 4px; padding-right: 0; border-right: 0; }
 .ed-row1 { display: block; }
 .ed-tools .tb { min-height: 40px; min-width: 40px; border-color: var(--line); }
-.ed-tools .tb.hot { background: linear-gradient(135deg, #6d28d9, #c026d3); color: #fff; border-color: transparent; font-weight: 700; }
+.ed-tools .tb.hot { background: var(--grad-accent); color: #fff; border-color: transparent; font-weight: 700; }
 .ed-tools .tb.on { border-color: var(--accent); background: var(--sel); }
 .ed-quick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
 .ed-quick .lbl { font-size: 12px; color: var(--muted); }
@@ -1759,7 +1761,7 @@ body .dock .btn.buy { background: linear-gradient(135deg, #e11d48, #f43f5e); col
 .rs-f { margin-top: 6px; font-size: 12px; color: var(--accent); text-align: right; }
 
 /* 매수·매도 창: 즉시 총금액 · 보유 수량 · 전략 참고 수량 / 거래 내역 */
-.livetot { position: sticky; bottom: 0; z-index: 3; margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: linear-gradient(135deg, rgba(109, 40, 217, .10), rgba(192, 38, 211, .10)); border: 1px solid var(--accent); font-size: 15px; }
+.livetot { position: sticky; bottom: 0; z-index: 3; margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: linear-gradient(135deg, rgba(234, 88, 12, .10), rgba(250, 204, 21, .12)); border: 1px solid var(--accent); font-size: 15px; }
 .livetot .big { font-size: 18px; color: var(--accent); }
 .holdline { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 10px; margin: 8px 0; border-radius: 10px; background: var(--sel); font-size: 13.5px; }
 .stratqty { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
@@ -1855,3 +1857,47 @@ body.has-sb header.top { top: var(--sbh); padding-top: 8px; }
 .sitem .s4.own { padding: 4px 8px; border-radius: 8px; background: color-mix(in srgb, var(--tone-indigo, #4f46e5) 10%, transparent); }
 .slist .sitem { box-shadow: 0 1px 2px rgba(15,23,42,.05); } .sitem .s1 > b { font-size: 15.5px; }
 .tsub.buy, .tsub.sell { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; } .tsub.buy { background: color-mix(in srgb, var(--up, #e11d48) 8%, transparent); } .tsub.sell { background: color-mix(in srgb, var(--down, #2563eb) 8%, transparent); }
+
+/* 강조색(청록): 점수·선택 칩·순위 등 ‘눈여겨볼 값’은 메인(주황)과 다른 색으로 */
+.cm-sc, .sitem .s1 .rsc, .hsc { color: var(--hi); } .hsc { background: color-mix(in srgb, var(--hi) 11%, transparent); }
+.rgchip.on, .chips .chip.on { background: var(--hi); border-color: var(--hi); color: #fff; }
+.minebox { background: color-mix(in srgb, var(--hi) 10%, transparent); } .minebox .minebadge, .minebadge { background: var(--hi); }
+.sitem.mine { border-left-color: var(--hi); background: color-mix(in srgb, var(--hi) 5%, var(--card)); }
+body:not(.ios-sim) { background: linear-gradient(180deg, color-mix(in srgb, #f59e0b 9%, var(--bg)) 0, var(--bg) 240px) no-repeat, var(--bg); }
+
+/* ===== 파스텔 톤 (주황·노랑 계열 메인, 청록 강조) — 위의 색을 모두 부드럽게 덮어씀 ===== */
+:root {
+  --bg: #fdf8f1; --card: #fffdf9; --fg: #3b2f25; --muted: #8a7b6c; --line: #f2e6d5; --sel: #fff3e3;
+  --accent: #e07b3c; --accent-fg: #ffffff; --accent-soft: color-mix(in srgb, #f0925a 14%, transparent);
+  --grad-accent: linear-gradient(120deg, #ffc49c 0%, #ffd59e 55%, #ffe7a6 100%);
+  --grad-hero: linear-gradient(135deg, #ffcfae 0%, #ffe0b0 55%, #fff0c4 100%);
+  --glow: 0 6px 20px rgba(240, 146, 90, .20);
+  --shadow: 0 1px 2px rgba(120, 80, 30, .04), 0 4px 14px rgba(120, 80, 30, .05);
+  --hi: #4ea597; --tone-teal: #4ea597; --tone-indigo: #6f86d6; --tone-amber: #d99a3c; --tone-rose: #e07a92; --tone-sky: #62a8d6; --tone-violet: #9c86d9; --tone-emerald: #5bb48a; --tone-slate: #8a94a6;
+  --up: #e06666; --down: #5486d4; --warn: #c98a2e; --ok: #4fa77a; --danger: #d9774a;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1a1511; --card: #241d17; --fg: #f6ebdd; --muted: #b5a493; --line: #3a2f25; --sel: #3a2c1f; --accent: #f4b183; --accent-fg: #2a1a0c;
+    --grad-accent: linear-gradient(120deg, #c98a5c 0%, #d6a35f 100%); --grad-hero: linear-gradient(135deg, #5a3d28 0%, #6b4c2c 60%, #75592f 100%); --glow: 0 6px 22px rgba(244, 177, 131, .15);
+    --hi: #7fcabd; --tone-teal: #7fcabd; --tone-indigo: #a3b2ee; --tone-rose: #f2a3b5; --tone-sky: #9ccbee; --tone-amber: #f0c27a; --tone-emerald: #8fd3b0; --up: #f29a9a; --down: #8fb3f0; }
+}
+.logo { background: linear-gradient(135deg, #f6a36b, #f7c56b); box-shadow: 0 1px 3px rgba(200, 120, 40, .3); }
+.tnum.sell { background: linear-gradient(135deg, #cfdcfb, #b9cdf6); color: #24406e; }
+.tnum.buy { background: linear-gradient(135deg, #fcd0d8, #f9bcc8); color: #7a2438; }
+body .dock .btn.buy, .dock .btn.buy { background: linear-gradient(135deg, #f9c0cb, #f6a9b9); color: #6e1f33; box-shadow: 0 4px 14px rgba(230, 120, 140, .25); }
+.dock .btn.sell { background: linear-gradient(135deg, #c4d6fa, #aac4f4); color: #1f3a6b; box-shadow: 0 4px 14px rgba(110, 150, 220, .25); }
+@media (prefers-color-scheme: light), (prefers-color-scheme: no-preference) {
+  body:not(.ios-sim) .btn.primary { color: #6b3410; box-shadow: var(--glow); }
+  .card.hero { color: #4a2c14; }
+  .hero-acts .ibtn, .hero-acts .btn { background: rgba(255, 255, 255, .55); border-color: rgba(150, 90, 30, .15); color: #6b3410; }
+  .hero-p b, .hero-p b * { color: #4a2c14 !important; } .hero-p b { background: rgba(255, 255, 255, .6); }
+  .hero .lnkbtn { background: rgba(255, 255, 255, .6); color: #6b3410; } .hero .wbar { background: rgba(255, 255, 255, .5); } .hero .wleg { color: #6b4a2a; }
+  .card.hero::after { background: radial-gradient(circle, rgba(255, 255, 255, .45), transparent 70%); }
+  .nav-bottom button.on i { color: #6b3410; } .nav-bottom button.on i .ic { color: #6b3410; stroke: #6b3410; }
+  .dtabs button.on { color: #6b3410; }
+  .simbtn:first-child { color: #4a2c14; } .simbtn:first-child small { color: #7a5a3a; } .simbtn:first-child i { background: rgba(255, 255, 255, .5); }
+  .ed-tools .tb.hot { color: #6b3410; }
+}
+body:not(.ios-sim) { background: linear-gradient(180deg, #fff1de 0, var(--bg) 240px) no-repeat, var(--bg); }
+@media (prefers-color-scheme: dark) { body:not(.ios-sim) { background: var(--bg); } }
+.brand { background: linear-gradient(120deg, #e07b3c, #e3a13a); -webkit-background-clip: text; background-clip: text; } /* 파스텔 그라데이션은 글자로는 흐려서 조금 진하게 */
