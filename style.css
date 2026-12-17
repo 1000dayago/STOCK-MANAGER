@@ -1851,7 +1851,7 @@ body.has-sb header.top { top: var(--sbh); padding-top: 8px; }
 
 /* 후보 카드: 내 보유 표시 */
 .sitem.mine { border-left: 4px solid var(--tone-indigo, #4f46e5); background: color-mix(in srgb, var(--tone-indigo, #4f46e5) 6%, var(--card)); }
-.sitem .s2m { margin-top: 5px; } .minebadge { display: inline-flex; gap: 6px; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: #fff; background: var(--tone-indigo, #4f46e5); } .minebadge b { color: #fff; background: rgba(255,255,255,.22); padding: 0 6px; border-radius: 999px; }
+.minebox { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; padding: 5px 9px; border-radius: 9px; font-size: 12.5px; background: color-mix(in srgb, var(--tone-indigo, #4f46e5) 11%, transparent); } .minebox .minebadge { padding: 1px 9px; border-radius: 999px; font-weight: 700; color: #fff; background: var(--tone-indigo, #4f46e5); } .minebox .mq { font-weight: 800; } .minebox .mr b { font-size: 14px; } .minebox small, .minebox .md { color: var(--muted); }
 .sitem .s4.own { padding: 4px 8px; border-radius: 8px; background: color-mix(in srgb, var(--tone-indigo, #4f46e5) 10%, transparent); }
 .slist .sitem { box-shadow: 0 1px 2px rgba(15,23,42,.05); } .sitem .s1 > b { font-size: 15.5px; }
 .tsub.buy, .tsub.sell { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; } .tsub.buy { background: color-mix(in srgb, var(--up, #e11d48) 8%, transparent); } .tsub.sell { background: color-mix(in srgb, var(--down, #2563eb) 8%, transparent); }
