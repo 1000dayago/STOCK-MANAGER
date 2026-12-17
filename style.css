@@ -1836,3 +1836,15 @@ body.has-sb header.top { top: var(--sbh); padding-top: 8px; }
 .cm-rk .rk { font-style: normal; padding: 1px 7px; border-radius: 999px; background: var(--bg); color: var(--muted); } .cm-rk .rk b { font-weight: 800; }
 .cm-rk .rk.top { background: color-mix(in srgb, #16a34a 14%, transparent); color: #15803d; } .cm-rk .rk.low { opacity: .7; } .cm-rk .rk.none { opacity: .5; }
 .scorerep { margin-top: 12px; } .srtab { font-size: 12px; } .srtab td, .srtab th { white-space: nowrap; } .srh { margin: 10px 0 4px; font-size: 13px; }
+
+/* 보유 목록: 전체 평가손익 · 모두 보기 · 점수 */
+.htot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 2px 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--bg); }
+.htot > span { font-size: 12.5px; color: var(--muted); font-weight: 700; } .htot b { font-size: 16px; } .htot small { flex-basis: 100%; font-size: 11.5px; }
+.hmore { display: block; width: 100%; margin-top: 2px; padding: 10px; border: 1px dashed var(--line); border-radius: 10px; background: transparent; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
+.hsc { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; font-size: 11px; font-weight: 700; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.hsort { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 6px; } .hsort small { font-size: 11.5px; }
+
+/* 추천 목록: 점수 · 정렬 */
+.recsort { margin: 6px 0 4px; } .rsprog { font-size: 12px; margin: 0 0 4px; }
+.sitem .s1 .rsc { margin-left: 8px; font-size: 15px; font-weight: 800; color: var(--accent); white-space: nowrap; } .sitem .s1 .rsc small { font-size: 11px; color: var(--muted); font-weight: 600; } .rsc.pend { color: var(--muted); }
+.hrow .hn .hsc { display: block; width: fit-content; margin: 2px 0 0; }

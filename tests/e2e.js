@@ -1464,6 +1464,32 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('점수 성적표: 점수 구간·항목별 표가 나오고 지난 기록의 5·20일 수익률이 계산됨', await page.evaluate(() => document.querySelectorAll('#scoreRep .srtab').length === 2 && /[+-]\d+\.\d%/.test(document.querySelector('#scoreRep .srtab').textContent)));
     ok('19) 오류 없음', errs.length === 0, errs); await ctx.close(); }
 
+  /* 20) 보유 전체 평가손익 · 보유 점수/순위 · 접힌 목록 ‘모두 보기’ · 추천 목록 점수순 */
+  { const { ctx, page, errs } = await open(412, 915);
+    await page.route('**/data/prices/*.csv*', (r) => r.fulfill({ body: F.px, contentType: 'text/csv' })); await page.route('**/data/flow/*.csv*', (r) => r.fulfill({ body: F.fl, contentType: 'text/csv' })); await page.route('**/data/fin/*.json*', (r) => r.fulfill({ json: F.fin }));
+    { const one = { prices: { ok: true, source: 'naver', last: F.last, close: F.close, from: '2025-06-01', count: 360 }, flow: { ok: true, last: F.last, from: '2025-06-01', count: 360 }, fin: { ok: true, quarters: 8, last: '2026-12' } }; await page.route('**/data/status.json*', (r) => r.fulfill({ json: { updatedAt: new Date().toISOString(), keys: {}, stocks: { '003490': one, '005930': one, '062040': one } } })); await page.route('**/data/watchlist.json*', (r) => r.fulfill({ json: { years: 3, stocks: [{ code: '003490', name: '대한항공' }, { code: '005930', name: '삼성전자' }, { code: '062040', name: '산일전기' }] } })); await page.reload(); await page.waitForSelector('.empty'); }
+    await addStocks(page);
+    await page.evaluate((last) => { const A = SM.app, S = A.getState(), set = S.settings; for (const [n, c] of [['삼성전자', '005930'], ['산일전기', '062040']]) { const k = SM.newStock({ name: n, code: c, market: 'KR' }); SM.addLot(k, { date: '2026-10-01', qty: 5, price: 20000, fee: 0 }, set); S.stocks.push(k); } S.stocks.forEach((x, i) => SM.setPrice(x, [27000, 21500, 18800][i])); A.save();
+      const sv = (S.strategies || [])[0], mk = (code, name) => ({ code, name, qty: 3, amt: 75000, close: 25000, hits: ['예시'], sids: sv ? [sv.id] : [], held: false }), st = S.stocks.find((x) => x.code === '003490');
+      A.todo.at = Date.now() + 6e5; A.todo.res = { date: last, sells: [{ id: st.id, name: st.name, qty: 30, close: 30000, avg: 26000, text: '평단 +5% 도달', sname: '시험', sid: sv ? sv.id : '' }], rawBuys: [['005930', '삼성전자'], ['062040', '산일전기'], ['000660', 'SK하이닉스']].map(([code, name]) => ({ code, name, close: 25000, sname: '예시', sid: sv ? sv.id : '', qtyShown: 3 })), sheet: { remaining: null, skipped: [], buys: [mk('005930', '삼성전자'), mk('062040', '산일전기'), mk('000660', 'SK하이닉스')] } };
+      window.__res = A.todo.res; A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.heldOpen = true; A.render(); }, F.last);
+    await page.waitForFunction(() => document.querySelectorAll('.hheld .hsc').length === 3, null, { timeout: 60000 });
+    ok('보유 전체 평가손익: 금액과 %가 나옴(+15,000원 +1.51%)', await page.evaluate(() => /\+15,000원/.test(document.querySelector('.htot').textContent) && /1\.51%/.test(document.querySelector('.htot').textContent)));
+    ok('보유 종목마다 점수·순위가 나옴', await page.evaluate(() => /점 · \d위/.test(document.querySelector('.hheld .hsc').textContent)));
+    await page.click('[data-act=heldSort][data-v=score]'); ok('보유 점수순 정렬 켜짐', await page.evaluate(() => SM.app.ui.heldSort === 'score' && document.querySelector('[data-act=heldSort][data-v=score]').classList.contains('on')));
+    await page.click('.hheld .hrow:nth-child(2)'); await page.waitForSelector('.hmore');
+    ok('종목을 고르면 접히고 ‘모두 보기’ 줄이 생김', await page.evaluate(() => document.querySelectorAll('.hheld .hrow').length === 1 && /3종목 모두 보기/.test(document.querySelector('.hmore').textContent)));
+    await page.click('.hmore'); ok('‘모두 보기’를 누르면 다시 펼쳐짐', await page.evaluate(() => document.querySelectorAll('.hheld .hrow').length === 3));
+    await page.click('.hheld .hrow:nth-child(1)'); await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); }); await page.evaluate(() => SM.app.handlers.nav({ dataset: { v: 'stocks' } }));
+    ok('종목 화면에 다시 들어오면 보유 목록이 펼쳐져 있음', await page.evaluate(() => document.querySelectorAll('.hheld .hrow').length === 3));
+    await page.evaluate((r) => { SM.app.todo.res = r; SM.app.todo.at = Date.now() + 6e5; SM.app.ui.stockTab = 'rec'; SM.app.render(); }, await page.evaluate(() => window.__res));
+    await page.waitForFunction(() => document.querySelectorAll('#todoCard .rsc:not(.pend)').length >= 4, null, { timeout: 60000 });
+    ok('추천: 매도·매수 후보마다 점수(/9)가 바로 나옴', await page.evaluate(() => /\/9/.test(document.querySelector('#todoCard .rsc').textContent)));
+    ok('추천: 정렬 칩(점수순 등)과 매수 후보 순위 줄', await page.evaluate(() => !!document.querySelector('.recsort [data-act=recSort].on[data-v=score]') && document.querySelectorAll('#todoCard .cm-rk').length >= 3));
+    await page.click('.recsort [data-v=flow]'); ok('추천: 수급순으로 바꾸면 선택 표시가 옮겨감', await page.evaluate(() => !!document.querySelector('.recsort [data-v=flow].on')));
+    await page.evaluate(() => { SM.app.cmp.sort = 'score'; });
+    ok('20) 오류 없음', errs.length === 0, errs); await ctx.close(); }
+
   await browser.close(); srv.close();
   console.log(`\n${pass} passed${fail ? ', ' + fail + ' failed' : ''}`);
 })().catch((e) => { console.error('브라우저 테스트 중 오류:', e.message); process.exit(1); });
