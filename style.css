@@ -1901,3 +1901,6 @@ body .dock .btn.buy, .dock .btn.buy { background: linear-gradient(135deg, #f9c0c
 body:not(.ios-sim) { background: linear-gradient(180deg, #fff1de 0, var(--bg) 240px) no-repeat, var(--bg); }
 @media (prefers-color-scheme: dark) { body:not(.ios-sim) { background: var(--bg); } }
 .brand { background: linear-gradient(120deg, #e07b3c, #e3a13a); -webkit-background-clip: text; background-clip: text; } /* 파스텔 그라데이션은 글자로는 흐려서 조금 진하게 */
+
+.scwhy { margin-top: 4px; font-size: 12px; } .scwhy > summary { cursor: pointer; color: var(--hi); font-weight: 700; list-style: none; } .scwhy > summary::-webkit-details-marker { display: none; } .scwhy > summary::before { content: '▸ '; } .scwhy[open] > summary::before { content: '▾ '; }
+.scwhy > summary small { font-weight: 500; } .scwhy > div { margin-top: 4px; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--hi) 7%, transparent); color: var(--fg); line-height: 1.5; }

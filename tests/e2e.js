@@ -1454,11 +1454,11 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     { const one = { prices: { ok: true, source: 'naver', last: F.last, close: F.close, from: '2025-06-01', count: 360 }, flow: { ok: true, last: F.last, from: '2025-06-01', count: 360 }, fin: { ok: true, quarters: 8, last: '2026-12' } }; await page.route('**/data/status.json*', (r) => r.fulfill({ json: { updatedAt: new Date().toISOString(), keys: {}, stocks: { '003490': one, '005930': one, '062040': one } } })); await page.route('**/data/watchlist.json*', (r) => r.fulfill({ json: { years: 3, stocks: [{ code: '003490', name: '대한항공' }, { code: '005930', name: '삼성전자' }, { code: '062040', name: '산일전기' }] } })); await page.reload(); await page.waitForSelector('.empty'); }
     await addStocks(page); await page.waitForTimeout(1500);
     await page.evaluate((last) => { const A = SM.app, sv = (A.getState().strategies || [])[0], mk = (code, name) => ({ code, name, qty: 3, amt: 75000, close: 25000, hits: ['예시'], sids: sv ? [sv.id] : [], held: false });
-      try { localStorage.setItem('sm.scoreLog', JSON.stringify({ v: 1, days: { '2026-06-01': [['003490', 6, 2, 1, 2, 1, 0], ['005930', 3, 0, 1, 1, 1, 0]] } })); } catch (e) { /* 무시 */ }
+      try { localStorage.setItem('sm.scoreLog2', JSON.stringify({ v: 1, days: { '2026-06-01': [['003490', 72, 10, 9, 12, 8, 0, 14, 10, 8, 0], ['005930', 41, 0, 3, 4, 0, 0, 4, 2, 3, -10]] } })); } catch (e) { /* 무시 */ }
       A.todo.at = Date.now() + 6e5; A.todo.res = { date: last, sells: [], rawBuys: [], sheet: { remaining: null, skipped: [], buys: [mk('003490', '대한항공'), mk('005930', '삼성전자'), mk('062040', '산일전기')] } }; A.cmpOpen(); }, F.last);
     await page.waitForFunction(() => !SM.app.cmp.busy && document.querySelectorAll('#cmpBody .cmprow[data-code]').length === 3, null, { timeout: 60000 });
     ok('순위 배지: 후보마다 전략·수급·실적·위치 순위가 나옴', await page.evaluate(() => document.querySelectorAll('#cmpBody .cm-rk').length === 3 && /전략 \d/.test(document.querySelector('#cmpBody .cm-rk').textContent)));
-    ok('점수 기록: 계산이 끝나면 그날 후보 점수가 기기에 저장됨', await page.evaluate((last) => { const o = JSON.parse(localStorage.getItem('sm.scoreLog')); return o.days[last] && o.days[last].length === 3 && o.days['2026-06-01']; }, F.last));
+    ok('점수 기록: 계산이 끝나면 그날 후보 점수가 기기에 저장됨', await page.evaluate((last) => { const o = JSON.parse(localStorage.getItem('sm.scoreLog2')); return o.days[last] && o.days[last].length === 3 && o.days['2026-06-01']; }, F.last));
     await page.click('.scorerep summary'); await page.click('[data-act="scoreRep"]');
     await page.waitForSelector('#scoreRep .srtab', { timeout: 30000 });
     ok('점수 성적표: 점수 구간·항목별 표가 나오고 지난 기록의 5·20일 수익률이 계산됨', await page.evaluate(() => document.querySelectorAll('#scoreRep .srtab').length === 2 && /[+-]\d+\.\d%/.test(document.querySelector('#scoreRep .srtab').textContent)));
@@ -1484,10 +1484,11 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('종목 화면에 다시 들어오면 보유 목록이 펼쳐져 있음', await page.evaluate(() => document.querySelectorAll('.hheld .hrow').length === 3));
     await page.evaluate((r) => { SM.app.todo.res = r; SM.app.todo.at = Date.now() + 6e5; SM.app.ui.stockTab = 'rec'; SM.app.render(); }, await page.evaluate(() => window.__res));
     await page.waitForFunction(() => document.querySelectorAll('#todoCard .rsc:not(.pend)').length >= 4, null, { timeout: 60000 });
-    ok('추천: 매도·매수 후보마다 점수(/9)가 바로 나옴', await page.evaluate(() => /\/9/.test(document.querySelector('#todoCard .rsc').textContent)));
+    ok('추천: 매도·매수 후보마다 점수(/100)가 바로 나옴', await page.evaluate(() => /\/100/.test(document.querySelector('#todoCard .rsc').textContent)));
     ok('추천: 정렬 칩(점수순 등)과 매수 후보 순위 줄', await page.evaluate(() => !!document.querySelector('.recsort [data-act=recSort].on[data-v=score]') && document.querySelectorAll('#todoCard .cm-rk').length >= 3));
     await page.click('.recsort [data-v=flow]'); ok('추천: 수급순으로 바꾸면 선택 표시가 옮겨감', await page.evaluate(() => !!document.querySelector('.recsort [data-v=flow].on')));
     await page.evaluate(() => { SM.app.cmp.sort = 'score'; });
+    ok('100점 점수: 근거에 추세·변동성·부채비율 항목이 들어감', await page.evaluate(() => { const t = [...document.querySelectorAll('#todoCard .rsc')].map((e) => e.title).join(' '); return /변동성/.test(t) && /부채비율/.test(t) && /(60일|120일|정배열|60일선)/.test(t); }));
     ok('20) 오류 없음', errs.length === 0, errs); await ctx.close(); }
 
   await browser.close(); srv.close();
