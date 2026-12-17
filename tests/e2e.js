@@ -1477,6 +1477,8 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('보유 전체 평가손익: 금액과 %가 나옴(+15,000원 +1.51%)', await page.evaluate(() => /\+15,000원/.test(document.querySelector('.htot').textContent) && /1\.51%/.test(document.querySelector('.htot').textContent)));
     ok('보유 종목마다 점수·순위가 나옴', await page.evaluate(() => /점 · \d위/.test(document.querySelector('.hheld .hsc').textContent)));
     await page.click('[data-act=heldSort][data-v=score]'); ok('보유 점수순 정렬 켜짐', await page.evaluate(() => SM.app.ui.heldSort === 'score' && document.querySelector('[data-act=heldSort][data-v=score]').classList.contains('on')));
+    await page.click('[data-act=heldSort][data-v=ret]');
+    ok('보유 수익률순: 평가손익률 높은 순(삼성전자 +7.5% → 대한항공 → 산일전기 -6%)', await page.evaluate(() => [...document.querySelectorAll('.hheld .hrow .hn b')].map((b) => b.textContent).join(',') === '삼성전자,대한항공,산일전기'));
     await page.click('.hheld .hrow:nth-child(2)'); await page.waitForSelector('.hmore');
     ok('종목을 고르면 접히고 ‘모두 보기’ 줄이 생김', await page.evaluate(() => document.querySelectorAll('.hheld .hrow').length === 1 && /3종목 모두 보기/.test(document.querySelector('.hmore').textContent)));
     await page.click('.hmore'); ok('‘모두 보기’를 누르면 다시 펼쳐짐', await page.evaluate(() => document.querySelectorAll('.hheld .hrow').length === 3));
