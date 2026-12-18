@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: '일부만 실행 (prices, flow, news, dart, fin, uni 중 쉼표로 구분, 비우면 전부)'
+        description: '일부만 실행 (prices, flow, news, dart, fin, uni, sector 중 쉼표로 구분, 비우면 전부)'
         required: false
         default: ''
       codes:
@@ -46,6 +46,10 @@ jobs:
         if: ${{ (github.event.inputs.only == '' || github.event.inputs.only == null || contains(github.event.inputs.only, 'uni')) && (github.event.inputs.codes == '' || github.event.inputs.codes == null) }}
         continue-on-error: true
         run: node tools/universe.js update
+      - name: 업종 지수 (네이버 세부 업종 상위 10종목 동일 가중 평균, data/sector)
+        if: ${{ (github.event.inputs.only == '' || github.event.inputs.only == null || contains(github.event.inputs.only, 'sector')) && (github.event.inputs.codes == '' || github.event.inputs.codes == null) }}
+        continue-on-error: true
+        run: node tools/sector.js
       - name: 넓은 종목 영업이익 (DART, 하루 100종목씩 차례로)
         if: ${{ github.event.inputs.only == '' || github.event.inputs.only == null || contains(github.event.inputs.only, 'uni') }}
         continue-on-error: true

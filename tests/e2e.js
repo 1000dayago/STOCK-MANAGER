@@ -1186,10 +1186,13 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
 
   /* 5) 차트 */
   { const { ctx, page, errs } = await open(); await addStocks(page);
+    await page.route('**/data/sector/map.json*', (r) => r.fulfill({ json: { stocks: { '003490': '305' }, inds: { '305': { name: '항공사', members: [['003490', '대한항공'], ['020560', '아시아나항공'], ['089590', '제주항공']], n: 3 } } } }));
+    await page.route('**/data/sector/305.csv*', (r) => r.fulfill({ body: F.px, contentType: 'text/csv' }));
     await page.evaluate(() => { const A = SM.app; A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.dTab = 'chart'; A.ui.stockId = A.getState().stocks[0].id; A.render(); });
     await page.waitForSelector('canvas.stockchart', { timeout: 10000 }); await page.waitForFunction((d) => document.querySelector('#chartRead').textContent.includes(d), F.last);
     const painted = await page.evaluate(() => { const c = document.querySelector('canvas.stockchart'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n / (d.length / 4); });
-    ok('차트가 그려지고 수급·거래량 패널 포함(높이)', painted > 0.05 && (await page.$eval('canvas.stockchart', (c) => c.clientHeight)) > 500, painted);
+    await page.waitForFunction(() => document.querySelector('canvas.stockchart').clientHeight > 500, null, { timeout: 8000 }).catch(() => {}); // 수급·영업이익 패널은 자료를 읽은 뒤 붙음
+    ok('차트가 그려지고 수급·거래량 패널 포함(높이)', painted > 0.05 && (await page.$eval('canvas.stockchart', (c) => c.clientHeight)) > 500, [painted, await page.$eval('canvas.stockchart', (c) => c.clientHeight)]);
     const read0 = await page.textContent('#chartRead'); ok('수급(외국인·기관·개인) 값과 누적 표시', /외국인/.test(read0) && /기관/.test(read0) && /개인/.test(read0) && /누적/.test(read0));
     await page.click('[data-act=chartTf][data-v=W]'); await page.click('[data-act=chartMonths][data-v="0"]'); await page.waitForTimeout(150); ok('주봉·전체 기간 전환', (await page.$eval('[data-act=chartTf][data-v=W]', (b) => b.classList.contains('on'))) === true);
     await page.click('[data-act=chartTf][data-v=D]'); await page.click('[data-act=chartMonths][data-v="6"]');
@@ -1198,6 +1201,21 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.mouse.move(bx.x + 150, bx.y + 100); await page.waitForTimeout(120); ok('마우스를 올리면 그 날짜의 시세·수급이 표시(십자선)', !/\(최근\)/.test(await page.textContent('#chartRead')));
     await page.mouse.move(bx.x + 200, bx.y + 60); await page.mouse.down(); await page.mouse.move(bx.x + 330, bx.y + 60, { steps: 6 }); await page.mouse.up(); await page.mouse.move(bx.x + 5, bx.y + 5); await page.waitForTimeout(120);
     ok('드래그로 과거 구간 이동', !new RegExp(F.last).test(await page.textContent('#chartRead')) || !/\(최근\)/.test(await page.textContent('#chartRead')));
+    { const sy = await page.evaluate(() => scrollY); await page.evaluate(() => { const c = document.querySelector('canvas.stockchart'); window.scrollTo(0, c.getBoundingClientRect().top + window.scrollY - 250); }); const bx = await (await page.$('canvas.stockchart')).boundingBox(); await page.mouse.move(bx.x + 150, bx.y + 100); await page.waitForTimeout(150);
+    ok('십자선: 마우스 높이를 따라 가로줄도 그림(세로·가로 십자)', await page.evaluate(() => { const s = SM.app._chart().state; return s.cross != null && s.crossY != null && Math.abs(s.crossY - 100) < 3; }));
+    await page.click('[data-act=chartCmp][data-v=KOSPI]'); await page.click('[data-act=chartCmp][data-v=SECTOR]'); await page.mouse.move(bx.x + 260, bx.y + 120); await page.waitForTimeout(200);
+    { const rd = await page.textContent('#chartRead'), st = await page.evaluate(() => { const s = SM.app._chart().state; return { k: Object.keys(s.ovView || {}), sec: !!(s.ovs && s.ovs.SECTOR) }; });
+      ok('코스피·업종 비교선: 켜면 차트에 겹쳐 그리고, 십자선 값에 "종목 대비 %p"와 업종 이름·구성 안내', st.k.includes('KOSPI') && st.k.includes('SECTOR') && /코스피/.test(rd) && /항공사/.test(rd) && /%p/.test(rd) && /동일 가중/.test(rd), [st, rd.slice(-200)]); }
+    ok('업종: 같은 업종 지수가 종목과 같으면 종목 대비 0.0%p', /항공사<\/span> [+-][\d.]+% · 종목 대비 <b[^>]*>\+?-?0\.0%p/.test(await page.innerHTML('#chartRead')));
+    await page.click('[data-act=chartCmp][data-v=SECTOR]'); await page.click('[data-act=chartCmp][data-v=KOSPI]');
+    await page.click('[data-act=chartStyle]'); await page.waitForSelector('.modal .csrow');
+    ok('⚙ 차트 설정 창: 이동평균·볼린저·비교 지수·십자선의 색·굵기·종류·투명도', (await page.$$('.modal .csrow')).length >= 8 && !!(await page.$('.modal [name="ma0.c"]')) && !!(await page.$('.modal [name="cross.a"]')));
+    await page.evaluate(() => { const f = document.querySelector('.modal'); f.querySelector('[name="ma0.c"]').value = '#ff0000'; f.querySelector('[name="ma0.t"]').value = 'dot'; f.querySelector('[name="ma0.a"]').value = '0.5'; });
+    await page.click('.modal button[type=submit]'); await page.waitForTimeout(150);
+    ok('⚙ 적용: 선 모양이 저장되고 차트에 반영', await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('stockmgr.chartcfg') || '{}'), s = SM.app._chart().state.cfg.style; return p.style && p.style.ma[0].c === '#ff0000' && p.style.ma[0].t === 'dot' && +p.style.ma[0].a === 0.5 && s.ma[0].c === '#ff0000' && !document.querySelector('.modal'); }));
+    await page.click('[data-act=chartStyle]'); await page.waitForSelector('.modal .csrow'); await page.click('.modal [data-act=chartStyleReset]'); await page.waitForTimeout(100);
+    ok('⚙ 기본값으로: 선 모양 설정을 지움', await page.evaluate(() => !Object.keys(JSON.parse(localStorage.getItem('stockmgr.chartcfg') || '{}').style || {}).length));
+      await page.evaluate((y) => scrollTo(0, y), sy); await page.waitForTimeout(100); }
     await page.evaluate(() => { document.querySelector('.chartopts').open = true; }); const h3 = await page.$eval('canvas.stockchart', (c) => c.clientHeight);
     await page.click('[data-act=chartPanel][data-v=flow]'); await page.waitForTimeout(120); ok('수급 패널 끄면 차트가 낮아짐', (await page.$eval('canvas.stockchart', (c) => c.clientHeight)) < h3); await page.click('[data-act=chartPanel][data-v=flow]');
     await page.click('[data-act=chartFull]'); ok('전체 화면 모드', await page.$eval('#chartCard', (e) => e.classList.contains('chart-full'))); await page.keyboard.press('Escape'); await page.waitForTimeout(100); ok('Esc로 전체 화면 닫힘', !(await page.$eval('#chartCard', (e) => e.classList.contains('chart-full'))));

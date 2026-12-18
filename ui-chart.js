@@ -48,6 +48,8 @@
           <button type="button" class="btn sm${prefs.vol ? ' on' : ''}" data-act="chartPanel" data-v="vol" aria-pressed="${prefs.vol}" title="거래량 패널 켜기/끄기">거래량</button>
           <button type="button" class="btn sm${prefs.earnView !== 'off' ? ' on' : ''}" data-act="chartPanel" data-v="earn" id="earnBtn" aria-pressed="${prefs.earnView !== 'off'}" title="영업이익·증감 패널 켜기/끄기(DART로 수집된 종목만)" hidden>영업이익</button>
         </span>
+        <span class="panelbtns cmpbtns" id="cmpBtns" role="group" aria-label="비교 지수 겹쳐 보기">${CMP.map(([k, t, tip]) => `<button type="button" class="btn sm${prefs.cmp && prefs.cmp[k] ? ' on' : ''}" data-act="chartCmp" data-v="${k}" aria-pressed="${!!(prefs.cmp && prefs.cmp[k])}" title="${tip}">${t}</button>`).join('')}</span>
+        <button type="button" class="btn sm ibtn2" data-act="chartStyle" title="차트 설정: 선 색·굵기·종류·투명도" aria-label="차트 설정">⚙</button>
         <button type="button" class="btn sm" data-act="chartFull" aria-label="전체 화면">${ic('expand') || ''}전체 화면</button>
       </div>
       ${st && st.id ? `<div class="chartstrat" id="chartStrat" data-cs="${esc(st.id)}"></div>` : ''}
@@ -93,7 +95,8 @@
   A.chartLastBar = () => (chart && chart.state && chart.state.bars ? { d: chart.state.bars.d[chart.state.bars.d.length - 1], c: chart.state.bars.c[chart.state.bars.c.length - 1] } : null);
   let btCtx = null; // 시뮬레이션 결과 화면에서 쓸 때: { ds:{name,data}, code, cycles, target }
   function btOpts(c) { return { ma: prefs.ma, bb: { on: prefs.bbOn, n: Math.max(2, Math.min(200, Math.round(+prefs.bbN) || 20)), k: Math.max(0.5, Math.min(5, +prefs.bbK || 2)) }, flow: prefs.flow, vol: prefs.vol, earn: prefs.earnView === 'line', chg: prefs.chg, chgScale: prefs.chgScale, earnStep: !!prefs.earnStep, showEvents: prefs.events, onMarkerClick: c.onMarker || null, onTipAction: (a) => A.chartTipAction && A.chartTipAction(a), avg: null, lots: [], cycles: c.cycles || [], cycleTarget: c.target || 0, strats: btStrats }; }
-  function curOpts() { if (btCtx) return btOpts(btCtx); const st = stockOf(); return st ? optsFor(st) : null; }
+  const lookOpts = () => ({ cmp: Object.assign({}, prefs.cmp), style: prefs.style || {}, ovNote: cmpNote }); // 비교 지수 켜기·선 모양(⚙)
+  function curOpts() { const o = btCtx ? btOpts(btCtx) : stockOf() ? optsFor(stockOf()) : null; return o ? Object.assign(o, lookOpts()) : null; }
   function optsFor(st) {
     const sm = SM.stockSummary(st, A.getState().settings);
     const avg = st.market === 'US' ? (sm && sm.avgLocal) : sm && sm.avg;
@@ -167,11 +170,12 @@
     { const el = document.getElementById('chartName'), nm = bt ? String(ds.name || '').replace(/\s*·\s*자동 수집\s*$/, '') : st.name, cd = bt ? bt.code : st.code; // 차트 옆 종목 이름·코드
       if (el) el.innerHTML = nm ? `<b>${esc(nm)}</b>${cd ? `<small>${esc(cd)}</small>` : ''}` : ''; }
     const target = document.getElementById('chartHost');
-    chart = SM.mountStockChart(target, read, Object.assign({ onChange: null, onZoom: saveCount }, bt ? btOpts(bt) : optsFor(st)));
+    chart = SM.mountStockChart(target, read, Object.assign({ onChange: null, onZoom: saveCount }, bt ? btOpts(bt) : optsFor(st), lookOpts()));
     mountedFor = st.id;
     chart.state.tf = prefs.tf;
     chart.setData(ds.data);
     chart.setMonths(prefs.months); applyCount();
+    loadCmp(st, my); // 코스피·코스닥·업종 비교선(데이터는 뒤에서 읽어 붙임)
     earnWhy = null; const quarters = await loadQuarters(st);
     if (my !== loadSeq || !chart) return;
     curQuarters = quarters || null;
@@ -183,8 +187,52 @@
     msg.innerHTML = `<small class="muted">데이터: ${esc(ds.name)} · ${ds.data.d[0]} ~ ${ds.data.d[ds.data.d.length - 1]} (${ds.data.d.length}일)${hasFlow ? ' · 수급 ' + unit : ' · 수급 없음(수급 패널은 숨겨집니다)'}${ds.data.splits && ds.data.splits.length ? ' · 액면분할 보정: ' + ds.data.splits.map((e) => e.date + ' ' + (e.factor >= 1 ? e.factor + '분할' : Math.round(1 / e.factor) + '병합')).join(', ') : ''}${quarters ? ` · 실적(DART) ${quarters[0].ym} ~ ${quarters[quarters.length - 1].ym} ${quarters.length}분기` : ' · 영업이익 패널 없음(차트 위 안내 참고)'}</small>`;
   };
 
+  /* ---------- 비교 지수(코스피·코스닥·업종) ---------- */
+  const CMP = [['KOSPI', '코스피', '코스피를 화면 왼쪽 끝에서 종목 가격과 같은 높이로 맞춰 점선으로 겹쳐 봅니다. 캔들이 선 위면 코스피보다 강함'], ['KOSDAQ', '코스닥', '코스닥 지수를 같은 방식으로 겹쳐 봅니다'], ['SECTOR', '업종', '같은 세부 업종(네이버 분류) 시가총액 상위 종목들의 동일 가중 평균을 겹쳐 봅니다']];
+  let cmpNote = '';
+  async function loadCmp(st, my) {
+    const ovs = {}; cmpNote = '';
+    try { if (A.btMarketLoad) await A.btMarketLoad(); for (const k of ['KOSPI', 'KOSDAQ']) if (SM.market && SM.market[k]) ovs[k] = { d: SM.market[k].d, c: SM.market[k].c }; } catch (e) { /* 지수 없음 */ }
+    const code = String((st && st.code) || '').trim(); let sec = null;
+    if (/^[0-9A-Z]{6}$/.test(code) && st.market !== 'US') {
+      try {
+        const mp = await SM.data.sectorMap(), ind = mp && mp.stocks && mp.stocks[code], info = ind && mp.inds && mp.inds[ind];
+        if (info) { const csv = await SM.data.sectorCsv(ind), t = csv && SM.splitTable(csv); if (t && !t.error) { const an = SM.analyzeTable(t), r = SM.buildDataset(t, an.cols, { unit: 'shares', useAdj: false }); if (!r.error) { sec = info; ovs.SECTOR = { d: r.data.d, c: r.data.c, name: info.name }; } } }
+      } catch (e) { /* 업종 자료 없음 */ }
+    }
+    if (my !== loadSeq || !chart) return;
+    if (sec) cmpNote = `<small class="muted">업종 = ${esc(sec.name)} 시가총액 상위 ${sec.n}종목 동일 가중 평균${sec.members.some(([c]) => c === code) ? '(이 종목 포함)' : ''}</small>`;
+    chart.setConfig({ ovNote: cmpNote }); chart.setOverlays(ovs);
+    const wrap = document.getElementById('cmpBtns'); if (wrap) { const us = st && st.market === 'US'; wrap.hidden = !!us; const sb = wrap.querySelector('[data-v=SECTOR]'); if (sb) { sb.disabled = !ovs.SECTOR; sb.title = ovs.SECTOR ? `업종: ${sec.name} (상위 ${sec.n}종목 평균)` : '이 종목은 아직 업종 지수가 없습니다(다음 자동 수집 뒤 생김)'; } }
+  }
+  /* ---------- 차트 설정(⚙): 선 색·굵기·종류·투명도 ---------- */
+  const LINE_T = [['solid', '실선'], ['dash', '점선'], ['dot', '짧은 점선']], LINE_W = [1, 1.5, 2, 2.5, 3];
+  const DEF_MA = ['#f59e0b', '#ec4899', '#65a30d', '#0d9488', '#0ea5e9', '#8b5cf6'], DEF_OV = { KOSPI: '#475569', KOSDAQ: '#7c3aed', SECTOR: '#0891b2' };
+  function styleRow(key, label, v, opts = {}) {
+    const sel = (n, items, cur) => `<select class="inp" name="${key}.${n}">${items.map(([a, b]) => `<option value="${a}" ${String(cur) === String(a) ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
+    return `<div class="csrow"><b>${label}</b><input type="color" name="${key}.c" value="${esc(v.c)}" aria-label="${label} 색">${opts.noW ? '<span></span>' : sel('w', LINE_W.map((x) => [x, x + 'px']), v.w)}${sel('t', LINE_T, v.t)}<label class="csa" title="오른쪽일수록 진하게(불투명), 왼쪽일수록 옅게(투명)"><span>진하기</span><input type="range" name="${key}.a" min="0.15" max="1" step="0.05" value="${v.a}"></label>${opts.fill ? `<label class="chk"><input type="checkbox" name="${key}.fill" ${v.fill !== false ? 'checked' : ''}> 안쪽 색</label>` : ''}</div>`;
+  }
+  function chartStyleOpen() {
+    const st = prefs.style || {}, ma = prefs.ma || [];
+    const maV = (k) => Object.assign({ c: DEF_MA[k % DEF_MA.length], w: ma[k] >= 20 ? 1.5 : 1, t: 'solid', a: 1 }, (st.ma || [])[k] || {});
+    const bbV = Object.assign({ c: '#94a3b8', w: 1.5, t: 'solid', a: 0.9, fill: true }, st.bb || {}), crV = Object.assign({ c: '#334155', t: 'dash', a: 0.55 }, st.cross || {});
+    const ovV = (k) => Object.assign({ c: DEF_OV[k], w: 1.5, t: 'dash', a: 0.9 }, (st.ov || {})[k] || {});
+    A.openModal(`<h3>⚙ 차트 설정</h3><p class="hint keep">선의 색·굵기·종류·진하기(투명도)를 바꿉니다. 이 기기에 저장되고 모든 종목 차트에 같이 적용됩니다.</p>
+      <h4 class="cs-h">이동평균선</h4>${ma.map((p, k) => styleRow('ma' + k, p + '일', maV(k))).join('') || '<p class="muted">켜진 이동평균선이 없습니다(지표 · 패널 설정).</p>'}
+      <h4 class="cs-h">볼린저 밴드</h4>${styleRow('bb', '밴드', bbV, { fill: true })}
+      <h4 class="cs-h">비교 지수</h4>${CMP.map(([k, t]) => styleRow('ov' + k, t, ovV(k))).join('')}
+      <h4 class="cs-h">십자선</h4>${styleRow('cross', '십자선', crV, { noW: true })}
+      <div class="btns"><button type="button" class="btn" data-act="chartStyleReset">기본값으로</button><button type="button" class="btn" data-act="closeModal">취소</button><button class="btn primary" type="submit">적용</button></div>`, (fd) => {
+      const g = (key, def) => { const o = { c: fd.get(key + '.c') || def.c, t: fd.get(key + '.t') || def.t, a: +fd.get(key + '.a') || def.a }; if (fd.get(key + '.w') != null) o.w = +fd.get(key + '.w') || def.w; if (key === 'bb') o.fill = fd.get('bb.fill') === 'on'; return o; };
+      prefs.style = { ma: ma.map((p, k) => g('ma' + k, maV(k))), bb: g('bb', bbV), ov: Object.fromEntries(CMP.map(([k]) => [k, g('ov' + k, ovV(k))])), cross: g('cross', crV) };
+      savePrefs(); A.closeModal(); const o = curOpts(); if (chart && o) chart.setConfig(o); A.toast && A.toast('차트 설정을 적용했습니다');
+    }, true);
+  }
   const setOn = (btn) => { btn.parentNode.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === btn)); };
   Object.assign(A.handlers, {
+    chartCmp: (el) => { const k = el.dataset.v; prefs.cmp = Object.assign({}, prefs.cmp, { [k]: !(prefs.cmp && prefs.cmp[k]) }); savePrefs(); el.classList.toggle('on', prefs.cmp[k]); el.setAttribute('aria-pressed', String(prefs.cmp[k])); const o = curOpts(); if (chart && o) chart.setConfig(o); },
+    chartStyle: () => chartStyleOpen(),
+    chartStyleReset: () => { prefs.style = {}; savePrefs(); A.closeModal(); const o = curOpts(); if (chart && o) chart.setConfig(o); A.toast && A.toast('차트 선 모양을 기본값으로 되돌렸습니다'); },
     chartPanel: (el) => { // 수급·거래량·영업이익 패널 켜기/끄기(설정에 저장)
       const k = el.dataset.v;
       if (k === 'earn') { const on = prefs.earnView === 'off'; prefs.earnView = on ? 'line' : 'off'; prefs.chg = on; savePrefs(); renderEarnUi(); return; }

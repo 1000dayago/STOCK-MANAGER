@@ -117,6 +117,8 @@
   D.events = (c, force) => memo('events' + c, () => get(`data/events/${c}.json`), force);
   D.pricesCsv = (c, force) => memo('px' + c, () => tableGet(`prices/${c}.csv`), force);
   D.indexCsv = (c, force) => memo('ix' + c, () => tableGet(`index/${c}.csv`), force);
+  D.sectorMap = (force) => memo('secmap', () => get('data/sector/map.json'), force); // 종목 → 네이버 세부 업종, 업종 지수 정보(tools/sector.js)
+  D.sectorCsv = (ind, force) => memo('sec' + ind, () => get(`data/sector/${ind}.csv`, true), force);
   D.flowCsv = (c, force) => memo('fl' + c, () => tableGet(`flow/${c}.csv`), force);
   // 넓은 종목(data/uni: 앱 자동 수집에 없는 시가총액 상위 300여 종목, 시세·수급만)과 그 종목들의 전략별 오늘 후보(data/cand.json, 수집 직후 GitHub Actions가 계산)
   D.uniStatus = (force) => memo('uniStatus', () => get('data/uni/status.json'), force);
