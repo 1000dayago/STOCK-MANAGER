@@ -1556,6 +1556,45 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('100점 점수: 근거에 추세·변동성·부채비율 항목이 들어감', await page.evaluate(() => { const t = [...document.querySelectorAll('#todoCard .rsc')].map((e) => e.title).join(' '); return /변동성/.test(t) && /부채비율/.test(t) && /(60일|120일|정배열|60일선)/.test(t); }));
     ok('20) 오류 없음', errs.length === 0, errs); await ctx.close(); }
 
+  /* 21) 키보드 단축키(설정에서 변경) · 우클릭 메뉴 */
+  { const { ctx, page, errs } = await open(1200, 900);
+    await addStocks(page); await page.evaluate(() => { const A = SM.app, S = A.getState(), k = SM.newStock({ name: '삼성전자', code: '005930', market: 'KR' }); SM.addLot(k, { date: '2026-10-01', qty: 5, price: 20000, fee: 0 }, S.settings); S.stocks.push(k); A.save(); });
+    await page.mouse.click(5, 300);
+    await page.keyboard.press('Digit2'); await page.waitForTimeout(100); ok('단축키 2: 종목 화면', await page.evaluate(() => SM.app.ui.view === 'stocks'));
+    await page.keyboard.press('Digit3'); await page.waitForTimeout(100); ok('단축키 3: 손익 화면', await page.evaluate(() => SM.app.ui.view === 'pnl'));
+    await page.keyboard.press('Shift+Slash'); await page.waitForSelector('.modal .keylist'); ok('? : 단축키 목록 창', (await page.$$('.modal .keylist > div')).length >= 15); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+    await page.keyboard.press('Slash'); await page.waitForTimeout(150); ok('/ : 종목 검색 칸으로 바로 이동', await page.evaluate(() => SM.app.ui.stockTab === 'find' && document.activeElement && document.activeElement.id === 'fdQ'));
+    await page.keyboard.type('1b'); await page.waitForTimeout(100); ok('입력 칸에 글자를 칠 때는 단축키가 동작하지 않음', await page.evaluate(() => SM.app.ui.view === 'stocks' && !document.querySelector('.modal') && document.getElementById('fdQ').value === '1b'));
+    await page.evaluate(() => document.activeElement.blur());
+    await page.evaluate(() => { const S = SM.app.getState(); SM.app.handlers.goStock({ dataset: { id: S.stocks[0].id } }); }); await page.waitForTimeout(150);
+    const id0 = await page.evaluate(() => SM.app.ui.stockId); await page.keyboard.press('KeyJ'); await page.waitForTimeout(150); const id1 = await page.evaluate(() => SM.app.ui.stockId);
+    await page.keyboard.press('KeyK'); await page.waitForTimeout(150); ok('J/K: 다음·이전 종목', id1 !== id0 && (await page.evaluate(() => SM.app.ui.stockId)) === id0, [id0, id1]);
+    await page.keyboard.press('KeyB'); await page.waitForTimeout(150); ok('B: 매수 기록 창', !!(await page.$('.modal'))); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+    await page.keyboard.press('KeyC'); await page.waitForSelector('canvas.stockchart'); await page.waitForFunction(() => SM.app._chart() && SM.app._chart().state.bars, null, { timeout: 8000 });
+    const c0 = await page.evaluate(() => ({ end: SM.app._chart().state.end, count: SM.app._chart().state.count, tab: SM.app.ui.dTab }));
+    await page.keyboard.press('ArrowLeft'); await page.keyboard.press('Equal'); await page.waitForTimeout(100);
+    const c1 = await page.evaluate(() => ({ end: SM.app._chart().state.end, count: SM.app._chart().state.count }));
+    ok('C: 전략 차트 탭 · ← 과거로 이동 · = 확대', c0.tab === 'chart' && c1.end < c0.end && c1.count < c0.count, [c0, c1]);
+    // 우클릭 메뉴
+    await page.evaluate(() => { SM.app.ui.dTab = 'trade'; SM.app.ui.heldOpen = true; SM.app.render(); }); await page.waitForTimeout(100);
+    await page.click('.hrow[data-id]', { button: 'right' }); await page.waitForSelector('.ctxmenu');
+    const items = await page.$$eval('.ctxmenu button', (b) => b.map((x) => x.textContent)); ok('우클릭 메뉴: 열기·전략 차트·매수·매도·네이버·코드 복사', ['열기', '전략 차트', '매수', '매도', '네이버', '복사'].every((w) => items.some((t) => t.includes(w))), items);
+    await page.click('.ctxmenu button[data-k=chart]'); await page.waitForTimeout(150); ok('우클릭 › 전략 차트: 그 종목의 차트 탭으로', await page.evaluate(() => SM.app.ui.dTab === 'chart' && !document.querySelector('.ctxmenu')));
+    await page.evaluate(() => { SM.app.ui.dTab = 'trade'; SM.app.render(); }); await page.click('.hrow[data-id]', { button: 'right' }); await page.waitForSelector('.ctxmenu'); await page.keyboard.press('Escape'); ok('Esc로 우클릭 메뉴 닫힘', !(await page.$('.ctxmenu')));
+    // 설정에서 바꾸기
+    await go(page, 'settings', { setTab: 'tools' }); await page.waitForSelector('#keysCard');
+    await page.click('#keysCard [data-act=keyEdit][data-id=buy]'); await page.keyboard.press('KeyN'); await page.waitForTimeout(100);
+    ok('설정: 매수 단축키를 N으로 바꾸면 저장', await page.evaluate(() => JSON.parse(localStorage.getItem('stockmgr.keys')).map.buy === 'KeyN' && /N/.test(document.querySelector('#keysCard').textContent)));
+    await page.click('#keysCard [data-act=keyEdit][data-id=sell]'); await page.keyboard.press('KeyN'); await page.waitForTimeout(100);
+    ok('설정: 이미 쓰는 키를 고르면 원래 기능에서 옮겨 옴', await page.evaluate(() => { const k = SM.app._keys().map; return k.sell === 'KeyN' && k.buy === ''; }));
+    await page.click('#keysCard [data-act=keyEdit][data-id=buy]'); await page.keyboard.press('Control+KeyM'); await page.waitForTimeout(100);
+    await page.evaluate(() => { const S = SM.app.getState(); SM.app.handlers.goStock({ dataset: { id: S.stocks[0].id } }); }); await page.waitForTimeout(150); await page.mouse.click(5, 300);
+    await page.keyboard.press('KeyB'); await page.waitForTimeout(100); const noB = !(await page.$('.modal'));
+    await page.keyboard.press('Control+KeyM'); await page.waitForTimeout(150); ok('바꾼 키(Ctrl+M)로 매수 창, 예전 키(B)는 동작 안 함', noB && !!(await page.$('.modal')), noB); await page.keyboard.press('Escape');
+    await go(page, 'settings', { setTab: 'tools' }); await page.click('#keysCard [data-act=keysReset]'); await page.waitForTimeout(100);
+    await page.click('#keysCard [data-change=keysOn]'); await page.waitForTimeout(50); await page.mouse.click(5, 300); await page.keyboard.press('Digit1'); await page.waitForTimeout(100);
+    ok('기본값으로 · 단축키 끄기', await page.evaluate(() => SM.app._keys().map.buy === 'KeyB' && SM.app._keys().on === false && SM.app.ui.view === 'settings'));
+    ok('21) 오류 없음', errs.length === 0, errs); await ctx.close(); }
   await browser.close(); srv.close();
   console.log(`\n${pass} passed${fail ? ', ' + fail + ' failed' : ''}`);
 })().catch((e) => { console.error('브라우저 테스트 중 오류:', e.message); process.exit(1); });

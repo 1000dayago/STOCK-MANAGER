@@ -1002,7 +1002,7 @@ service cloud.firestore {
       <li>프로젝트 설정(톱니바퀴) → <b>일반 → 내 앱 → 웹 앱(&lt;/&gt;) 추가</b> 후 나오는 <code>firebaseConfig</code> 블록을 위 칸에 붙여 넣습니다.</li></ol></details></section>`;
     T.about = `${A.updateCard ? A.updateCard() : ''}
       <section class="card"><h2>이 앱에 대하여</h2><p class="hint">휴대폰에서는 브라우저 메뉴의 “홈 화면에 추가”로 앱처럼 설치할 수 있습니다. 백테스트용 가격 데이터는 용량 때문에 동기화되지 않고 기기별로 저장됩니다. 이 앱의 계산 결과는 참고용이며 투자 판단과 세금 신고의 책임은 사용자에게 있습니다.</p></section>`;
-    T.tools = `<section class="card"><h2>도구</h2><p class="hint">자주 쓰지 않는 계산 도구는 아래 메뉴에서 열립니다(데이터에는 영향이 없습니다).</p><div class="row gap wrap"><button class="btn primary" data-act="nav" data-v="calc">${ic('calc')}평단가 계산기 · 목표 평단 역산 · 손익분기 매도가</button></div></section>`;
+    T.tools = `<section class="card"><h2>도구</h2><p class="hint">자주 쓰지 않는 계산 도구는 아래 메뉴에서 열립니다(데이터에는 영향이 없습니다).</p><div class="row gap wrap"><button class="btn primary" data-act="nav" data-v="calc">${ic('calc')}평단가 계산기 · 목표 평단 역산 · 손익분기 매도가</button></div></section>${A.keysCard ? A.keysCard() : ''}`;
     T.strat = A.stratSettingsHtml ? A.stratSettingsHtml() : '';
     const tabs = [['basic', '기본 설정'], ['strat', '전략'], ['auto', '자동 수집'], ['sync', '동기화 · 백업'], ['tools', '도구'], ['about', '앱 정보']];
     const cur = T[ui.setTab] !== undefined ? ui.setTab : 'basic';

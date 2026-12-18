@@ -762,6 +762,8 @@
       setConfig(c) { Object.assign(S.cfg, c); rebuild(true); draw(); },
       setOverlays(ovs) { S.ovs = Object.assign({}, S.ovs, ovs); alignOverlays(); draw(); }, // { KOSPI: {d, c}, SECTOR: {d, c} }
       excess(periods) { const base = S.cfg.rsBase || 'KOSPI'; return excessReturns(S.raw, (S.ovs || {})[base] || null, (S.ovs || {}).SECTOR || null, periods); }, // 초과수익(20·60·120일)
+      pan(d) { if (!S.bars) return; S.cross = null; setWindow(S.count, S.end + Math.round(d)); }, // 키보드 ← →: 봉 d개만큼 이동
+      zoomBy(f) { if (!S.bars) return; setWindow(S.count * f, S.end); zoomed(); }, // 키보드 + −: 오른쪽 끝 고정 확대·축소
       setCount(count) { if (!S.bars || !(count > 0)) return; S.homeView = null; const n = S.bars.d.length, w = windowRange(n, count, n - 1); S.count = w.count; S.end = w.to; S.cross = null; draw(); }, // 저장된 봉 개수로 열기(최신 봉이 오른쪽 끝)
       setPickMode(which, cb) { S.pick = which || null; S.pickCb = which ? cb || null : null; canvas.style.cursor = which ? 'copy' : 'crosshair'; if (which) { S.zoomSel = false; S.selRect = null; } draw(); },
       setZoomMode(on) { S.zoomSel = !!on; S.selRect = null; draw(); },

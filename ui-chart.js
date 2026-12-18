@@ -227,7 +227,7 @@
       <li><b>업종</b> = 업종 지수 대비 초과수익.</li></ul>
       ${cmpNote ? `<h4 class="cs-h">업종 지수</h4><p>${cmpNote.replace(/<\/?small[^>]*>/g, '')}. 네이버 업종 분류, 매일 자동 수집. 이 종목이 포함되어 있으면 업종 대비 차이가 실제보다 작게 나옵니다.</p>` : ''}
       ${rsInfo && rsInfo.asOf ? `<p class="muted"><small>${esc(rsInfo.asOf)} 종가 기준</small></p>` : ''}
-      <div class="btns"><button type="button" class="btn primary" data-act="closeModal">닫기</button></div>`, null, true);
+      <div class="btns"><button type="button" class="btn primary" data-act="closeModal">닫기</button></div>`, () => A.closeModal(), true);
   }
   // 초과수익 숫자(20·60·120거래일): 종목 수익률 − 지수 수익률(%p), β 조정 값, 업종 대비
   function renderExcess() {
