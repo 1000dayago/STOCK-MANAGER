@@ -1497,7 +1497,9 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('보유 종목마다 점수·순위가 나옴', await page.evaluate(() => /점 · \d위/.test(document.querySelector('.hheld .hsc').textContent)));
     await page.click('[data-act=heldSort][data-v=score]'); ok('보유 점수순 정렬 켜짐', await page.evaluate(() => SM.app.ui.heldSort === 'score' && document.querySelector('[data-act=heldSort][data-v=score]').classList.contains('on')));
     ok('보유 표: 모바일에서는 수량·평단·평가금·비중 칸을 숨김', await page.evaluate(() => getComputedStyle(document.querySelector('.hheld .hrow .hq')).display === 'none'));
-    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.setViewportSize({ width: 1600, height: 900 }); await page.waitForTimeout(150);
+    ok('넓은 화면(1400px+): 보유 목록은 왼쪽 칸(늘 펼침)·상세는 오른쪽 칸 + 최근 매매 카드', await page.evaluate(() => { const L = document.querySelector('main > .stkside'), R = document.querySelector('main > .stockhead'); return !!L && !!R && L.getBoundingClientRect().right <= R.getBoundingClientRect().left && !!L.querySelector('.pcside .ptr') && L.querySelectorAll('.hrow').length === 3 && getComputedStyle(L.querySelector('.hq')).display === 'none'; }));
+    await page.setViewportSize({ width: 1200, height: 900 }); await page.waitForTimeout(150);
     ok('보유 표(PC): 수량·평단·평가금·비중 칸이 보이고 비중 합이 100%', await page.evaluate(() => { const r = [...document.querySelectorAll('.hheld .hrow')]; const w = r.reduce((a, x) => a + parseFloat(x.querySelector('.hw').textContent), 0); return getComputedStyle(r[0].querySelector('.hq')).display !== 'none' && /주$/.test(r[0].querySelector('.hq').textContent) && Math.abs(w - 100) < 0.5; }));
     const names = () => page.evaluate(() => [...document.querySelectorAll('.hheld .hrow .hn b')].map((b) => b.textContent).join(','));
     await page.click('.hhead .hcol[data-v=val]'); ok('보유 표: 평가금 칸 제목을 누르면 큰 순 ▼', (await names()) === '대한항공,삼성전자,산일전기' && /▼/.test(await page.textContent('.hhead .hcol.on')));

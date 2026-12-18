@@ -1933,3 +1933,41 @@ body:not(.ios-sim) { background: linear-gradient(180deg, #fff1de 0, var(--bg) 24
 @media (min-width: 1400px) { main { max-width: none; } main .hint, main p.muted { max-width: 95ch; } } /* 넓은 화면은 꽉 채우되 설명 문장만 읽기 좋은 길이로 */
 
 .hlist .hhead .hcol { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; } .hlist .hhead .hcol:hover { color: var(--accent); text-decoration: underline; } .hlist .hhead .hcol.on { color: var(--accent); font-weight: 700; }
+
+/* ===== PC 넓은 화면 레이아웃(v1.170): 화면별로 2~3단 ===== */
+.pcside, .homeside { display: none; }
+.ptrs { display: grid; gap: 2px; margin: 4px 0 10px; }
+.ptr, .hsr { display: grid; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; font-size: 13px; }
+.ptr { grid-template-columns: 62px auto minmax(0, 1fr) auto auto; } .ptr:hover, .hsr:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.ptr .ptd { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; } .ptr b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ptr .ptq { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ptr .tag { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: color-mix(in srgb, var(--line) 70%, transparent); white-space: nowrap; }
+.ptr .tag.buy { background: color-mix(in srgb, var(--up, #e11d48) 14%, transparent); color: var(--up, #e11d48); } .ptr .tag.sell { background: color-mix(in srgb, var(--down, #2563eb) 14%, transparent); color: var(--down, #2563eb); }
+.pcside h3, .homeside h3 { font-size: 14px; margin: 2px 0 4px; }
+.hsrows { display: grid; gap: 2px; margin: 6px 0 10px; }
+.hsr { grid-template-columns: minmax(0, 1.2fr) minmax(40px, 1fr) 38px 62px; font-variant-numeric: tabular-nums; } .hsr b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hsr > span:nth-child(n+3) { text-align: right; }
+.hsw { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--line) 60%, transparent); overflow: hidden; } .hsw i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+@media (min-width: 1400px) {
+  /* 홈: 자산 | 오늘 할 일 | 보유 현황 */
+  .homegrid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); }
+  .homegrid .homeside { display: block; order: 2; margin: 0; } .homegrid .todosum { order: 2; }
+  /* 종목: 왼쪽 보유 목록(늘 펼침, 따라 내려옴) | 오른쪽 상세 */
+  body[data-view=stocks] main:has(> .stkside) { display: grid; grid-template-columns: minmax(480px, 33%) minmax(0, 1fr); column-gap: 16px; row-gap: 0; align-items: start; }
+  body[data-view=stocks] main:has(> .stkside) > * { grid-column: 2; min-width: 0; }
+  body[data-view=stocks] main:has(> .stkside) > .grpseg-wrap, body[data-view=stocks] main:has(> .stkside) > .ptitle { grid-column: 1 / -1; }
+  body[data-view=stocks] main > .stkside { grid-column: 1; grid-row: 3 / span 40; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; scrollbar-width: thin; }
+  .stkside .pcside { display: block; }
+  .stkside .hheld [data-act=heldToggle] { display: none; }
+  .stkside .hlist.hheld .hhead, .stkside .hlist.hheld .hrow { grid-template-columns: minmax(110px, 1.5fr) 78px 100px 48px 112px; gap: 8px; }
+  .stkside .hlist.hheld .hq, .stkside .hlist.hheld .ha, .stkside .hlist.hheld .hhead > span:nth-child(2), .stkside .hlist.hheld .hhead > span:nth-child(3) { display: none !important; }
+  .stkside .hlist.hheld .hrow .hn .hsc { display: block; margin: 2px 0 0; width: fit-content; }
+  .stkside .hlist.hheld .hrow .hr { flex-direction: column; align-items: flex-end; gap: 0; }
+  /* 투자정보 탭: 2단 */
+  .dpane[data-pane=info] { columns: 2; column-gap: 14px; } .dpane[data-pane=info] > * { break-inside: avoid; display: block; }
+  /* 손익: 카드 2단(위→아래로 채움) */
+  .fitcard .fdlist { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .fitcard .fdlist > * { margin: 0; min-width: 0; }
+  .pcols .cards.small { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pcols { columns: 2; column-gap: 14px; } .pcols > .card { break-inside: avoid; display: block; margin: 0 0 14px; }
+}
+@media (min-width: 1750px) {
+  #todoCard .slist { grid-template-columns: 1fr 1fr 1fr; }
+}
