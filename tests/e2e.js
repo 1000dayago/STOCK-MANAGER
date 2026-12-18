@@ -1480,6 +1480,11 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('보유 표: 모바일에서는 수량·평단·평가금·비중 칸을 숨김', await page.evaluate(() => getComputedStyle(document.querySelector('.hheld .hrow .hq')).display === 'none'));
     await page.setViewportSize({ width: 1600, height: 900 });
     ok('보유 표(PC): 수량·평단·평가금·비중 칸이 보이고 비중 합이 100%', await page.evaluate(() => { const r = [...document.querySelectorAll('.hheld .hrow')]; const w = r.reduce((a, x) => a + parseFloat(x.querySelector('.hw').textContent), 0); return getComputedStyle(r[0].querySelector('.hq')).display !== 'none' && /주$/.test(r[0].querySelector('.hq').textContent) && Math.abs(w - 100) < 0.5; }));
+    const names = () => page.evaluate(() => [...document.querySelectorAll('.hheld .hrow .hn b')].map((b) => b.textContent).join(','));
+    await page.click('.hhead .hcol[data-v=val]'); ok('보유 표: 평가금 칸 제목을 누르면 큰 순 ▼', (await names()) === '대한항공,삼성전자,산일전기' && /▼/.test(await page.textContent('.hhead .hcol.on')));
+    await page.click('.hhead .hcol[data-v=val]'); ok('보유 표: 같은 칸을 다시 누르면 작은 순 ▲', (await names()) === '산일전기,삼성전자,대한항공' && /▲/.test(await page.textContent('.hhead .hcol.on')));
+    await page.click('.hhead .hcol[data-v=price]'); ok('보유 표: 다른 칸(현재가)은 다시 큰 순부터', (await names()) === '대한항공,삼성전자,산일전기');
+    await page.click('[data-act=heldSort][data-v=""]');
     await page.setViewportSize({ width: 412, height: 915 });
     await page.click('[data-act=heldSort][data-v=ret]');
     ok('보유 수익률순: 평가손익률 높은 순(삼성전자 +7.5% → 대한항공 → 산일전기 -6%)', await page.evaluate(() => [...document.querySelectorAll('.hheld .hrow .hn b')].map((b) => b.textContent).join(',') === '삼성전자,대한항공,산일전기'));

@@ -1931,3 +1931,5 @@ body:not(.ios-sim) { background: linear-gradient(180deg, #fff1de 0, var(--bg) 24
   #todoCard .sgrid2 { max-width: 640px; }
 }
 @media (min-width: 1400px) { main { max-width: 1480px; } }
+
+.hlist .hhead .hcol { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; } .hlist .hhead .hcol:hover { color: var(--accent); text-decoration: underline; } .hlist .hhead .hcol.on { color: var(--accent); font-weight: 700; }
