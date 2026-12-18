@@ -1205,15 +1205,18 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('십자선: 마우스 높이를 따라 가로줄도 그림(세로·가로 십자)', await page.evaluate(() => { const s = SM.app._chart().state; return s.cross != null && s.crossY != null && Math.abs(s.crossY - 100) < 3; }));
     await page.click('[data-act=chartCmp][data-v=KOSPI]'); await page.click('[data-act=chartCmp][data-v=SECTOR]'); await page.mouse.move(bx.x + 260, bx.y + 120); await page.waitForTimeout(200);
     { const rd = await page.textContent('#chartRead'), st = await page.evaluate(() => { const s = SM.app._chart().state; return { k: Object.keys(s.ovView || {}), sec: !!(s.ovs && s.ovs.SECTOR) }; });
-      ok('코스피·업종 비교선: 켜면 차트에 겹쳐 그리고, 십자선 값에 "종목 대비 %p"와 업종 이름·구성 안내', st.k.includes('KOSPI') && st.k.includes('SECTOR') && /코스피/.test(rd) && /항공사/.test(rd) && /%p/.test(rd) && /동일 가중/.test(rd), [st, rd.slice(-200)]); }
+      ok('코스피·업종 비교선: 켜면 차트에 겹쳐 그리고, 십자선 값에 "종목 대비 %p"와 업종 이름·구성 안내', st.k.includes('KOSPI') && st.k.includes('SECTOR') && /코스피/.test(rd) && /항공사/.test(rd) && /%p/.test(rd) && !/화면 왼쪽/.test(rd), [st, rd.slice(-200)]); }
     ok('업종: 같은 업종 지수가 종목과 같으면 종목 대비 0.0%p', /항공사<\/span> [+-][\d.]+% · 종목 대비 <b[^>]*>\+?-?0\.0%p/.test(await page.innerHTML('#chartRead')));
     await page.click('[data-act=chartCmp][data-v=SECTOR]'); await page.click('[data-act=chartCmp][data-v=KOSPI]');
     { const nt = await page.textContent('#rsNote');
-      ok('초과수익 숫자: 20·60·120일 코스피 대비 %p, β·β조정, 업종 대비', /초과수익/.test(nt) && /20일/.test(nt) && /60일/.test(nt) && /120일/.test(nt) && /β [\d.-]+/.test(nt) && /β조정/.test(nt) && /업종 -?0\.0%p/.test(nt), nt);
+      ok('초과수익 숫자: 20·60·120일 코스피 대비 %p, β·β조정, 업종 대비', /초과수익/.test(nt) && /20일/.test(nt) && /60일/.test(nt) && /120일/.test(nt) && /β조정/.test(nt) && /업종 -?0\.0%p/.test(nt), nt);
       const h0 = await page.$eval('canvas.stockchart', (c) => c.clientHeight); await page.click('[data-act=chartPanel][data-v=rs]'); await page.waitForTimeout(150); await page.mouse.move(bx.x + 260, bx.y + 120); await page.waitForTimeout(150);
       const rs = await page.evaluate(() => Object.keys(SM.app._chart().state.rsView || {})), rd = await page.textContent('#chartRead');
       ok('상대강도 패널: 켜면 차트에 패널이 생기고(코스피·업종) 십자선 값에 "상대강도 … 대비"', (await page.$eval('canvas.stockchart', (c) => c.clientHeight)) > h0 && rs.includes('KOSPI') && rs.includes('SECTOR') && /상대강도/.test(rd) && /업종 대비 -?\+?0\.0%/.test(rd) && (await page.evaluate(() => JSON.parse(localStorage.getItem('stockmgr.chartcfg')).rs === true)), [rs, rd.slice(-160)]);
-      await page.click('[data-act=chartPanel][data-v=rs]'); await page.waitForTimeout(100); }
+      ok('상대강도 패널: 종목 자체 수익률 선(회색)도 함께, 십자선 값에 "종목 +x%"', rs.includes('SELF') && /상대강도 종목 [+-][\d.]+%/.test(rd), rd.slice(-160));
+      await page.click('[data-act=chartPanel][data-v=rs]'); await page.waitForTimeout(100);
+      await page.click('[data-act=chartRsHelp]'); await page.waitForSelector('.modal'); const hp = await page.textContent('.modal');
+      ok('설명은 ⓘ를 눌러야 보임(상대강도·종목 선·β·업종 구성)', /회색 가는 선/.test(hp) && /β/.test(hp) && /동일 가중/.test(hp) && /항공사/.test(hp), hp.slice(0, 200)); await page.click('.modal [data-act=closeModal]'); }
     await page.click('[data-act=chartStyle]'); await page.waitForSelector('.modal .csrow');
     ok('⚙ 차트 설정 창: 이동평균·볼린저·비교 지수·십자선의 색·굵기·종류·투명도', (await page.$$('.modal .csrow')).length >= 8 && !!(await page.$('.modal [name="ma0.c"]')) && !!(await page.$('.modal [name="cross.a"]')));
     await page.evaluate(() => { const f = document.querySelector('.modal'); f.querySelector('[name="ma0.c"]').value = '#ff0000'; f.querySelector('[name="ma0.t"]').value = 'dot'; f.querySelector('[name="ma0.a"]').value = '0.5'; });

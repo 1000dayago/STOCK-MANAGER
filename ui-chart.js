@@ -209,6 +209,26 @@
     chart.setConfig({ ovNote: cmpNote, rs: !!prefs.rs && !rsOff, rsBase }); chart.setOverlays(ovs); renderExcess();
     const wrap = document.getElementById('cmpBtns'); if (wrap) { const us = st && st.market === 'US'; wrap.hidden = !!us; const sb = wrap.querySelector('[data-v=SECTOR]'); if (sb) { sb.disabled = !ovs.SECTOR; sb.title = ovs.SECTOR ? `업종: ${sec.name} (상위 ${sec.n}종목 평균)` : '이 종목은 아직 업종 지수가 없습니다(다음 자동 수집 뒤 생김)'; } }
   }
+  let rsInfo = null;
+  function rsHelpOpen() {
+    const bn = (rsInfo && rsInfo.bn) || (rsBase === 'KOSDAQ' ? '코스닥' : '코스피'), beta = rsInfo && rsInfo.beta;
+    A.openModal(`<h3>상대강도 · 비교선 · 초과수익</h3>
+      <h4 class="cs-h">상대강도 패널</h4>
+      <p>화면 왼쪽 첫 봉을 <b>0%</b>로 두고 같이 출발했다고 봅니다.</p>
+      <ul class="helpul"><li><b>${esc(bn)} 선 · 업종 선</b> = 종목 ÷ 지수. 올라가면 그 지수보다 <b>강함</b>(앞서는 중), 내려가면 약함.</li>
+      <li><b>회색 가는 선(종목)</b> = 종목 자체 수익률. 실제로 돈을 벌었는지 봅니다.<br><small class="muted">예: 상대강도는 오르는데 회색 선이 내려가면 "지수보다 덜 빠진 것"(손실 중)입니다.</small></li>
+      <li>소속 시장 기준: 코스닥 종목은 코스닥, 나머지는 코스피.</li></ul>
+      <h4 class="cs-h">비교선(코스피·코스닥·업종 버튼)</h4>
+      <p>지수를 화면 왼쪽 첫 봉에서 종목 가격과 같은 높이로 맞춰 겹쳐 그립니다. 캔들이 선 위면 지수보다 강함. 십자선 값의 %p = 종목 수익률 − 지수 수익률.</p>
+      <h4 class="cs-h">초과수익 숫자</h4>
+      <ul class="helpul"><li><b>20·60·120일</b>(거래일) 동안 종목 수익률 − ${esc(bn)} 수익률(%p). 화면 범위와 상관없이 최근 기준.</li>
+      <li><b>β조정</b> = 종목 수익률 − β × 지수 수익률. 시장이 오를 때 원래 더 많이 오르는 종목의 몫을 빼고 남은 "진짜 초과분".</li>
+      <li><b>β</b>${beta != null ? ` = <b>${beta.toFixed(2)}</b>` : ''}: 최근 1년 일간 수익률로 계산. 지수가 1% 움직일 때 이 종목이 평균 몇 % 움직였나(1보다 크면 시장보다 크게 출렁임). 추정값이라 참고용.</li>
+      <li><b>업종</b> = 업종 지수 대비 초과수익.</li></ul>
+      ${cmpNote ? `<h4 class="cs-h">업종 지수</h4><p>${cmpNote.replace(/<\/?small[^>]*>/g, '')}. 네이버 업종 분류, 매일 자동 수집. 이 종목이 포함되어 있으면 업종 대비 차이가 실제보다 작게 나옵니다.</p>` : ''}
+      ${rsInfo && rsInfo.asOf ? `<p class="muted"><small>${esc(rsInfo.asOf)} 종가 기준</small></p>` : ''}
+      <div class="btns"><button type="button" class="btn primary" data-act="closeModal">닫기</button></div>`, null, true);
+  }
   // 초과수익 숫자(20·60·120거래일): 종목 수익률 − 지수 수익률(%p), β 조정 값, 업종 대비
   function renderExcess() {
     const el = document.getElementById('rsNote'); if (!el) return;
@@ -216,7 +236,8 @@
     if (!x || !x.rows.length || !x.rows.some((r) => r.mkt)) { el.innerHTML = ''; return; }
     const bn = rsBase === 'KOSDAQ' ? '코스닥' : '코스피', pp = (v) => (v == null ? '-' : `<b class="${v > 0 ? 'upc2' : v < 0 ? 'downc2' : ''}">${v > 0 ? '+' : ''}${v.toFixed(1)}%p</b>`);
     const cells = x.rows.map((r) => `<span class="rsx" title="${r.n}거래일(${esc(r.from)}~${esc(x.asOf)}): 종목 ${(r.sr * 100).toFixed(1)}% · ${bn} ${r.mkt ? (r.mkt.ir * 100).toFixed(1) + '%' : '-'}${r.sec ? ' · 업종 ' + (r.sec.ir * 100).toFixed(1) + '%' : ''}"><small>${r.n}일</small> ${pp(r.mkt && r.mkt.ex)}${r.mkt && r.mkt.exB != null ? ` <small class="muted">β조정 ${pp(r.mkt.exB)}</small>` : ''}${r.sec ? ` <small class="muted">업종 ${pp(r.sec.ex)}</small>` : ''}</span>`).join('');
-    el.innerHTML = `<span class="rsh">초과수익 <small class="muted">(${bn} 대비${x.beta != null ? ` · β ${x.beta.toFixed(2)}` : ''})</small></span>${cells}<small class="muted rsq" title="초과 = 종목 수익률 − 지수 수익률. β조정 = 종목 수익률 − β×지수 수익률(β: 최근 1년 일간 수익률로 계산, 지수가 1% 움직일 때 종목이 평균 몇 % 움직였나). 업종 = 업종 지수 대비 초과. ${esc(x.asOf)} 종가 기준">ⓘ</small>`;
+    rsInfo = { bn, beta: x.beta, asOf: x.asOf };
+    el.innerHTML = `<span class="rsh">초과수익</span>${cells}<button type="button" class="rsq" data-act="chartRsHelp" aria-label="상대강도·초과수익 설명" title="설명 보기">ⓘ</button>`;
   }
   /* ---------- 차트 설정(⚙): 선 색·굵기·종류·투명도 ---------- */
   const LINE_T = [['solid', '실선'], ['dash', '점선'], ['dot', '짧은 점선']], LINE_W = [1, 1.5, 2, 2.5, 3];
@@ -245,6 +266,7 @@
   Object.assign(A.handlers, {
     chartCmp: (el) => { const k = el.dataset.v; prefs.cmp = Object.assign({}, prefs.cmp, { [k]: !(prefs.cmp && prefs.cmp[k]) }); savePrefs(); el.classList.toggle('on', prefs.cmp[k]); el.setAttribute('aria-pressed', String(prefs.cmp[k])); const o = curOpts(); if (chart && o) chart.setConfig(o); },
     chartStyle: () => chartStyleOpen(),
+    chartRsHelp: () => rsHelpOpen(),
     chartStyleReset: () => { prefs.style = {}; savePrefs(); A.closeModal(); const o = curOpts(); if (chart && o) chart.setConfig(o); A.toast && A.toast('차트 선 모양을 기본값으로 되돌렸습니다'); },
     chartPanel: (el) => { // 수급·거래량·영업이익 패널 켜기/끄기(설정에 저장)
       const k = el.dataset.v;

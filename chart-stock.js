@@ -432,7 +432,8 @@
       if (rp) {
         const rt = 15, rb = 6, rh = rp.h - rt - rb, lines = [];
         for (const k of rsKeys()) { const a = S.ovA[k]; let i0 = from; while (i0 <= to && !(a[i0] > 0)) i0++; if (i0 > to) continue; const v = relStrength(b.c, a, i0, to), so = styleOf(S.cfg, 'ov', k); lines.push({ k, i0, v, c: so.c, name: (S.ovs[k] && S.ovs[k].name) || so.name }); S.rsView[k] = { i0, name: (S.ovs[k] && S.ovs[k].name) || so.name, c: so.c }; }
-        let lx = PL + 2; ctx.fillStyle = T.text; ctx.textAlign = 'left'; const ttl = '상대강도 (종목 ÷ 지수, 화면 왼쪽=0%)'; ctx.fillText(ttl, lx, rp.y + 8); lx += ctx.measureText(ttl).width + 10;
+        { const k0 = lines.length ? lines[0].i0 : from, v = []; for (let i = k0; i <= to; i++) v.push(b.c[k0] > 0 && b.c[i] > 0 ? (b.c[i] / b.c[k0] - 1) * 100 : null); lines.unshift({ k: 'SELF', i0: k0, v, c: '#94a3b8', name: '종목', thin: true }); S.rsView.SELF = { i0: k0 }; } // 종목 자체 수익률(보조 선: 옅고 가늘게)
+        let lx = PL + 2; ctx.fillStyle = T.text; ctx.textAlign = 'left'; const ttl = '상대강도'; ctx.fillText(ttl, lx, rp.y + 8); lx += ctx.measureText(ttl).width + 10;
         for (const L of lines) { ctx.fillStyle = L.c; ctx.fillRect(lx, rp.y + 7, 10, 3); ctx.fillStyle = T.text; ctx.fillText(L.k === 'SECTOR' ? '업종' : L.name, lx + 13, rp.y + 8); lx += 13 + ctx.measureText(L.k === 'SECTOR' ? '업종' : L.name).width + 8; }
         let rmin = 0, rmax = 0; for (const L of lines) for (const v of L.v) if (v != null) { rmin = Math.min(rmin, v); rmax = Math.max(rmax, v); }
         if (rmax - rmin < 2) { rmax += 1; rmin -= 1; } const rpad = (rmax - rmin) * 0.1; rmin -= rpad; rmax += rpad;
@@ -441,8 +442,8 @@
         ctx.strokeStyle = T.grid; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(PL, Math.round(zero) + 0.5); ctx.lineTo(W - PR, Math.round(zero) + 0.5); ctx.stroke(); ctx.setLineDash([]);
         const tags = [];
         for (const L of lines) {
-          ctx.strokeStyle = L.c; ctx.lineWidth = L.k === 'SECTOR' ? 1.4 : 1.8; ctx.beginPath(); let on = false;
-          L.v.forEach((v, j) => { if (v == null) { on = false; return; } const x = X(L.i0 + j), y = RY(v); if (!on) { ctx.moveTo(x, y); on = true; } else ctx.lineTo(x, y); }); ctx.stroke();
+          ctx.strokeStyle = L.c; ctx.lineWidth = L.thin ? 1.1 : L.k === 'SECTOR' ? 1.4 : 1.8; ctx.globalAlpha = L.thin ? 0.85 : 1; ctx.beginPath(); let on = false;
+          L.v.forEach((v, j) => { if (v == null) { on = false; return; } const x = X(L.i0 + j), y = RY(v); if (!on) { ctx.moveTo(x, y); on = true; } else ctx.lineTo(x, y); }); ctx.stroke(); ctx.globalAlpha = 1;
           let j = L.v.length - 1; while (j >= 0 && L.v[j] == null) j--; if (j >= 0) tags.push({ v: L.v[j], c: L.c });
         }
         let lastY = -99; for (const t of tags.sort((a, c2) => RY(a.v) - RY(c2.v))) { let ty = Math.min(rp.y + rp.h - 10, Math.max(rp.y + 22, RY(t.v))); if (ty - lastY < 16) ty = lastY + 16; lastY = ty; label(`${t.v >= 0 ? '+' : ''}${t.v.toFixed(1)}%`, W - PR + 2, ty, '#fff', t.c); }
@@ -641,9 +642,10 @@
         if (e) h += '<br>' + `<span class="cr-who" style="--c:#7c3aed">증감</span> 영업이익 <b class="${e.dOpEok > 0 ? 'cr-up' : e.dOpEok < 0 ? 'cr-down' : ''}">${sg(e.dOpEok)}</b>` + (e.dLiabEok != null ? ` · 부채 <b>${sg(e.dLiabEok)}</b>${e.liabPct != null ? ` (${e.liabPct > 0 ? '+' : ''}${e.liabPct.toFixed(1)}%)` : ''}${e.debtRatio != null ? ' · 부채비율 ' + e.debtRatio.toFixed(0) + '%' : ''}` : ' <small class="muted">· 부채 자료 없음</small>') + ` <small>(${e.label || e.ym} · 전년 동기 대비)</small>`;
       }
       { const ov = Object.entries(S.ovView || {}).filter(([k, v]) => S.ovA[k] && S.ovA[k][i] > 0 && i >= v.i0);
-        if (ov.length) { const sr = b.c[i] / b.c[ov[0][1].i0] - 1; h += '<br>' + ov.map(([k, v]) => { const ir = S.ovA[k][i] / S.ovA[k][v.i0] - 1, d = (sr - ir) * 100; return `<span class="cr-who" style="--c:${v.c}">${escHtml(v.name)}</span> ${ir >= 0 ? '+' : ''}${(ir * 100).toFixed(1)}% · 종목 대비 <b class="${col(d)}">${d >= 0 ? '+' : ''}${d.toFixed(1)}%p</b>`; }).join(' · ') + ` <small>(화면 왼쪽 ${escHtml(b.d[ov[0][1].i0])}부터)</small>` + (S.cfg.ovNote ? ' ' + S.cfg.ovNote : ''); } }
-      { const rv = Object.entries(S.rsView || {}).filter(([k, v]) => S.ovA[k] && S.ovA[k][i] > 0 && i >= v.i0 && b.c[v.i0] > 0);
-        if (rv.length) h += '<br><span class="cr-who" style="--c:#0f766e">상대강도</span> ' + rv.map(([k, v]) => { const r = ((b.c[i] / b.c[v.i0]) / (S.ovA[k][i] / S.ovA[k][v.i0]) - 1) * 100; return `${k === 'SECTOR' ? '업종' : escHtml(v.name)} 대비 <b class="${col(r)}">${r >= 0 ? '+' : ''}${r.toFixed(1)}%</b>`; }).join(' · ') + ` <small>(화면 왼쪽 ${escHtml(b.d[rv[0][1].i0])} = 0%)</small>`; }
+        if (ov.length) { const sr = b.c[i] / b.c[ov[0][1].i0] - 1; h += '<br>' + ov.map(([k, v]) => { const ir = S.ovA[k][i] / S.ovA[k][v.i0] - 1, d = (sr - ir) * 100; return `<span class="cr-who" style="--c:${v.c}">${escHtml(v.name)}</span> ${ir >= 0 ? '+' : ''}${(ir * 100).toFixed(1)}% · 종목 대비 <b class="${col(d)}">${d >= 0 ? '+' : ''}${d.toFixed(1)}%p</b>`; }).join(' · '); } }
+      { const rv = Object.entries(S.rsView || {}).filter(([k, v]) => k !== 'SELF' && S.ovA[k] && S.ovA[k][i] > 0 && i >= v.i0 && b.c[v.i0] > 0);
+        const rvk = rv; // 종목 선(SELF)은 따로 '종목 +x%'로
+        if (rvk.length) { const k0 = rvk[0][1].i0, sp = (b.c[i] / b.c[k0] - 1) * 100; h += '<br><span class="cr-who" style="--c:#0f766e">상대강도</span> ' + `종목 <b class="${col(sp)}">${sp >= 0 ? '+' : ''}${sp.toFixed(1)}%</b> · ` + rvk.map(([k, v]) => { const r = ((b.c[i] / b.c[v.i0]) / (S.ovA[k][i] / S.ovA[k][v.i0]) - 1) * 100; return `${k === 'SECTOR' ? '업종' : escHtml(v.name)} 대비 <b class="${col(r)}">${r >= 0 ? '+' : ''}${r.toFixed(1)}%</b>`; }).join(' · '); } }
       if (S.cfg.showEvents !== false && (S.events || []).length) {
         const evs = S.events.filter((ev) => firstIdxOnOrAfter(b.d, ev.date) === i);
         if (evs.length) h += '<br>' + evs.map((ev) => `<span class="cr-who" style="--c:${EVENT_COLORS[ev.kind] || '#6b7280'}">${escHtml(ev.label || ev.kind)}</span> ${escHtml(ev.date)} <small>${escHtml(ev.title || '')}</small>`).join(' · ');
