@@ -558,7 +558,12 @@
     }
 
     /* ---- 조작: 드래그 이동 · 핀치/휠 확대 · 탭(터치)·호버(마우스) 십자선 ---- */
-    const ptrs = new Map(); let pan = null, pinch = null, moved = false, dragCross = false, zsel = null;
+    const ptrs = new Map(); let pan = null, pinch = null, moved = false, dragCross = false, zsel = null, axis = null;
+    const zoomed = () => { if (S.cfg.onZoom && S.bars) S.cfg.onZoom(S.count, S.tf); }; // 사용자가 봉 개수를 바꿈(휠·핀치·날짜 줄 끌기) → 기억용
+    const inDates = (e) => { // 날짜 줄(캔들 바로 아래 줄 또는 맨 아래 날짜) 위인지 — 잡고 좌우로 끌면 확대·축소
+      const g = S.geom; if (!g) return false; const r = canvas.getBoundingClientRect(), py = e.clientY - r.top, pad = e.pointerType === 'mouse' ? 2 : 10, dp = (g.P || []).find((p) => p.k === 'dates');
+      return (dp && py >= dp.y - pad && py <= dp.y + dp.h + pad) || py >= g.H - 22 - pad;
+    };
     const xToIdx = (clientX) => { const r = canvas.getBoundingClientRect(), g = S.geom; if (!g) return null; return Math.max(g.from, Math.min(g.to, g.from + Math.floor((clientX - r.left - g.PL) / g.bw))); };
     const hitAt = (e) => { const r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, pad = e.pointerType === 'mouse' ? 3 : 10; let best = null, bd = 1e9; for (const h of S.hits || []) { const d = Math.hypot(h.x - px, h.y - py); if (d <= h.r + pad && d < bd) { best = h; bd = d; } } return best; };
     /* ---- 원(B·S·내일) 정보 말풍선: PC는 마우스 올리기, 터치는 길게 누르기(0.45초) ---- */
@@ -581,6 +586,8 @@
       if (!S.bars) return;
       hideTip(); clearLp(); lpShown = false; try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* 포인터가 이미 끝난 경우 */ } ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = false;
       if (e.pointerType !== 'mouse' && ptrs.size === 1) { const hh = hitAt(e); if (hh && hh.tip) { lpPos = { x: e.clientX, y: e.clientY }; lp = setTimeout(() => { lp = 0; lpShown = true; moved = true; pan = null; showTip(hh); }, 450); } }
+      if (ptrs.size === 1 && !S.zoomSel && !S.pick && inDates(e)) { axis = { x: e.clientX, count: S.count, end: S.end }; moved = true; pan = null; S.cross = null; return; } // 날짜 줄 끌기: 오른쪽=확대(봉 적게), 왼쪽=축소
+      if (ptrs.size === 2 && axis) axis = null;
       if (ptrs.size === 1 && (S.zoomSel || (e.pointerType === 'mouse' && (e.shiftKey || e.button === 2)))) { zsel = { x0: e.clientX }; moved = true; pan = null; return; } // 구간 확대 선택(버튼, Shift+드래그, 마우스 우클릭 드래그)
       if (ptrs.size === 1) pan = { x: e.clientX, end: S.end, count: S.count };
       if (ptrs.size === 1 && S.cross != null && S.geom && S.cross >= S.geom.from && S.cross <= S.geom.to) { // 십자선 근처를 잡으면 차트 이동 대신 선을 끌어 옮김
@@ -593,6 +600,7 @@
       if (!S.bars || !S.geom) return;
       if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (lpPos && Math.hypot(e.clientX - lpPos.x, e.clientY - lpPos.y) > 8) clearLp(); if (lpShown) return;
+      if (axis && ptrs.size === 1) { const dx = e.clientX - axis.x; setWindow(axis.count * Math.exp(-dx / 160), axis.end); return; }
       if (zsel && ptrs.size === 1) { const r = canvas.getBoundingClientRect(); S.selRect = { x0: zsel.x0 - r.left, x1: e.clientX - r.left }; draw(); return; }
       if (dragCross && ptrs.size === 1) { const i = xToIdx(e.clientX); if (i !== S.cross) { S.cross = i; draw(); } return; }
       if (pinch && ptrs.size === 2) { const [a, c] = [...ptrs.values()], d = Math.hypot(a.x - c.x, a.y - c.y); moved = true; if (pinch.d > 0) { const cnt = pinch.count * (pinch.d / Math.max(1, d)); if (pinch.anchor) zoomTo(pinch.anchor, cnt); else setWindow(cnt, pinch.end); } return; }
@@ -602,6 +610,7 @@
         if (moved) { S.cross = null; setWindow(pan.count, pan.end - Math.round(dx / S.geom.bw)); }
         return;
       }
+      if (e.pointerType === 'mouse' && !ptrs.size && inDates(e)) { canvas.style.cursor = 'ew-resize'; softHide(); if (S.cross != null) { S.cross = null; draw(); } return; }
       if (e.pointerType === 'mouse' && !ptrs.size) { const hh = hitAt(e); canvas.style.cursor = hh && hh.kind && S.cfg.onMarkerClick ? 'pointer' : 'crosshair'; if (hh && hh.tip) { if (hideT) { clearTimeout(hideT); hideT = 0; } if (!tipEl || tipEl.dataset.src !== hh.tip.t) { showTip(hh); if (tipEl) tipEl.dataset.src = hh.tip.t; } } else softHide(); const i = xToIdx(e.clientX); if (i !== S.cross) { S.cross = i; draw(); } }
     });
     const finishZoom = (e) => { // 오른쪽→왼쪽으로 끌면 그 구간을 화면 가득, 왼쪽→오른쪽으로 끌면 원래 보던 화면으로
@@ -614,6 +623,7 @@
     };
     const up = (e) => {
       if (!ptrs.has(e.pointerId)) return; clearLp(); if (lpShown) { ptrs.delete(e.pointerId); if (!ptrs.size) { pan = null; dragCross = false; pinch = null; } return; }
+      if (axis) { axis = null; ptrs.delete(e.pointerId); if (!ptrs.size) { pan = null; dragCross = false; } zoomed(); return; }
       if (zsel) { ptrs.delete(e.pointerId); finishZoom(e); if (!ptrs.size) { pan = null; dragCross = false; } return; }
       if (ptrs.size === 1 && !moved && S.bars) {
         const hit = hitAt(e);
@@ -621,7 +631,7 @@
         else if (hit && hit.kind && S.cfg.onMarkerClick) S.cfg.onMarkerClick({ no: hit.no, seq: hit.seq, kind: hit.kind }); // B·S 원을 누르면 그 사이클을 펼쳐 보여 줌
         else { const i = xToIdx(e.clientX); S.cross = S.cross === i && e.pointerType !== 'mouse' ? null : i; draw(); }
       }
-      ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; if (!ptrs.size) { pan = null; dragCross = false; }
+      ptrs.delete(e.pointerId); if (ptrs.size < 2) { if (pinch && moved) zoomed(); pinch = null; } if (!ptrs.size) { pan = null; dragCross = false; }
     };
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
     canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { softHide(); if (S.cross != null && !ptrs.size) { S.cross = null; draw(); } } });
@@ -635,7 +645,7 @@
       if (!S.bars || !S.geom) return;
       if (!(e.ctrlKey || e.metaKey)) return; // 그냥 휠은 화면(페이지) 스크롤에 양보, Ctrl(맥은 ⌘)+휠일 때만 확대·축소(트랙패드 핀치도 Ctrl+휠로 들어옴)
       e.preventDefault();
-      const a = anchorOf(e.clientX); zoomTo(a, S.count * (e.deltaY > 0 ? 1 / 1.18 : 1.18)); // Ctrl+휠을 아래로 굴리면 확대, 위로 굴리면 축소
+      const a = anchorOf(e.clientX); zoomTo(a, S.count * (e.deltaY > 0 ? 1 / 1.18 : 1.18)); clearTimeout(S.wheelT); S.wheelT = setTimeout(zoomed, 300); // Ctrl+휠을 아래로 굴리면 확대, 위로 굴리면 축소
     }, { passive: false });
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => draw()) : null;
     if (ro) ro.observe(host);
@@ -653,6 +663,7 @@
       },
       setMonths(months) { if (!S.bars) return; S.homeView = null; S.count = barsForMonths(S.tf, months, S.bars.d.length); S.end = S.bars.d.length - 1; const w = windowRange(S.bars.d.length, S.count, S.end); S.count = w.count; S.end = w.to; S.cross = null; draw(); },
       setConfig(c) { Object.assign(S.cfg, c); rebuild(true); draw(); },
+      setCount(count) { if (!S.bars || !(count > 0)) return; S.homeView = null; const n = S.bars.d.length, w = windowRange(n, count, n - 1); S.count = w.count; S.end = w.to; S.cross = null; draw(); }, // 저장된 봉 개수로 열기(최신 봉이 오른쪽 끝)
       setPickMode(which, cb) { S.pick = which || null; S.pickCb = which ? cb || null : null; canvas.style.cursor = which ? 'copy' : 'crosshair'; if (which) { S.zoomSel = false; S.selRect = null; } draw(); },
       setZoomMode(on) { S.zoomSel = !!on; S.selRect = null; draw(); },
       resetZoom() { if (S.homeView) { const v = S.homeView; S.homeView = null; setWindow(v.count, v.end); } },

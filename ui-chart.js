@@ -21,6 +21,9 @@
     } catch (e) { return Object.assign({}, DEF); }
   }
   let prefs = loadPrefs();
+  // 확대·축소로 바꾼 '보이는 봉 개수'를 봉 단위(일·주·월)별로 기억 → 다른 종목 차트도 같은 폭으로 열림(위치는 항상 최신 봉)
+  function saveCount(count, tf) { prefs.cnt = Object.assign({}, prefs.cnt, { [tf || 'D']: Math.round(count) }); savePrefs(); const g = document.querySelector('[data-act=chartMonths].on'); if (g) g.classList.remove('on'); }
+  function applyCount() { const n = chart && prefs.cnt && prefs.cnt[chart.state.tf]; if (n) { chart.setCount(n); document.querySelectorAll('[data-act=chartMonths].on').forEach((b) => b.classList.remove('on')); } }
   function savePrefs() { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) { /* 무시 */ } }
   function parseMa(txt) { // "5, 20, 60" → [5,20,60] (2~300, 최대 6개, 중복 제거, 정렬)
     const out = [...new Set(String(txt || '').split(/[\s,]+/).map((x) => Math.round(+x)).filter((x) => Number.isFinite(x) && x >= 2 && x <= 300))].sort((a, b) => a - b);
@@ -164,11 +167,11 @@
     { const el = document.getElementById('chartName'), nm = bt ? String(ds.name || '').replace(/\s*·\s*자동 수집\s*$/, '') : st.name, cd = bt ? bt.code : st.code; // 차트 옆 종목 이름·코드
       if (el) el.innerHTML = nm ? `<b>${esc(nm)}</b>${cd ? `<small>${esc(cd)}</small>` : ''}` : ''; }
     const target = document.getElementById('chartHost');
-    chart = SM.mountStockChart(target, read, Object.assign({ onChange: null }, bt ? btOpts(bt) : optsFor(st)));
+    chart = SM.mountStockChart(target, read, Object.assign({ onChange: null, onZoom: saveCount }, bt ? btOpts(bt) : optsFor(st)));
     mountedFor = st.id;
     chart.state.tf = prefs.tf;
     chart.setData(ds.data);
-    chart.setMonths(prefs.months);
+    chart.setMonths(prefs.months); applyCount();
     earnWhy = null; const quarters = await loadQuarters(st);
     if (my !== loadSeq || !chart) return;
     curQuarters = quarters || null;
@@ -193,8 +196,8 @@
       if (!chart) return; const b = document.getElementById('zoomBtn'), on = !chart.state.zoomSel; chart.setZoomMode(on);
       if (b) { b.classList.toggle('on', on); b.textContent = on ? '→ 확대 · ← 원래대로' : '구간 확대'; }
     },
-    chartTf: (el) => { if (!chart) return; prefs.tf = el.dataset.v; savePrefs(); setOn(el); chart.setTf(prefs.tf); },
-    chartMonths: (el) => { if (!chart) return; prefs.months = +el.dataset.v; savePrefs(); setOn(el); chart.setMonths(prefs.months); },
+    chartTf: (el) => { if (!chart) return; prefs.tf = el.dataset.v; savePrefs(); setOn(el); chart.setTf(prefs.tf); applyCount(); },
+    chartMonths: (el) => { if (!chart) return; prefs.months = +el.dataset.v; if (prefs.cnt) delete prefs.cnt[chart.state.tf]; savePrefs(); setOn(el); chart.setMonths(prefs.months); }, // 기간 버튼을 누르면 그 기간이 새 기본(기억한 봉 개수는 지움)
     chartFull: () => {
       const card = document.getElementById('chartCard');
       if (!card || !chart) return;

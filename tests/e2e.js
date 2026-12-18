@@ -263,6 +263,25 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         }
         { const c0 = await page.evaluate(() => SM.app._chart().state.count), y0 = await page.evaluate(() => scrollY); await page.mouse.move(cb.x + cb.width * 0.5, cb.y + 120); await page.mouse.wheel(0, 240); await page.waitForTimeout(250);
           ok('Ctrl 없이 휠만 굴리면 차트가 확대·축소되지 않고(봉 수 그대로) 페이지가 스크롤됨', (await page.evaluate(() => SM.app._chart().state.count)) === c0 && (await page.evaluate(() => scrollY)) !== y0, [c0, y0]); await page.evaluate((y) => scrollTo(0, y), y0); await page.waitForTimeout(100); }
+        { // 날짜 줄 끌기: 오른쪽으로 끌면 확대(봉 수 감소), 왼쪽이면 축소 · 바꾼 봉 개수는 기억됨
+          await page.evaluate(() => SM.app._chart().resetZoom()); await page.waitForTimeout(80);
+          const g = await page.evaluate(() => { const s = SM.app._chart().state, dp = s.geom.P.find((p) => p.k === 'dates'); return { y: dp ? dp.y + dp.h / 2 : s.geom.H - 11, c: s.count }; });
+          const sy0 = await page.evaluate(() => scrollY);
+          await page.evaluate(() => { const c = document.querySelector('#chartHost canvas'); c.scrollIntoView({ block: 'center' }); }); await page.waitForTimeout(100);
+          const bb = await (await page.$('#chartHost canvas')).boundingBox(), x = bb.x + bb.width * 0.4, y = bb.y + g.y;
+          await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 150, y, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(120);
+          const c1 = await page.evaluate(() => SM.app._chart().state.count);
+          ok('날짜 줄을 오른쪽으로 끌면 확대(보이는 봉 수 감소)', c1 < g.c * 0.6, [g.c, c1]);
+          await page.mouse.move(x + 150, y); await page.mouse.down(); await page.mouse.move(x - 50, y, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(120);
+          const c2 = await page.evaluate(() => SM.app._chart().state.count);
+          ok('날짜 줄을 왼쪽으로 끌면 축소(봉 수 증가) + 봉 개수를 기억', c2 > c1 && await page.evaluate((c) => { const p = JSON.parse(localStorage.getItem('stockmgr.chartcfg') || '{}'); return p.cnt && Math.abs(p.cnt[SM.app._chart().state.tf] - c) <= 1; }, c2), [c1, c2]);
+          const tf0 = await page.evaluate(() => SM.app._chart().state.tf), other = tf0 === 'W' ? 'D' : 'W';
+          await page.click(`[data-act=chartTf][data-v=${other}]`); await page.click(`[data-act=chartTf][data-v=${tf0}]`); await page.waitForTimeout(120);
+          ok('봉 단위를 바꿨다 돌아와도 기억한 봉 개수로 열림', Math.abs((await page.evaluate(() => SM.app._chart().state.count)) - c2) <= 1);
+          await page.click('[data-act=chartMonths][data-v="6"]'); await page.waitForTimeout(80);
+          ok('기간 버튼을 누르면 기억한 봉 개수는 지워지고 그 기간으로', await page.evaluate((tf) => !(JSON.parse(localStorage.getItem('stockmgr.chartcfg') || '{}').cnt || {})[tf], tf0));
+          await page.evaluate((y) => scrollTo(0, y), sy0); await page.waitForTimeout(100);
+        }
         // 마우스 우클릭 구간 확대: 시작점에서 오른쪽으로 끌면 그 구간 확대, 왼쪽으로 끌면 원래 화면
         await page.evaluate(() => SM.app._chart().resetZoom()); await page.waitForTimeout(80);
         const st = () => page.evaluate(() => { const s = SM.app._chart().state; return { count: s.count, end: s.end, cross: s.cross }; }), x0 = cb.x + cb.width * 0.4, y0 = cb.y + 120, s0 = await st();
