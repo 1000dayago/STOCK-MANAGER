@@ -141,6 +141,8 @@
   function flushDeferred() { deferTimer = 0; if (userBusy() && Date.now() - deferSince < 8000) { deferTimer = setTimeout(flushDeferred, 300); return; } deferSince = 0; render(); }
   document.addEventListener('focusout', () => { if (deferSince && !deferTimer) deferTimer = setTimeout(flushDeferred, 250); });
   /* PC 넓은 화면(1400px 이상): 종목 화면은 왼쪽에 보유 목록을 늘 펼쳐 두고 오른쪽에 상세 */
+  // Ctrl(⌘)+휠로 브라우저가 화면 전체를 확대·축소하지 않게(차트 위에서는 차트 자체의 확대·축소로 쓰임). 키보드 Ctrl +/− 확대는 그대로 둠(접근성)
+  if (typeof window !== 'undefined') window.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, { passive: false });
   A.wideLayout = () => typeof matchMedia !== 'undefined' && matchMedia('(min-width: 1400px)').matches;
   if (typeof matchMedia !== 'undefined') { const mq = matchMedia('(min-width: 1400px)'), on = () => { if (ui.view === 'stocks' || ui.view === 'home') render(); }; if (mq.addEventListener) mq.addEventListener('change', on); }
   // 최근 매매(매수·매도) n건 — PC 옆 칸·홈에 표시
