@@ -1906,3 +1906,28 @@ body:not(.ios-sim) { background: linear-gradient(180deg, #fff1de 0, var(--bg) 24
 
 .scwhy { margin-top: 4px; font-size: 12px; } .scwhy > summary { cursor: pointer; color: var(--hi); font-weight: 700; list-style: none; } .scwhy > summary::-webkit-details-marker { display: none; } .scwhy > summary::before { content: '▸ '; } .scwhy[open] > summary::before { content: '▾ '; }
 .scwhy > summary small { font-weight: 500; } .scwhy > div { margin-top: 4px; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--hi) 7%, transparent); color: var(--fg); line-height: 1.5; }
+
+/* ===== PC 화면(v1.168): 보유 표 · 추천 2열 · 넓은 본문 ===== */
+.hrow .hx, .hlist .hhead .hx { display: none; }
+#todoCard .slist { counter-reset: rno; } #todoCard .slist > .sitem { counter-increment: rno; } #todoCard .slist .sitem .s1::before { content: counter(rno); flex: none; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-size: 11.5px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+#todoCard .slist .sitem .s1 > b { margin-right: auto; }
+@media (min-width: 1000px) {
+  .hlist.hheld .hhead, .hlist.hheld .hrow { grid-template-columns: minmax(170px, 1.6fr) 70px 90px 90px 120px 60px 120px; gap: 10px; }
+  .hlist.hheld .hrow .hx, .hlist.hheld .hhead .hx { display: block; text-align: right; font-variant-numeric: tabular-nums; }
+  .hlist.hheld .hrow .hx { color: var(--muted); font-size: 13.5px; } .hlist.hheld .hrow .hv { color: inherit; font-weight: 600; }
+  .hlist.hheld .hrows { gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .hlist.hheld .hrow { padding: 7px 12px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+  .hlist.hheld .hrow:last-child { border-bottom: 0; } .hlist.hheld .hrow:nth-child(even):not(.on) { background: color-mix(in srgb, var(--line) 35%, var(--card)); }
+  .hlist.hheld .hrow .hn .hsc { display: inline-block; margin: 0 0 0 8px; vertical-align: 1px; }
+  .hlist.hheld .hrow .hr { flex-direction: row; align-items: baseline; justify-content: flex-end; gap: 6px; }
+  .hlist.hheld .hhead { padding: 4px 12px; font-size: 12px; }
+}
+@media (min-width: 1200px) {
+  #todoCard .slist { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; border: 0; overflow: visible; }
+  #todoCard .sitem { padding: 9px 12px; }
+  #todoCard .sitem .s4.pxinfo { font-size: 12.5px; }
+  #todoCard .sitem .s2, #todoCard .sitem .s3.sgl { display: inline-flex; flex-wrap: wrap; gap: 5px; vertical-align: middle; margin: 6px 6px 0 0; }
+  #todoCard .sitem .s4.pxinfo br + small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  #todoCard .sgrid2 { max-width: 640px; }
+}
+@media (min-width: 1400px) { main { max-width: 1480px; } }

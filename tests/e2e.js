@@ -1477,6 +1477,10 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('보유 전체 평가손익: 금액과 %가 나옴(+15,000원 +1.51%)', await page.evaluate(() => /\+15,000원/.test(document.querySelector('.htot').textContent) && /1\.51%/.test(document.querySelector('.htot').textContent)));
     ok('보유 종목마다 점수·순위가 나옴', await page.evaluate(() => /점 · \d위/.test(document.querySelector('.hheld .hsc').textContent)));
     await page.click('[data-act=heldSort][data-v=score]'); ok('보유 점수순 정렬 켜짐', await page.evaluate(() => SM.app.ui.heldSort === 'score' && document.querySelector('[data-act=heldSort][data-v=score]').classList.contains('on')));
+    ok('보유 표: 모바일에서는 수량·평단·평가금·비중 칸을 숨김', await page.evaluate(() => getComputedStyle(document.querySelector('.hheld .hrow .hq')).display === 'none'));
+    await page.setViewportSize({ width: 1600, height: 900 });
+    ok('보유 표(PC): 수량·평단·평가금·비중 칸이 보이고 비중 합이 100%', await page.evaluate(() => { const r = [...document.querySelectorAll('.hheld .hrow')]; const w = r.reduce((a, x) => a + parseFloat(x.querySelector('.hw').textContent), 0); return getComputedStyle(r[0].querySelector('.hq')).display !== 'none' && /주$/.test(r[0].querySelector('.hq').textContent) && Math.abs(w - 100) < 0.5; }));
+    await page.setViewportSize({ width: 412, height: 915 });
     await page.click('[data-act=heldSort][data-v=ret]');
     ok('보유 수익률순: 평가손익률 높은 순(삼성전자 +7.5% → 대한항공 → 산일전기 -6%)', await page.evaluate(() => [...document.querySelectorAll('.hheld .hrow .hn b')].map((b) => b.textContent).join(',') === '삼성전자,대한항공,산일전기'));
     await page.click('.hheld .hrow:nth-child(2)'); await page.waitForSelector('.hmore');
@@ -1488,6 +1492,9 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.waitForFunction(() => document.querySelectorAll('#todoCard .rsc:not(.pend)').length >= 4, null, { timeout: 60000 });
     ok('추천: 매도·매수 후보마다 점수(/100)가 바로 나옴', await page.evaluate(() => /\/100/.test(document.querySelector('#todoCard .rsc').textContent)));
     ok('추천: 정렬 칩(점수순 등)과 매수 후보 순위 줄', await page.evaluate(() => !!document.querySelector('.recsort [data-act=recSort].on[data-v=score]') && document.querySelectorAll('#todoCard .cm-rk').length >= 3));
+    await page.setViewportSize({ width: 1600, height: 900 });
+    ok('추천(PC): 후보 카드가 2열로 나란히', await page.evaluate(() => { const it = [...document.querySelectorAll('#todoCard .slist')].pop().querySelectorAll('.sitem'); return it.length >= 2 && Math.abs(it[0].getBoundingClientRect().top - it[1].getBoundingClientRect().top) < 2 && it[1].getBoundingClientRect().left > it[0].getBoundingClientRect().right; }));
+    await page.setViewportSize({ width: 412, height: 915 });
     ok('추천: 점수 계산이 끝난 매수 후보는 매수 버튼이 풀려 있음', await page.evaluate(() => !document.querySelector('#todoCard .buylock') && !!document.querySelector('#todoCard [data-act=rowBuy]')));
     ok('추천: 계산 중에는 진행바 + 종목별 매수 잠금 + 아침 체크리스트 잠금', await page.evaluate(() => { const A = SM.app, rs = A.recRs, keep = A.cmp.cache; A.cmp.cache = {}; Object.assign(rs, { busy: true, done: 1, total: 3 }); A.paintTodo(); const el = document.getElementById('todoCard'), r = !!el.querySelector('.rsprog .rsbar i') && /1\/3/.test(el.querySelector('.rsprog').textContent) && el.querySelectorAll('.buylock[disabled]').length >= 1 && !el.querySelector('[data-act=rowBuy]') && el.querySelector('[data-act=morningOpen]').disabled; A.cmp.cache = keep; rs.busy = false; A.paintTodo(); return r && !document.querySelector('#todoCard .buylock'); }));
     await page.click('.recsort [data-v=flow]'); ok('추천: 수급순으로 바꾸면 선택 표시가 옮겨감', await page.evaluate(() => !!document.querySelector('.recsort [data-v=flow].on')));
