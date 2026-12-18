@@ -154,7 +154,31 @@
   const MY_BUY = '#7c3aed', MY_SELL = '#9c3d6e', STRAT_COL = '#2563eb'; // 내 매수=보라 · 내 매도=자두 · 전략 신호=파란 고리
   function firstIdxOnOrAfter(dates, date) { let lo = 0, hi = dates.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (dates[mid] < date) lo = mid + 1; else hi = mid; } return lo < dates.length ? lo : -1; }
 
-  Object.assign(SM, { cutRaw, cycleLabel, chgScale, earningsSeries, earningsAsOf, estimateFiled, yoyOf, chartFmtEok: fmtEok, chartYoyText: yoyText, chartFirstIdx: firstIdxOnOrAfter, aggregateBars, chartSma: sma, chartBollinger: bollinger, chartWindow: windowRange, chartCumulative: cumulative, chartBarsForMonths: barsForMonths, chartExtremes: extremes, chartNiceTicks: niceTicks, chartFmtCompact: fmtCompact });
+  // 초과수익: 종목 N일 수익률 − 지수 N일 수익률(%p). β(최근 1년 일간 수익률 회귀)로 조정한 값도 함께
+  // raw: {d, c} 일봉 · idx/sec: {d, c} 지수(없으면 null) · 반환 { asOf, beta, rows: [{ n, sr, mkt: {ir, ex, exB}, sec: {ir, ex} }] }
+  function excessReturns(raw, idx, sec, periods) {
+    if (!raw || !raw.d || raw.d.length < 2) return null;
+    const d = raw.d, c = raw.c, L = d.length - 1;
+    const at = (o, date) => { if (!o || !o.d || !o.d.length || o.d[0] > date) return null; let lo = 0, hi = o.d.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (o.d[m] <= date) lo = m; else hi = m - 1; } return o.c[lo] > 0 ? o.c[lo] : null; };
+    let beta = null;
+    if (idx) { // 최근 250거래일 일간 수익률로 β = cov / var (60쌍 미만이면 계산 안 함)
+      const xs = [], ys = [];
+      for (let i = Math.max(1, L - 249); i <= L; i++) { const a0 = at(idx, d[i - 1]), a1 = at(idx, d[i]); if (!a0 || !a1 || !(c[i - 1] > 0) || !(c[i] > 0)) continue; const r = c[i] / c[i - 1] - 1; if (Math.abs(r) > 0.35) continue; xs.push(a1 / a0 - 1); ys.push(r); }
+      if (xs.length >= 60) { const mx = xs.reduce((t, v) => t + v, 0) / xs.length, my = ys.reduce((t, v) => t + v, 0) / ys.length; let cv = 0, vr = 0; for (let k = 0; k < xs.length; k++) { cv += (xs[k] - mx) * (ys[k] - my); vr += (xs[k] - mx) ** 2; } if (vr > 0) beta = cv / vr; }
+    }
+    const rows = [];
+    for (const n of periods || [20, 60, 120]) {
+      if (L - n < 0 || !(c[L - n] > 0)) continue;
+      const sr = c[L] / c[L - n] - 1, row = { n, sr, from: d[L - n] };
+      const one = (o, withB) => { const a0 = at(o, d[L - n]), a1 = at(o, d[L]); if (!a0 || !a1) return null; const ir = a1 / a0 - 1, r = { ir, ex: (sr - ir) * 100 }; if (withB && beta != null) r.exB = (sr - beta * ir) * 100; return r; };
+      row.mkt = one(idx, true); row.sec = one(sec, false); rows.push(row);
+    }
+    return { asOf: d[L], beta, rows };
+  }
+  // 상대강도: 화면 왼쪽(i0)을 0%로 맞춘 (종목 ÷ 지수) − 1, %
+  function relStrength(c, a, i0, to) { const out = []; if (!(c[i0] > 0) || !(a[i0] > 0)) return out; for (let i = i0; i <= to; i++) out.push(a[i] > 0 && c[i] > 0 ? ((c[i] / c[i0]) / (a[i] / a[i0]) - 1) * 100 : null); return out; }
+
+  Object.assign(SM, { chartExcess: excessReturns, chartRelStrength: relStrength, cutRaw, cycleLabel, chgScale, earningsSeries, earningsAsOf, estimateFiled, yoyOf, chartFmtEok: fmtEok, chartYoyText: yoyText, chartFirstIdx: firstIdxOnOrAfter, aggregateBars, chartSma: sma, chartBollinger: bollinger, chartWindow: windowRange, chartCumulative: cumulative, chartBarsForMonths: barsForMonths, chartExtremes: extremes, chartNiceTicks: niceTicks, chartFmtCompact: fmtCompact });
 
   /* ================= 그리기 · 조작 ================= */
   if (typeof document === 'undefined') return;
@@ -205,10 +229,12 @@
       }
     }
     const ovOn = () => Object.keys(S.ovA || {}).filter((k) => S.cfg.cmp && S.cfg.cmp[k]);
+    const rsKeys = () => [S.cfg.rsBase || 'KOSPI', 'SECTOR'].filter((k) => S.ovA && S.ovA[k]);
     const hasFlow = () => !!(S.bars && FK.some((k) => S.bars[k]));
     function layout() {
       const full = S.cfg.full, main = full ? Math.max(300, Math.round(window.innerHeight * 0.42)) : 250, sub = full ? 92 : 80;
       const P = [{ k: 'main', h: main }];
+      if (S.cfg.rs && rsKeys().length) P.push({ k: 'rs', h: sub + 14 }); // 상대강도(캔들 바로 아래)
       if (S.cfg.flow && hasFlow()) for (const [k, name, color] of WHO) if (S.bars[k]) P.push({ k, h: sub, name, color });
       if (S.cfg.vol && S.bars.hasVol !== false) P.push({ k: 'vol', h: sub });
       if (S.cfg.earn && S.earn && S.earn.length) P.push({ k: 'earn', h: sub + 34 });
@@ -399,6 +425,30 @@
       { let lx = PL + 2; ctx.textAlign = 'left'; const leg = (txt, c) => { ctx.fillStyle = c; ctx.fillRect(lx, m.y + 3, 10, 3); ctx.fillStyle = T.text; ctx.fillText(txt, lx + 13, m.y + 5); lx += 13 + ctx.measureText(txt).width + 8; };
         if (S.ind.bb) leg(`BB(${S.cfg.bb.n},${S.cfg.bb.k})`, styleOf(S.cfg, 'bb').c); S.cfg.ma.forEach((p, k) => leg(String(p), styleOf(S.cfg, 'ma', k).c));
         for (const [k, v] of Object.entries(S.ovView || {})) { const d = (v.sr - v.ir) * 100; leg(`${v.name} ${v.ir >= 0 ? '+' : ''}${(v.ir * 100).toFixed(1)}% (종목 ${d >= 0 ? '+' : ''}${d.toFixed(1)}%p)`, v.c); } }
+
+      /* ---- 상대강도 패널: (종목 ÷ 지수), 화면 왼쪽 = 0% ---- */
+      S.rsView = {};
+      const rp = P.find((p) => p.k === 'rs');
+      if (rp) {
+        const rt = 15, rb = 6, rh = rp.h - rt - rb, lines = [];
+        for (const k of rsKeys()) { const a = S.ovA[k]; let i0 = from; while (i0 <= to && !(a[i0] > 0)) i0++; if (i0 > to) continue; const v = relStrength(b.c, a, i0, to), so = styleOf(S.cfg, 'ov', k); lines.push({ k, i0, v, c: so.c, name: (S.ovs[k] && S.ovs[k].name) || so.name }); S.rsView[k] = { i0, name: (S.ovs[k] && S.ovs[k].name) || so.name, c: so.c }; }
+        let lx = PL + 2; ctx.fillStyle = T.text; ctx.textAlign = 'left'; const ttl = '상대강도 (종목 ÷ 지수, 화면 왼쪽=0%)'; ctx.fillText(ttl, lx, rp.y + 8); lx += ctx.measureText(ttl).width + 10;
+        for (const L of lines) { ctx.fillStyle = L.c; ctx.fillRect(lx, rp.y + 7, 10, 3); ctx.fillStyle = T.text; ctx.fillText(L.k === 'SECTOR' ? '업종' : L.name, lx + 13, rp.y + 8); lx += 13 + ctx.measureText(L.k === 'SECTOR' ? '업종' : L.name).width + 8; }
+        let rmin = 0, rmax = 0; for (const L of lines) for (const v of L.v) if (v != null) { rmin = Math.min(rmin, v); rmax = Math.max(rmax, v); }
+        if (rmax - rmin < 2) { rmax += 1; rmin -= 1; } const rpad = (rmax - rmin) * 0.1; rmin -= rpad; rmax += rpad;
+        const RY = (v) => rp.y + rt + ((rmax - v) / (rmax - rmin)) * rh, zero = RY(0);
+        ctx.fillStyle = 'rgba(239,68,68,0.05)'; ctx.fillRect(PL, rp.y + rt, pw, Math.max(0, zero - rp.y - rt)); // 0 위(지수보다 강함) 옅게 표시
+        ctx.strokeStyle = T.grid; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(PL, Math.round(zero) + 0.5); ctx.lineTo(W - PR, Math.round(zero) + 0.5); ctx.stroke(); ctx.setLineDash([]);
+        const tags = [];
+        for (const L of lines) {
+          ctx.strokeStyle = L.c; ctx.lineWidth = L.k === 'SECTOR' ? 1.4 : 1.8; ctx.beginPath(); let on = false;
+          L.v.forEach((v, j) => { if (v == null) { on = false; return; } const x = X(L.i0 + j), y = RY(v); if (!on) { ctx.moveTo(x, y); on = true; } else ctx.lineTo(x, y); }); ctx.stroke();
+          let j = L.v.length - 1; while (j >= 0 && L.v[j] == null) j--; if (j >= 0) tags.push({ v: L.v[j], c: L.c });
+        }
+        let lastY = -99; for (const t of tags.sort((a, c2) => RY(a.v) - RY(c2.v))) { let ty = Math.min(rp.y + rp.h - 10, Math.max(rp.y + 22, RY(t.v))); if (ty - lastY < 16) ty = lastY + 16; lastY = ty; label(`${t.v >= 0 ? '+' : ''}${t.v.toFixed(1)}%`, W - PR + 2, ty, '#fff', t.c); }
+        ctx.fillStyle = T.text; ctx.textAlign = 'left';
+        for (const v of niceTicks(rmin, rmax, 2)) { const y = RY(v); if (nearTag(y) || y < rp.y + 12 || y > rp.y + rp.h - 6) continue; ctx.fillText((v > 0 ? '+' : '') + (+v.toFixed(1)) + '%', W - PR + 6, y); }
+      }
 
       /* ---- 수급 패널: 일별 막대 + 누적선 ---- */
       const unit = b.flowUnit === 'krw' ? 'krw' : 'shares', unitTxt = unit === 'krw' ? '' : '';
@@ -592,6 +642,8 @@
       }
       { const ov = Object.entries(S.ovView || {}).filter(([k, v]) => S.ovA[k] && S.ovA[k][i] > 0 && i >= v.i0);
         if (ov.length) { const sr = b.c[i] / b.c[ov[0][1].i0] - 1; h += '<br>' + ov.map(([k, v]) => { const ir = S.ovA[k][i] / S.ovA[k][v.i0] - 1, d = (sr - ir) * 100; return `<span class="cr-who" style="--c:${v.c}">${escHtml(v.name)}</span> ${ir >= 0 ? '+' : ''}${(ir * 100).toFixed(1)}% · 종목 대비 <b class="${col(d)}">${d >= 0 ? '+' : ''}${d.toFixed(1)}%p</b>`; }).join(' · ') + ` <small>(화면 왼쪽 ${escHtml(b.d[ov[0][1].i0])}부터)</small>` + (S.cfg.ovNote ? ' ' + S.cfg.ovNote : ''); } }
+      { const rv = Object.entries(S.rsView || {}).filter(([k, v]) => S.ovA[k] && S.ovA[k][i] > 0 && i >= v.i0 && b.c[v.i0] > 0);
+        if (rv.length) h += '<br><span class="cr-who" style="--c:#0f766e">상대강도</span> ' + rv.map(([k, v]) => { const r = ((b.c[i] / b.c[v.i0]) / (S.ovA[k][i] / S.ovA[k][v.i0]) - 1) * 100; return `${k === 'SECTOR' ? '업종' : escHtml(v.name)} 대비 <b class="${col(r)}">${r >= 0 ? '+' : ''}${r.toFixed(1)}%</b>`; }).join(' · ') + ` <small>(화면 왼쪽 ${escHtml(b.d[rv[0][1].i0])} = 0%)</small>`; }
       if (S.cfg.showEvents !== false && (S.events || []).length) {
         const evs = S.events.filter((ev) => firstIdxOnOrAfter(b.d, ev.date) === i);
         if (evs.length) h += '<br>' + evs.map((ev) => `<span class="cr-who" style="--c:${EVENT_COLORS[ev.kind] || '#6b7280'}">${escHtml(ev.label || ev.kind)}</span> ${escHtml(ev.date)} <small>${escHtml(ev.title || '')}</small>`).join(' · ');
@@ -707,6 +759,7 @@
       setMonths(months) { if (!S.bars) return; S.homeView = null; S.count = barsForMonths(S.tf, months, S.bars.d.length); S.end = S.bars.d.length - 1; const w = windowRange(S.bars.d.length, S.count, S.end); S.count = w.count; S.end = w.to; S.cross = null; draw(); },
       setConfig(c) { Object.assign(S.cfg, c); rebuild(true); draw(); },
       setOverlays(ovs) { S.ovs = Object.assign({}, S.ovs, ovs); alignOverlays(); draw(); }, // { KOSPI: {d, c}, SECTOR: {d, c} }
+      excess(periods) { const base = S.cfg.rsBase || 'KOSPI'; return excessReturns(S.raw, (S.ovs || {})[base] || null, (S.ovs || {}).SECTOR || null, periods); }, // 초과수익(20·60·120일)
       setCount(count) { if (!S.bars || !(count > 0)) return; S.homeView = null; const n = S.bars.d.length, w = windowRange(n, count, n - 1); S.count = w.count; S.end = w.to; S.cross = null; draw(); }, // 저장된 봉 개수로 열기(최신 봉이 오른쪽 끝)
       setPickMode(which, cb) { S.pick = which || null; S.pickCb = which ? cb || null : null; canvas.style.cursor = which ? 'copy' : 'crosshair'; if (which) { S.zoomSel = false; S.selRect = null; } draw(); },
       setZoomMode(on) { S.zoomSel = !!on; S.selRect = null; draw(); },

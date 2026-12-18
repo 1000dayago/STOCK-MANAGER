@@ -1979,3 +1979,10 @@ body:not(.ios-sim) { background: linear-gradient(180deg, #fff1de 0, var(--bg) 24
 .csrow .inp { padding: 4px 6px; font-size: 13px; margin: 0; } .csrow .chk { margin: 0; white-space: nowrap; } .csrow .csa { display: flex !important; flex-direction: row !important; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--muted); } .csa span { white-space: nowrap; } .csa input { width: 100%; accent-color: var(--accent); }
 @media (max-width: 560px) { .csrow { grid-template-columns: 60px 40px 1fr 1fr; } .csrow .csa { grid-column: 1 / -1; } }
 .cmpbtns .btn[disabled] { opacity: .45; }
+/* 초과수익(20·60·120일) 줄 */
+.rsnote:empty { display: none; }
+.rsnote { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 4px 0 6px; font-size: 13px; }
+.rsnote .rsh { font-weight: 600; }
+.rsnote .rsx { white-space: nowrap; }
+.rsnote .upc2 { color: var(--up); } .rsnote .downc2 { color: var(--down); }
+.rsnote .rsq { cursor: help; }

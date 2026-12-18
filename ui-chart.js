@@ -46,6 +46,7 @@
         <span class="panelbtns" role="group" aria-label="패널 켜기·끄기">
           <button type="button" class="btn sm${prefs.flow ? ' on' : ''}" data-act="chartPanel" data-v="flow" aria-pressed="${prefs.flow}" title="외국인·기관·개인 수급 패널 켜기/끄기">수급</button>
           <button type="button" class="btn sm${prefs.vol ? ' on' : ''}" data-act="chartPanel" data-v="vol" aria-pressed="${prefs.vol}" title="거래량 패널 켜기/끄기">거래량</button>
+          <button type="button" class="btn sm${prefs.rs ? ' on' : ''}" data-act="chartPanel" data-v="rs" id="rsBtn" aria-pressed="${!!prefs.rs}" title="상대강도 패널: 종목 ÷ 지수(소속 시장)·업종. 선이 오르면 지수보다 강함">상대강도</button>
           <button type="button" class="btn sm${prefs.earnView !== 'off' ? ' on' : ''}" data-act="chartPanel" data-v="earn" id="earnBtn" aria-pressed="${prefs.earnView !== 'off'}" title="영업이익·증감 패널 켜기/끄기(DART로 수집된 종목만)" hidden>영업이익</button>
         </span>
         <span class="panelbtns cmpbtns" id="cmpBtns" role="group" aria-label="비교 지수 겹쳐 보기">${CMP.map(([k, t, tip]) => `<button type="button" class="btn sm${prefs.cmp && prefs.cmp[k] ? ' on' : ''}" data-act="chartCmp" data-v="${k}" aria-pressed="${!!(prefs.cmp && prefs.cmp[k])}" title="${tip}">${t}</button>`).join('')}</span>
@@ -55,6 +56,7 @@
       ${st && st.id ? `<div class="chartstrat" id="chartStrat" data-cs="${esc(st.id)}"></div>` : ''}
       <div class="chartread" id="chartRead" aria-live="polite"><span class="muted">차트를 불러오는 중…</span></div>
       <div id="earnNote"></div>
+      <div class="rsnote" id="rsNote"></div>
       <div class="chartwrap" id="chartHost"></div>
       ${afterCanvas || ''}
       <div class="chartmsg" id="chartMsg"></div>
@@ -95,7 +97,7 @@
   A.chartLastBar = () => (chart && chart.state && chart.state.bars ? { d: chart.state.bars.d[chart.state.bars.d.length - 1], c: chart.state.bars.c[chart.state.bars.c.length - 1] } : null);
   let btCtx = null; // 시뮬레이션 결과 화면에서 쓸 때: { ds:{name,data}, code, cycles, target }
   function btOpts(c) { return { ma: prefs.ma, bb: { on: prefs.bbOn, n: Math.max(2, Math.min(200, Math.round(+prefs.bbN) || 20)), k: Math.max(0.5, Math.min(5, +prefs.bbK || 2)) }, flow: prefs.flow, vol: prefs.vol, earn: prefs.earnView === 'line', chg: prefs.chg, chgScale: prefs.chgScale, earnStep: !!prefs.earnStep, showEvents: prefs.events, onMarkerClick: c.onMarker || null, onTipAction: (a) => A.chartTipAction && A.chartTipAction(a), avg: null, lots: [], cycles: c.cycles || [], cycleTarget: c.target || 0, strats: btStrats }; }
-  const lookOpts = () => ({ cmp: Object.assign({}, prefs.cmp), style: prefs.style || {}, ovNote: cmpNote }); // 비교 지수 켜기·선 모양(⚙)
+  const lookOpts = () => ({ cmp: Object.assign({}, prefs.cmp), style: prefs.style || {}, ovNote: cmpNote, rs: !!prefs.rs && !rsOff, rsBase }); // 비교 지수 켜기·선 모양(⚙)
   function curOpts() { const o = btCtx ? btOpts(btCtx) : stockOf() ? optsFor(stockOf()) : null; return o ? Object.assign(o, lookOpts()) : null; }
   function optsFor(st) {
     const sm = SM.stockSummary(st, A.getState().settings);
@@ -189,12 +191,14 @@
 
   /* ---------- 비교 지수(코스피·코스닥·업종) ---------- */
   const CMP = [['KOSPI', '코스피', '코스피를 화면 왼쪽 끝에서 종목 가격과 같은 높이로 맞춰 점선으로 겹쳐 봅니다. 캔들이 선 위면 코스피보다 강함'], ['KOSDAQ', '코스닥', '코스닥 지수를 같은 방식으로 겹쳐 봅니다'], ['SECTOR', '업종', '같은 세부 업종(네이버 분류) 시가총액 상위 종목들의 동일 가중 평균을 겹쳐 봅니다']];
-  let cmpNote = '';
+  let cmpNote = '', rsBase = 'KOSPI', rsOff = false;
   async function loadCmp(st, my) {
-    const ovs = {}; cmpNote = '';
+    const ovs = {}; cmpNote = ''; rsBase = 'KOSPI'; rsOff = !!(st && st.market === 'US');
+    const note = document.getElementById('rsNote'); if (note) note.innerHTML = '';
     try { if (A.btMarketLoad) await A.btMarketLoad(); for (const k of ['KOSPI', 'KOSDAQ']) if (SM.market && SM.market[k]) ovs[k] = { d: SM.market[k].d, c: SM.market[k].c }; } catch (e) { /* 지수 없음 */ }
     const code = String((st && st.code) || '').trim(); let sec = null;
     if (/^[0-9A-Z]{6}$/.test(code) && st.market !== 'US') {
+      try { const list = await SM.data.stockList(), row = (list || []).find((r) => r && r[0] === code); if (row && row[2] === 'Q') rsBase = 'KOSDAQ'; } catch (e) { /* 목록 없음: 코스피 기준 */ }
       try {
         const mp = await SM.data.sectorMap(), ind = mp && mp.stocks && mp.stocks[code], info = ind && mp.inds && mp.inds[ind];
         if (info) { const csv = await SM.data.sectorCsv(ind), t = csv && SM.splitTable(csv); if (t && !t.error) { const an = SM.analyzeTable(t), r = SM.buildDataset(t, an.cols, { unit: 'shares', useAdj: false }); if (!r.error) { sec = info; ovs.SECTOR = { d: r.data.d, c: r.data.c, name: info.name }; } } }
@@ -202,8 +206,17 @@
     }
     if (my !== loadSeq || !chart) return;
     if (sec) cmpNote = `<small class="muted">업종 = ${esc(sec.name)} 시가총액 상위 ${sec.n}종목 동일 가중 평균${sec.members.some(([c]) => c === code) ? '(이 종목 포함)' : ''}</small>`;
-    chart.setConfig({ ovNote: cmpNote }); chart.setOverlays(ovs);
+    chart.setConfig({ ovNote: cmpNote, rs: !!prefs.rs && !rsOff, rsBase }); chart.setOverlays(ovs); renderExcess();
     const wrap = document.getElementById('cmpBtns'); if (wrap) { const us = st && st.market === 'US'; wrap.hidden = !!us; const sb = wrap.querySelector('[data-v=SECTOR]'); if (sb) { sb.disabled = !ovs.SECTOR; sb.title = ovs.SECTOR ? `업종: ${sec.name} (상위 ${sec.n}종목 평균)` : '이 종목은 아직 업종 지수가 없습니다(다음 자동 수집 뒤 생김)'; } }
+  }
+  // 초과수익 숫자(20·60·120거래일): 종목 수익률 − 지수 수익률(%p), β 조정 값, 업종 대비
+  function renderExcess() {
+    const el = document.getElementById('rsNote'); if (!el) return;
+    const x = !rsOff && chart && chart.excess ? chart.excess([20, 60, 120]) : null;
+    if (!x || !x.rows.length || !x.rows.some((r) => r.mkt)) { el.innerHTML = ''; return; }
+    const bn = rsBase === 'KOSDAQ' ? '코스닥' : '코스피', pp = (v) => (v == null ? '-' : `<b class="${v > 0 ? 'upc2' : v < 0 ? 'downc2' : ''}">${v > 0 ? '+' : ''}${v.toFixed(1)}%p</b>`);
+    const cells = x.rows.map((r) => `<span class="rsx" title="${r.n}거래일(${esc(r.from)}~${esc(x.asOf)}): 종목 ${(r.sr * 100).toFixed(1)}% · ${bn} ${r.mkt ? (r.mkt.ir * 100).toFixed(1) + '%' : '-'}${r.sec ? ' · 업종 ' + (r.sec.ir * 100).toFixed(1) + '%' : ''}"><small>${r.n}일</small> ${pp(r.mkt && r.mkt.ex)}${r.mkt && r.mkt.exB != null ? ` <small class="muted">β조정 ${pp(r.mkt.exB)}</small>` : ''}${r.sec ? ` <small class="muted">업종 ${pp(r.sec.ex)}</small>` : ''}</span>`).join('');
+    el.innerHTML = `<span class="rsh">초과수익 <small class="muted">(${bn} 대비${x.beta != null ? ` · β ${x.beta.toFixed(2)}` : ''})</small></span>${cells}<small class="muted rsq" title="초과 = 종목 수익률 − 지수 수익률. β조정 = 종목 수익률 − β×지수 수익률(β: 최근 1년 일간 수익률로 계산, 지수가 1% 움직일 때 종목이 평균 몇 % 움직였나). 업종 = 업종 지수 대비 초과. ${esc(x.asOf)} 종가 기준">ⓘ</small>`;
   }
   /* ---------- 차트 설정(⚙): 선 색·굵기·종류·투명도 ---------- */
   const LINE_T = [['solid', '실선'], ['dash', '점선'], ['dot', '짧은 점선']], LINE_W = [1, 1.5, 2, 2.5, 3];
@@ -236,7 +249,7 @@
     chartPanel: (el) => { // 수급·거래량·영업이익 패널 켜기/끄기(설정에 저장)
       const k = el.dataset.v;
       if (k === 'earn') { const on = prefs.earnView === 'off'; prefs.earnView = on ? 'line' : 'off'; prefs.chg = on; savePrefs(); renderEarnUi(); return; }
-      if (k !== 'flow' && k !== 'vol') return;
+      if (k !== 'flow' && k !== 'vol' && k !== 'rs') return;
       prefs[k] = !prefs[k]; savePrefs(); el.classList.toggle('on', prefs[k]); el.setAttribute('aria-pressed', String(prefs[k]));
       const o = curOpts(); if (chart && o) chart.setConfig(o);
     },

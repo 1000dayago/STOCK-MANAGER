@@ -4,6 +4,15 @@ const S = SM.DEFAULT_SETTINGS();
 let ok = 0; const t = (name, fn) => { try { fn(); ok++; console.log('✓', name); } catch (e) { console.log('✗', name, e.message); process.exitCode = 1; } };
 const approx = (a, b, e = 1e-6) => assert(Math.abs(a - b) < e, `${a} != ${b}`);
 
+t('초과수익(20·60일, β 조정·업종)과 상대강도', () => {
+  const d = [], c = [], ic = [], sc = [];
+  for (let i = 0; i < 300; i++) { d.push(`2025-${String(1 + Math.floor(i / 28)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`); const m = 1000 * (1 + 0.001 * i + 0.01 * Math.sin(i)); ic.push(m); c.push(100 * Math.pow(m / 1000, 1.5)); sc.push(50 + i * 0.1); }
+  const x = SM.chartExcess({ d, c }, { d, c: ic }, { d, c: sc }, [20, 60, 999]);
+  assert.equal(x.rows.length, 2); approx(x.beta, 1.5, 0.02);
+  const r = x.rows[0]; approx(r.sr, c[299] / c[279] - 1); approx(r.mkt.ex, (r.sr - (ic[299] / ic[279] - 1)) * 100); approx(r.mkt.exB, (r.sr - x.beta * r.mkt.ir) * 100); approx(r.sec.ex, (r.sr - (sc[299] / sc[279] - 1)) * 100);
+  assert.equal(SM.chartExcess({ d, c }, null, null).rows[0].mkt, null);
+  const rs = SM.chartRelStrength([10, 11, 12], [100, 100, 120], 0, 2); approx(rs[0], 0); approx(rs[1], 10); approx(rs[2], 0);
+});
 t('삼성 예시: 1번 10주@60000, 2번 20주@40000, 평단', () => {
   const st = SM.newStock({ name: '삼성', market: 'KR' });
   SM.addLot(st, { date: '2026-10-01', qty: 10, price: 60000, fee: 0 }, S);
