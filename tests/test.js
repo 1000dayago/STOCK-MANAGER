@@ -504,6 +504,11 @@ t('2단계 내 신호(myPlan)·알림 본문·서버 계좌 이어받기·서비
   assert.equal(N.runOnce(JSON.parse(JSON.stringify(st)), Object.assign({}, r1.doc, { sent: { date: days[29], ok: true } }), univ, names, { force: true }).doSend, true);
   // 앱 쪽 이어받기 규칙(ui-paper.js mergeServer와 같은 조건): 같은 id·같은 ver·더 멀리 처리
   const srvA = r1.doc.paper.pa1, loc = st.paperAuto.accts[0]; assert.ok(srvA.ver === loc.ver && srvA.last > loc.last);
+  // 별도 저장(app/pa_<id>) 계좌: 그 문서를 이어서 처리해 paOut으로 돌려주고 server 문서(paper)에는 넣지 않음. 옮겨진 예전 계좌는 다시 처리 안 함
+  const pa2 = SM.paNew({ id: 'pa2', sid: 's1', name: '별도', cfg: cfgOf(2000), start: days[20], cash: 1e7, per: 2e6, slip: 0 });
+  const r3 = N.runOnce(JSON.parse(JSON.stringify(st)), null, univ, names, { paper: [pa2], paperIds: new Set(['pa1', 'pa2']) });
+  assert.deepEqual(r3.paOut.map((a) => [a.id, a.last]), [['pa2', days[29]]]); assert.ok(r3.paOut[0].upd > 0); assert.deepEqual(Object.keys(r3.doc.paper), []); assert.equal(pa2.last, '');
+  const r4 = N.runOnce(JSON.parse(JSON.stringify(st)), null, univ, names, { paper: r3.paOut }); assert.equal(r4.paOut.length, 0); assert.deepEqual(Object.keys(r4.doc.paper), ['pa1']); // 더 처리할 날 없음 → 안 씀
   // JWT: RS256 서명이 공개키로 검증됨
   const { generateKeyPairSync, createVerify } = require('crypto'), kp = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const jwt = N.jwtOf({ client_email: 'x@y.iam.gserviceaccount.com', private_key: kp.privateKey.export({ type: 'pkcs8', format: 'pem' }) }, 1700000000000), [hd, bd, sg] = jwt.split('.');
@@ -551,6 +556,13 @@ t('실전 전환 점검표(paCheck): 기간·횟수·기대값·승률·손익�
   g = SM.paCheck(c, { crit: { days: 10, trades: 5 } }); assert.equal(g.items.find((x) => x.k === 'days').ok, true); assert.equal(g.items.find((x) => x.k === 'trades').ok, true);
   assert.deepEqual(SM.goCrit({ days: -1, mdd: 'x', trades: 40 }), Object.assign({}, SM.GO_DEF, { trades: 40 }));
   assert.equal(SM.paNormalize({ accts: [], crit: { days: 90 } }).crit.days, 90);
+  // 오래된 체결을 지워도(agg 누적) 요약·점검표 성적은 그대로
+  const full = SM.paSummary(b), cb = SM.paCheck(b, { kospi: K }), trim = JSON.parse(JSON.stringify(b)), cut = trim.fills.splice(0, 20);
+  trim.agg = { nw: 0, nl: 0, ws: 0, ls: 0, b: 0, c: 0 }; for (const x of cut) { if (x.pnl > 0) { trim.agg.nw++; trim.agg.ws += x.pnl; } else { trim.agg.nl++; trim.agg.ls += x.pnl; } }
+  const ts = SM.paSummary(trim), tc = SM.paCheck(trim, { kospi: K });
+  assert.deepEqual([ts.sells, ts.wins, ts.realized, ts.winRate], [full.sells, full.wins, full.realized, full.winRate]);
+  assert.deepEqual(tc.items.map((x) => [x.k, x.val, x.ok]), cb.items.map((x) => [x.k, x.val, x.ok]));
+  assert.equal(SM.PA_MAX, 10); assert.equal(SM.paNormalize({ accts: Array.from({ length: 12 }, (_, i) => SM.paNew({ id: 'p' + i, sid: 's', cfg: {}, start: days[0] })) }).accts.length, 10);
   assert.equal(SM.paCheck(SM.paNew({ sid: 's', cfg: {}, start: days[0] }), {}).items.find((x) => x.k === 'exp').ok, null);
 });
 t('포트폴리오 백테스트: 자금·동시 보유 종목 수·종목당 한도로 순번을 건너뜀, 손익·MDD 계산', () => {

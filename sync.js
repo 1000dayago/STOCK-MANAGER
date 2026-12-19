@@ -104,6 +104,7 @@
         if ((remote.updatedAt || 0) > (S.getState().updatedAt || 0) && remote.updatedAt !== S.lastPushed) applyRemote(remote);
       }, (e) => setStatus('error', '동기화 오류: ' + e.message));
       if (SM.media) SM.media.onLogin(); // 매매 사유(글·사진) 동기화
+      if (SM.app && SM.app.paOnLogin) SM.app.paOnLogin(); /* 가상 계좌(별도 문서) 합치기 */
     } catch (e) {
       console.error(e);
       setStatus('error', '동기화 오류: ' + (e.message || e) + ' (Firestore 데이터베이스와 보안 규칙을 확인하세요)');
@@ -165,10 +166,17 @@
   }
   const readServer = () => readDocJson('server'), readBroker = () => readDocJson('broker');
   // 4단계: 앱이 쓰는 문서는 제어 문서(control) 하나뿐(서버 장부 bot·server·broker 는 읽기만)
+  // 가상 계좌 별도 저장: 목록 문서(paper) + 계좌마다 문서 하나(pa_<id>, 문서당 1MB 한도를 계좌별로 씀)
+  const appDocOk = (name) => name === 'control' || name === 'paper' || /^pa_[A-Za-z0-9_-]{1,60}$/.test(String(name));
   async function writeDocJson(name, obj) {
-    if (name !== 'control') throw new Error('이 문서는 앱에서 쓸 수 없습니다');
+    if (!appDocOk(name)) throw new Error('이 문서는 앱에서 쓸 수 없습니다');
     if (!S.fb || !S.user) throw new Error('Firebase 로그인이 필요합니다');
     await S.fb.fs.setDoc(S.fb.fs.doc(S.fb.db, 'users', S.user.uid, 'app', name), { json: JSON.stringify(obj), updatedAt: Date.now() });
   }
-  SM.sync = { S, init, schedulePush, push, parseConfigText, saveCfg, clearCfg, loadCfg, signInGoogle, emailAuth, signOut, readServer, readBroker, readDocJson, writeDocJson };
+  async function deleteDocJson(name) {
+    if (!/^pa_[A-Za-z0-9_-]{1,60}$/.test(String(name))) throw new Error('이 문서는 앱에서 지울 수 없습니다');
+    if (!S.fb || !S.user) throw new Error('Firebase 로그인이 필요합니다');
+    await S.fb.fs.deleteDoc(S.fb.fs.doc(S.fb.db, 'users', S.user.uid, 'app', name));
+  }
+  SM.sync = { S, deleteDocJson, init, schedulePush, push, parseConfigText, saveCfg, clearCfg, loadCfg, signInGoogle, emailAuth, signOut, readServer, readBroker, readDocJson, writeDocJson };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

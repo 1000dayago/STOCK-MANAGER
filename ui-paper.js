@@ -7,7 +7,88 @@
   const pc = (v, d = 1) => (v == null || !isFinite(v) ? '-' : (v >= 0 ? '+' : '') + (v * 100).toFixed(d) + '%');
   const cls = (v) => (v == null ? '' : v >= 0 ? 'upc' : 'downc');
   const shortNm = (s) => String(s || '').replace(/ : .*$/, '').replace(/^예시 · /, '');
-  const accts = () => { const S = A.getState(); if (!S.paperAuto || !Array.isArray(S.paperAuto.accts)) S.paperAuto = { accts: [] }; return S.paperAuto.accts; };
+  // ── 가상 계좌 별도 저장(최대 SM.PA_MAX개) ──
+  // 이 기기: stockmgr.paper(목록·기준) + stockmgr.pa.<id>(계좌마다). 서버: users/{uid}/app/paper + app/pa_<id>
+  // 본 자료(stock 문서)에는 넣지 않아 1MB 한도·동기화 속도에 영향 없음. 예전 state.paperAuto 는 처음 한 번 옮김
+  const PK = 'stockmgr.paper', AK = (id) => 'stockmgr.pa.' + id, DEL_KEEP = 90 * 864e5;
+  const P = { accts: [], crit: undefined, critAt: 0, del: {}, loaded: false, dirty: new Set(), idxDirty: false, delDone: new Set() };
+  const lsGet = (k) => { try { const t = localStorage.getItem(k); return t ? JSON.parse(t) : null; } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+  const lsDel = (k) => { try { localStorage.removeItem(k); } catch (e) { /* 무시 */ } };
+  const norm1 = (x) => (x && SM.paNormalize({ accts: [x] }).accts[0]) || null;
+  const better = (r, l) => (r.last || '') > (l.last || '') || ((r.last || '') === (l.last || '') && (r.upd || 0) > (l.upd || 0));
+  function pLoad() {
+    if (P.loaded) return; P.loaded = true;
+    const ix = lsGet(PK) || {}; P.crit = ix.crit; P.critAt = ix.critAt || 0; P.del = ix.del && typeof ix.del === 'object' ? ix.del : {};
+    P.accts = (Array.isArray(ix.ids) ? ix.ids : []).map((id) => norm1(lsGet(AK(id)))).filter(Boolean).slice(0, SM.PA_MAX);
+  }
+  function pIndex() {
+    const now = Date.now(); for (const [id, t] of Object.entries(P.del)) if (now - t > DEL_KEEP) delete P.del[id];
+    const meta = {}; for (const a of P.accts) meta[a.id] = [a.last || '', a.upd || 0];
+    return { v: 1, ids: P.accts.map((a) => a.id), meta, crit: P.crit, critAt: P.critAt, del: P.del, at: now };
+  }
+  let quotaWarned = false;
+  function pSave(ids) { /* ids: 바뀐 계좌 id 목록(목록·기준만 바뀌었으면 빈 배열) */
+    const now = Date.now(); let ok = true;
+    for (const id of ids || []) { const a = P.accts.find((x) => x.id === id); if (!a) continue; a.upd = now; ok = lsSet(AK(id), a) && ok; P.dirty.add(id); }
+    ok = lsSet(PK, pIndex()) && ok; P.idxDirty = true;
+    if (!ok && !quotaWarned) { quotaWarned = true; toast('이 기기 저장 공간이 부족해 가상 계좌 일부를 기기에 저장하지 못했습니다(로그인돼 있으면 서버에는 저장됩니다)', true); }
+    pSyncSoon(); return ok;
+  }
+  function pMigrate() { /* 예전 버전(본 자료 안 paperAuto) → 별도 저장. 기기에 다 써졌을 때만 본 자료에서 지움 */
+    const S = A.getState(), pa = S.paperAuto, leg = pa && Array.isArray(pa.accts) ? pa.accts : [];
+    if (!leg.length && !(pa && pa.crit)) return;
+    const ch = [];
+    for (const x of leg) {
+      if (!x || P.del[x.id]) continue; const a = norm1(JSON.parse(JSON.stringify(x))); if (!a) continue;
+      const i = P.accts.findIndex((y) => y.id === a.id);
+      if (i < 0) { if (P.accts.length < SM.PA_MAX) { P.accts.push(a); ch.push(a.id); } } else if ((a.last || '') > (P.accts[i].last || '')) { P.accts[i] = a; ch.push(a.id); }
+    }
+    if (pa.crit && P.crit === undefined) { P.crit = pa.crit; P.critAt = Date.now(); }
+    if (pSave(ch)) { S.paperAuto = { accts: [] }; setTimeout(() => A.save(), 0); }
+  }
+  const accts = () => { pLoad(); const S = A.getState(); if (S.paperAuto && ((S.paperAuto.accts || []).length || S.paperAuto.crit)) pMigrate(); return P.accts; };
+  A.paAccts = accts;
+  A.paCrit = () => { accts(); return P.crit; };
+  // 서버 문서와 합치기: 계좌마다 더 멀리 처리된 쪽(같으면 나중에 고친 쪽). 지운 계좌는 지운 표시(del)로 양쪽에서 지움
+  const RS = () => (SM.sync && SM.sync.S && SM.sync.S.user && SM.sync.writeDocJson ? SM.sync : null);
+  let syncP = null, syncAt = 0, syncT = null;
+  function pSyncSoon() { if (!RS()) return; clearTimeout(syncT); syncT = setTimeout(() => pSync(true).catch(() => {}), 1500); }
+  function pSync(force) {
+    if (!RS()) return Promise.resolve(0);
+    if (syncP) return syncP;
+    if (!force && !P.dirty.size && !P.idxDirty && Date.now() - syncAt < 60000) return Promise.resolve(0);
+    syncP = pSyncRun().then((r) => { syncP = null; syncAt = Date.now(); if (P.dirty.size || P.idxDirty) pSyncSoon(); return r; }, (e) => { syncP = null; syncAt = Date.now(); throw e; });
+    return syncP;
+  }
+  async function pSyncRun() {
+    const sy = RS(); if (!sy) return 0; accts();
+    const ix = await sy.readDocJson('paper'); let n = 0;
+    if (ix) {
+      for (const [id, t] of Object.entries(ix.del || {})) { if (!P.del[id]) P.del[id] = t; const i = P.accts.findIndex((a) => a.id === id); if (i >= 0) { P.accts.splice(i, 1); lsDel(AK(id)); P.dirty.delete(id); n++; } }
+      if ((ix.critAt || 0) > (P.critAt || 0)) { P.crit = ix.crit; P.critAt = ix.critAt; n++; }
+      for (const id of Array.isArray(ix.ids) ? ix.ids : []) {
+        if (P.del[id]) continue; const m = ix.meta && ix.meta[id], l = P.accts.find((a) => a.id === id);
+        if (l && m && !better({ last: m[0], upd: m[1] }, l)) continue;
+        const r = norm1(await sy.readDocJson('pa_' + id)); if (!r || r.id !== id) continue;
+        const i = P.accts.findIndex((a) => a.id === id);
+        if (i < 0) { if (P.accts.length >= SM.PA_MAX) continue; P.accts.push(r); } else if (better(r, P.accts[i])) P.accts[i] = r; else continue;
+        lsSet(AK(id), r); P.dirty.delete(id); n++;
+      }
+      if (n) lsSet(PK, pIndex());
+    }
+    for (const a of P.accts) { const m = ix && ix.meta && ix.meta[a.id]; if (!m || !(ix.ids || []).includes(a.id) || better(a, { last: m[0], upd: m[1] })) P.dirty.add(a.id); } /* 서버에 없거나 뒤처진 계좌는 올림(올리기 전에 앱을 닫았어도) */
+    const ids = [...P.dirty]; P.dirty.clear();
+    try {
+      for (const id of ids) { const a = P.accts.find((x) => x.id === id); if (a) await sy.writeDocJson('pa_' + id, a); }
+      if (ids.length || P.idxDirty || (!ix && P.accts.length) || n) { P.idxDirty = false; await sy.writeDocJson('paper', pIndex()); }
+    } catch (e) { ids.forEach((id) => P.dirty.add(id)); P.idxDirty = true; throw e; }
+    for (const id of Object.keys(P.del)) if (!P.delDone.has(id)) { P.delDone.add(id); await sy.deleteDocJson('pa_' + id).catch(() => {}); }
+    return n;
+  }
+  A.paSync = pSync;
+  A.paOnLogin = () => { pSync(true).then((n) => { if (n) paint(); }).catch(() => {}); };
+  A.paStoreReset = () => { P.loaded = false; P.accts = []; P.crit = undefined; P.critAt = 0; P.del = {}; P.dirty.clear(); P.delDone.clear(); }; /* 시험용 */
   let busy = false, lastU = null, err = '';
   const cmp = {}; // 계좌별 ‘같은 기간 백테스트’ 비교(화면용, 저장 안 함)
 
@@ -33,12 +114,13 @@
   A.paRun = async () => {
     if (busy || !accts().length) return; busy = true; err = ''; paint();
     try {
+      await pSync(false).catch(() => 0); /* 서버·다른 기기가 더 처리한 계좌를 먼저 받음(1분에 한 번) */
       const srv = await readSrv();
       const U = await univLoad(); lastU = U; if (!U.univ.size) { err = '자동 수집 데이터를 읽지 못했습니다'; return; }
-      const S = A.getState(), list = accts(), end = SM.paEndDate(U.univ); let n = 0; // 읽는 동안 상태가 바뀌었을 수 있어 여기서 다시 가져옴
-      n += mergeServer(list, srv); /* 2단계: 서버가 더 멀리 처리한 계좌(같은 id·같은 설정)는 그 기록을 받아 이어 감 */
-      for (const a of list) n += SM.paStep(a, U.univ, S.settings, { end, names: U.names });
-      if (n) A.save();
+      const S = A.getState(), list = accts(), end = SM.paEndDate(U.univ), mark = (a) => (a.last || '') + '|' + (a.upd || 0), before = new Map(list.map((a) => [a.id, mark(a)]));
+      mergeServer(list, srv); /* 예전 방식 서버 기록(server 문서의 paper)도 더 멀리 처리됐으면 받아 이어 감 */
+      for (const a of list) SM.paStep(a, U.univ, S.settings, { end, names: U.names });
+      const ch = list.filter((a) => before.get(a.id) !== mark(a)).map((a) => a.id); if (ch.length) pSave(ch);
     } catch (e) { err = e.message || String(e); } finally { busy = false; paint(); }
   };
   function spark(a) {
@@ -66,7 +148,7 @@
       <div class="btns"><button type="button" class="btn sm" data-act="paCompare" data-id="${esc(a.id)}">같은 기간 백테스트와 비교</button><button type="button" class="btn sm danger" data-act="paDel" data-id="${esc(a.id)}">계좌 삭제</button></div></div>`;
   }
   // ── 실전 전환 점검표 ──
-  const crit = () => { const S = A.getState(); return SM.goCrit(S.paperAuto && S.paperAuto.crit); };
+  const crit = () => { accts(); return SM.goCrit(P.crit); };
   const kospi = () => (SM.market && SM.market.KOSPI) || null;
   function goHtml(a) {
     const g = SM.paCheck(a, { univ: lastU && lastU.univ, kospi: kospi(), crit: crit() }), mark = (ok) => (ok === true ? '<span class="gok">✓</span>' : ok === false ? '<span class="gno">✗</span>' : '<span class="gna">–</span>');
@@ -85,10 +167,10 @@
       <label>백테스트보다 나빠도 되는 폭(%p)<input name="btGap" value="${c.btGap}" inputmode="decimal"></label></div>
       <div class="btns"><button class="btn primary" type="submit">저장</button><button class="btn" type="button" data-act="goCritReset">기본값</button><button class="btn" type="button" data-act="closeModal">취소</button></div>`, (fd) => {
       const o = {}; for (const k of Object.keys(SM.GO_DEF)) o[k] = Number(String(fd.get(k) || '').replace(/,/g, ''));
-      const S = A.getState(); if (!S.paperAuto) S.paperAuto = { accts: [] }; S.paperAuto.crit = SM.goCrit(o); A.save(); A.closeModal(); paint(); toast('실전 전환 기준을 저장했습니다');
+      accts(); P.crit = SM.goCrit(o); P.critAt = Date.now(); pSave([]); A.closeModal(); paint(); toast('실전 전환 기준을 저장했습니다');
     });
   };
-  A.handlers.goCritReset = () => { const S = A.getState(); if (S.paperAuto) delete S.paperAuto.crit; A.save(); A.closeModal(); paint(); toast('기본 기준으로 되돌렸습니다'); };
+  A.handlers.goCritReset = () => { accts(); P.crit = undefined; P.critAt = Date.now(); pSave([]); A.closeModal(); paint(); toast('기본 기준으로 되돌렸습니다'); };
   A.paHtml = () => {
     const list = accts(), head = `<div class="row between"><h2>🤖 자동 가상매매 <small class="muted">1단계 · 실전 검증 · 설정 고정 · 고치지 않는 기록</small></h2>${list.length < SM.PA_MAX ? '<button type="button" class="btn sm" data-act="paNewOpen">+ 가상 계좌</button>' : ''}</div>`;
     const st = busy ? '<p class="muted">수집된 시세로 이어서 처리하는 중…</p>' : err ? `<p class="hint warn keep">${esc(err)}</p>` : '';
@@ -97,7 +179,7 @@
   };
   const paint = () => { const el = document.getElementById('paCard'); if (el) el.outerHTML = A.paHtml(); };
   A.paPaint = paint;
-  A.afterRender.pnl = ((o) => function () { if (o) o(); if (document.getElementById('paCard') && accts().length) A.paRun(); })(A.afterRender.pnl);
+  A.afterRender.pnl = ((o) => function () { if (o) o(); if (!document.getElementById('paCard')) return; if (accts().length) A.paRun(); else pSync(false).then((n) => { if (n) { paint(); A.paRun(); } }).catch(() => {}); })(A.afterRender.pnl);
 
   // ── 2단계: 신호 알림 카드(설정 › 도구) ──
   let nPrev = null, nBusy = false;
@@ -148,24 +230,27 @@
     const sorted = svs.slice().sort((a, b) => (use.get(b.id) || 0) - (use.get(a.id) || 0)), pre = new Set(sorted.slice(0, Math.min(2, room)).map((x) => x.id)), taken = new Set(list.map((a) => a.sid));
     if (!svs.length) return toast('저장된 전략이 없습니다', true);
     A.openModal(`<h3>자동 가상 계좌 만들기</h3>
-      <p class="hint keep">고른 전략마다 계좌가 하나씩 생깁니다(최대 ${room}개). 시작일 = 가장 최근 수집일 종가부터 신호를 봅니다. 시작하면 그때의 전략 설정이 고정됩니다.</p>
+      <p class="hint keep">고른 전략마다 계좌가 하나씩 생깁니다(지금 <b>${room}개</b> 더 만들 수 있음 · 전체 ${SM.PA_MAX}개까지). 넘게 고르면 위에서부터 ${room}개만 만들고 나머지는 알려 드립니다. 시작일 = 가장 최근 수집일 종가부터 신호를 봅니다. 시작하면 그때의 전략 설정이 고정됩니다.</p>
       <div class="stratlist palist">${sorted.map((x) => `<label class="chk"><input type="checkbox" name="paSid" value="${esc(x.id)}" ${pre.has(x.id) && !taken.has(x.id) ? 'checked' : ''}> <span>${esc(shortNm(x.name))}${use.get(x.id) ? ` <small class="muted">내 매수 ${use.get(x.id)}건</small>` : ''}${taken.has(x.id) ? ' <small class="muted">(이미 검증 중)</small>' : ''}</span></label>`).join('')}</div>
       <div class="grid2"><label>시작 자금(원)<input name="cash" value="10,000,000" inputmode="numeric"></label><label>종목당 한도(원)<input name="per" value="2,000,000" inputmode="numeric"></label><label>슬리피지(%) <small class="muted">신호 기록의 실제 체결 차이로 조정</small><input name="slip" value="0.2" inputmode="decimal"></label></div>
       <div class="btns"><button class="btn primary" type="submit">시작</button><button class="btn" type="button" data-act="closeModal">취소</button></div>`, async (fd) => {
-      const ids = fd.getAll('paSid').map(String).slice(0, room), nn = (k, d) => { const v = Number(String(fd.get(k) || '').replace(/,/g, '')); return Number.isFinite(v) && v >= 0 ? v : d; };
-      if (!ids.length) return toast('전략을 하나 이상 고르세요', true);
+      const all = fd.getAll('paSid').map(String), nn = (k, d) => { const v = Number(String(fd.get(k) || '').replace(/,/g, '')); return Number.isFinite(v) && v >= 0 ? v : d; };
+      if (!all.length) return toast('전략을 하나 이상 고르세요', true);
       const cash = nn('cash', 10000000), per = nn('per', 2000000), slip = Math.min(5, nn('slip', 0.2)); if (!(cash > 0)) return toast('시작 자금을 입력하세요', true);
       A.closeModal(); toast('시작일을 정하는 중…');
       const U = await univLoad().catch(() => null), start = U && SM.paEndDate(U.univ); if (!start) return toast('자동 수집 데이터를 읽지 못해 시작하지 못했습니다', true);
-      const S2 = A.getState(), list2 = accts();
-      for (const id of ids) { if (list2.length >= SM.PA_MAX) break; const sv = (S2.strategies || []).find((x) => x.id === id); if (!sv || !sv.cfg) continue; if (SM.cfgVerKeep) SM.cfgVerKeep(S2, sv.cfg); list2.push(SM.paNew({ sid: sv.id, name: sv.name, cfg: sv.cfg, start, cash, per, slip })); }
-      lastU = U; A.save(); A.render(); toast(`가상 계좌를 시작했습니다(${start} 종가부터)`); A.paRun();
+      const S2 = A.getState(), list2 = accts(), made = [];
+      const lost = [];
+      for (const id of all) { const sv = (S2.strategies || []).find((x) => x.id === id); if (!sv || !sv.cfg) continue; if (list2.length >= SM.PA_MAX) { lost.push(id); continue; } if (SM.cfgVerKeep) SM.cfgVerKeep(S2, sv.cfg); const a = SM.paNew({ sid: sv.id, name: sv.name, cfg: sv.cfg, start, cash, per, slip }); list2.push(a); made.push(a.id); }
+      lastU = U; pSave(made); A.save(); A.render();
+      const dn = lost.map((id) => { const sv = (S2.strategies || []).find((x) => x.id === id); return sv ? shortNm(sv.name) : ''; }).filter(Boolean);
+      toast(`가상 계좌 ${made.length}개를 시작했습니다(${start} 종가부터)` + (dn.length ? ` · 자리가 없어 못 만든 전략 ${dn.length}개: ${dn.join(', ')}` : ''), dn.length > 0); A.paRun();
     });
   };
   A.handlers.paDel = (el) => {
     const list = accts(), k = list.findIndex((a) => a.id === el.dataset.id); if (k < 0) return;
     if (!confirm(`‘${shortNm(list[k].name)}’ 가상 계좌와 기록을 삭제할까요? 되돌릴 수 없습니다.`)) return;
-    list.splice(k, 1); delete cmp[el.dataset.id]; A.save(); paint();
+    const id = list[k].id; list.splice(k, 1); delete cmp[id]; P.del[id] = Date.now(); P.dirty.delete(id); lsDel(AK(id)); pSave([]); paint();
   };
   A.handlers.paCompare = async (el) => {
     const a = accts().find((x) => x.id === el.dataset.id); if (!a) return; el.disabled = true; el.textContent = '계산 중…';
@@ -173,7 +258,7 @@
       const U = lastU || await univLoad(), S = A.getState(), items = [];
       for (const [code, data] of U.univ) { let res = null; try { res = SM.runBacktest(data, Object.assign(JSON.parse(JSON.stringify(a.cfg)), { from: a.start, to: a.last || '' }), S.settings); } catch (e) { res = null; } if (res && !res.error) items.push({ code, name: U.names.get(code) || code, data, res, market: 'KR' }); await new Promise((r) => setTimeout(r, 0)); }
       const r = SM.portfolioReplay(items, { capital: a.cash0, perStock: a.per }, S.settings); cmp[a.id] = { ret: r && !r.error ? r.ret : null, at: Date.now() };
-      if (r && !r.error && Number.isFinite(r.ret)) { const bt = { ret: r.ret, last: a.last || '', at: Date.now() }, put = () => { const a2 = accts().find((x) => x.id === a.id); if (a2) a2.bt = bt; return !!a2; }; if (put()) { A.save(); if (put()) A.save(); } } /* 저장하면서 다른 창·서버 변경과 합쳐져 상태가 바뀔 수 있어 다시 찾아 한 번 더 */ /* 실전 전환 점검표가 다시 열어도 쓰도록 저장 */
+      if (r && !r.error && Number.isFinite(r.ret)) { const bt = { ret: r.ret, last: a.last || '', at: Date.now() }, a2 = accts().find((x) => x.id === a.id); if (a2) { a2.bt = bt; pSave([a2.id]); } } /* 비교하는 동안 서버 기록과 합쳐져 계좌 객체가 바뀌었을 수 있어 다시 찾음 */ /* 실전 전환 점검표가 다시 열어도 쓰도록 저장 */
     } catch (e) { toast('비교하지 못했습니다: ' + (e.message || e), true); }
     paint();
   };

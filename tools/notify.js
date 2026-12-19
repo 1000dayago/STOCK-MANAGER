@@ -78,8 +78,17 @@ function runOnce(state, prev, univ, names, opt) {
   opt = opt || {}; state = SM.normalizeState(state || {}); prev = prev || {};
   const plan = SM.myPlan(state, univ, { names, top: 30 });
   // 가상 계좌: 앱 쪽과 서버 쪽 중 더 멀리 진행된 것을 이어서 처리(같은 계좌 id)
-  const prevPaper = prev.paper || {}, paper = {}, sums = [];
+  // 별도 저장(app/pa_<id>) 계좌는 그 문서를 이어서 처리하고 바뀐 것만 paOut으로 돌려줌(server 문서에는 넣지 않음 → 1MB 한도 안전)
+  // 예전 방식(본 자료 안 paperAuto) 계좌는 아직 옮겨지지 않았을 때만 예전처럼 server 문서의 paper에 남김
+  const prevPaper = prev.paper || {}, paper = {}, sums = [], paOut = [], fresh = SM.paNormalize({ accts: opt.paper || [] }).accts, freshIds = new Set(fresh.map((a) => a.id)), gone = opt.paperIds || new Set();
+  for (const a0 of fresh) {
+    const a = JSON.parse(JSON.stringify(a0)), before = a.last || '';
+    try { SM.paStep(a, univ, state.settings, { names, end: plan.date }); } catch (e) { continue; }
+    if ((a.last || '') !== before) { a.upd = Date.now(); paOut.push(a); }
+    sums.push({ name: a.name, sum: SM.paSummary(a, univ) });
+  }
   for (const a0 of (state.paperAuto && state.paperAuto.accts) || []) {
+    if (freshIds.has(a0.id) || gone.has(a0.id)) continue;
     const p = prevPaper[a0.id], a = JSON.parse(JSON.stringify(p && p.ver === a0.ver && (p.last || '') > (a0.last || '') ? p : a0));
     try { SM.paStep(a, univ, state.settings, { names, end: plan.date }); } catch (e) { continue; }
     paper[a.id] = a; sums.push({ name: a.name, sum: SM.paSummary(a, univ) });
@@ -88,7 +97,7 @@ function runOnce(state, prev, univ, names, opt) {
   const doSend = !!plan.date && (!sentBefore || !!opt.force);
   const text = messageOf(plan, sums);
   const doc = { v: 1, runAt: new Date().toISOString(), date: plan.date, sells: plan.sells, buys: plan.buys, stale: plan.stale, paper, sent: prev.sent || null, status: 'ok', msg: '' };
-  return { plan, doc, text, doSend };
+  return { plan, doc, text, doSend, paOut };
 }
 
 async function main() {
@@ -113,7 +122,13 @@ async function main() {
     const st = await readDoc(sa, tok, uid, 'stock'); if (!st) throw new Error('내 자료 문서가 없습니다');
     prev = await readDoc(sa, tok, uid, 'server').catch(() => null);
     const { univ, names } = loadUniverse(root);
-    const r = runOnce(st, prev, univ, names, { force: !!process.env.FORCE_NOTIFY });
+    const pix = await readDoc(sa, tok, uid, 'paper').catch(() => null), pas = [], skipIds = new Set(Object.keys((pix && pix.del) || {}));
+    if (pix) { for (const id of pix.ids || []) skipIds.add(id); for (const id of pix.ids || []) { if ((pix.del || {})[id]) continue; const a = await readDoc(sa, tok, uid, 'pa_' + id).catch(() => null); if (a && a.id === id) pas.push(a); } }
+    const r = runOnce(st, prev, univ, names, { force: !!process.env.FORCE_NOTIFY, paper: pas, paperIds: skipIds });
+    if (r.paOut.length) { /* 가상 계좌 문서에 저장한 뒤 목록 문서의 진행 표시(meta)도 갱신 — 앱은 meta를 보고 바뀐 계좌만 읽음 */
+      for (const a of r.paOut) await writeDoc(sa, tok, uid, 'pa_' + a.id, a);
+      const ix = (await readDoc(sa, tok, uid, 'paper').catch(() => null)) || pix; if (ix) { ix.meta = ix.meta || {}; for (const a of r.paOut) if ((ix.ids || []).includes(a.id)) ix.meta[a.id] = [a.last || '', a.upd || 0]; ix.at = Date.now(); await writeDoc(sa, tok, uid, 'paper', ix); }
+    }
     let sent = r.doc.sent;
     if (r.doSend && tg.token && tg.chat) {
       try { await sendTg(tg.token, tg.chat, r.text); sent = { date: r.plan.date, ok: true, at: Date.now() }; } catch (e) { sent = { date: r.plan.date, ok: false, at: Date.now(), err: e.message }; r.doc.status = 'warn'; r.doc.msg = e.message; }

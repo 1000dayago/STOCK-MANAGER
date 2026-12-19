@@ -5,7 +5,7 @@
 (function (root) {
   'use strict';
   const SM = (root.SM = root.SM || {});
-  const PA_MAX = 3, EQ_MAX = 1000, FILL_MAX = 3000, VOL_CAP = 0.01, LIMIT_UP = 0.295;
+  const PA_MAX = 10, EQ_MAX = 1000, FILL_MAX = 1500, VOL_CAP = 0.01, LIMIT_UP = 0.295;
   const n0 = (v, d) => { const x = Number(v); return Number.isFinite(x) ? x : d; };
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const ymd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
@@ -85,16 +85,21 @@
       acct.eq.push([D, Math.round(acct.cash + mv)]); acct.last = D;
     }
     if (acct.eq.length > EQ_MAX) acct.eq.splice(0, acct.eq.length - EQ_MAX);
-    if (acct.fills.length > FILL_MAX) acct.fills.splice(0, acct.fills.length - FILL_MAX);
+    if (acct.fills.length > FILL_MAX) { /* 오래된 체결은 지우되 성적(횟수·승패·손익)은 agg에 누적해 요약·점검표가 그대로 맞게 */
+      const cut = acct.fills.splice(0, acct.fills.length - FILL_MAX), g = acct.agg || (acct.agg = { nw: 0, nl: 0, ws: 0, ls: 0, b: 0, c: 0 });
+      for (const f of cut) { if (f.st === 'ok' && f.side === 'S' && Number.isFinite(f.pnl)) { if (f.pnl > 0) { g.nw++; g.ws += f.pnl; } else { g.nl++; g.ls += f.pnl; } } else if (f.st === 'ok' && f.side === 'B') g.b++; else if (f.st === 'cancel') g.c++; }
+    }
     return days.length;
   }
+  const aggOf = (a) => { const g = (a && a.agg) || {}, v = (k) => (Number.isFinite(g[k]) ? g[k] : 0); return { nw: v('nw'), nl: v('nl'), ws: v('ws'), ls: v('ls'), b: v('b'), c: v('c') }; };
   // 요약: 평가금·수익률·최대 낙폭·매매 횟수·승률·보유 종목
   function paSummary(acct, univ) {
     const eq = acct.eq || [], lastEq = eq.length ? eq[eq.length - 1][1] : acct.cash0; let pk = acct.cash0, mdd = 0;
     for (const [, v] of eq) { pk = Math.max(pk, v); mdd = Math.min(mdd, v / pk - 1); }
     const sells = (acct.fills || []).filter((f) => f.st === 'ok' && f.side === 'S'), buys = (acct.fills || []).filter((f) => f.st === 'ok' && f.side === 'B'), cancels = (acct.fills || []).filter((f) => f.st === 'cancel');
     const pos = Object.entries(acct.pos || {}).map(([code, p]) => { const q = posQty(p), cost = posCost(p), d = univ && univ.get(code), c = d && acct.last ? closeOn(d, acct.last) : null; return { code, name: p.name || code, qty: q, avg: q ? cost / q : 0, close: c, ret: c && cost ? (q * c) / cost - 1 : null, since: p.lots[0] && p.lots[0].date }; });
-    return { equity: lastEq, ret: lastEq / acct.cash0 - 1, mdd, days: eq.length, buys: buys.length, sells: sells.length, wins: sells.filter((f) => f.pnl > 0).length, winRate: sells.length ? sells.filter((f) => f.pnl > 0).length / sells.length : null, realized: sells.reduce((a, f) => a + (f.pnl || 0), 0), cancels: cancels.length, pos, pend: (acct.pend || []).slice() };
+    const g = aggOf(acct), nS = sells.length + g.nw + g.nl, nW = sells.filter((f) => f.pnl > 0).length + g.nw;
+    return { equity: lastEq, ret: lastEq / acct.cash0 - 1, mdd, days: eq.length, buys: buys.length + g.b, sells: nS, wins: nW, winRate: nS ? nW / nS : null, realized: sells.reduce((a, f) => a + (f.pnl || 0), 0) + g.ws + g.ls, cancels: cancels.length + g.c, pos, pend: (acct.pend || []).slice() };
   }
   // 실전 전환 점검 기준(사용자가 바꿀 수 있음)
   const GO_DEF = { days: 60, trades: 30, mdd: 15, edge: 5, btGap: 5 };
@@ -103,13 +108,14 @@
   // opt: {univ, kospi:{d,c}, crit}. 반환 {items:[{k,label,val,goal,ok:true|false|null,tip}], n, pass, total}
   function paCheck(acct, opt) {
     opt = opt || {}; const cr = goCrit(opt.crit), sm = paSummary(acct, opt.univ), sells = (acct.fills || []).filter((f) => f.st === 'ok' && f.side === 'S' && Number.isFinite(f.pnl));
-    const wins = sells.filter((f) => f.pnl > 0), loss = sells.filter((f) => f.pnl <= 0), avgW = wins.length ? wins.reduce((a, f) => a + f.pnl, 0) / wins.length : 0, avgL = loss.length ? -loss.reduce((a, f) => a + f.pnl, 0) / loss.length : 0;
-    const wr = sells.length ? wins.length / sells.length : null, payoff = avgL > 0 ? avgW / avgL : wins.length ? Infinity : null, exp = sells.length ? sm.realized / sells.length : null;
+    const g = aggOf(acct), wins = sells.filter((f) => f.pnl > 0), loss = sells.filter((f) => f.pnl <= 0), nW = wins.length + g.nw, nL = loss.length + g.nl, nS = nW + nL;
+    const avgW = nW ? (wins.reduce((a, f) => a + f.pnl, 0) + g.ws) / nW : 0, avgL = nL ? -(loss.reduce((a, f) => a + f.pnl, 0) + g.ls) / nL : 0;
+    const wr = nS ? nW / nS : null, payoff = avgL > 0 ? avgW / avgL : nW ? Infinity : null, exp = nS ? sm.realized / nS : null;
     const edge = wr == null || payoff == null ? null : payoff === Infinity ? wr : wr - (1 - wr) / payoff; // 승률·손익비로 본 우위(0 넘으면 이론상 이득)
     const pct = (v, d = 1) => (v == null || !isFinite(v) ? '-' : (v >= 0 ? '+' : '') + (v * 100).toFixed(d) + '%');
     const items = [];
     items.push({ k: 'days', label: '검증 기간', val: sm.days + '거래일', goal: `${cr.days}거래일 이상(약 ${Math.round(cr.days / 20)}개월)`, ok: sm.days >= cr.days, tip: '짧은 기간은 한쪽 장세(상승·하락)만 겪은 결과일 수 있음' });
-    items.push({ k: 'trades', label: '매매 횟수(매도 완료)', val: sells.length + '회', goal: `${cr.trades}회 이상`, ok: sells.length >= cr.trades, tip: '10~20회는 운으로도 좋은 결과가 나옴' });
+    items.push({ k: 'trades', label: '매매 횟수(매도 완료)', val: nS + '회', goal: `${cr.trades}회 이상`, ok: nS >= cr.trades, tip: '10~20회는 운으로도 좋은 결과가 나옴' });
     items.push({ k: 'exp', label: '1회 평균 손익(수수료·세금 뺀)', val: exp == null ? '-' : Math.round(exp).toLocaleString('en-US') + '원', goal: '0원 초과', ok: exp == null ? null : exp > 0, tip: '승률보다 중요. 이게 마이너스면 오래 할수록 손해' });
     items.push({ k: 'edge', label: '승률·손익비 우위', val: wr == null ? '-' : `승률 ${Math.round(wr * 100)}% · 손익비 ${payoff === Infinity ? '∞' : payoff == null ? '-' : payoff.toFixed(2)}`, goal: `우위 ${cr.edge}%p 이상`, ok: edge == null ? null : edge * 100 >= cr.edge, tip: '승률이 높아도 한 번 크게 잃으면 소용없음(우위 = 승률 − 패율 ÷ 손익비)', extra: edge == null ? '' : '우위 ' + (edge * 100).toFixed(1) + '%p' });
     items.push({ k: 'mdd', label: '최대 낙폭(MDD)', val: pct(sm.mdd), goal: `-${cr.mdd}% 이내`, ok: sm.days >= 2 ? sm.mdd >= -cr.mdd / 100 : null, tip: '실전에서 중간에 포기하게 만드는 가장 큰 원인' });
