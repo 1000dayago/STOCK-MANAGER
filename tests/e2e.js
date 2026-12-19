@@ -893,6 +893,14 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.waitForSelector('#lcHost canvas', { timeout: 20000 });
         const lc = await page.evaluate(() => ({ why: document.getElementById('lcWhy').textContent, msg: document.getElementById('lcMsg').textContent }));
         ok('매수 시점 차트: 모달에 자동 사유와 매수일 주변 차트(보라 B·전략 색 고리 안내)가 나옴', /매수 사유\(자동\)/.test(lc.why) && /거래량 전략 가/.test(lc.why) && /매수일 앞 120일/.test(lc.msg), lc);
+        { // 시세가 아직 없는 날(오늘) 산 매수: 마지막 봉에 점선 B + 전략 신호도 그려짐
+          await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '333333'); window.__pendLot = SM.addLot(st, { date: '2026-07-01', qty: 1, price: 130, fx: 1, strats: [{ id: 'x1', name: '거래량 전략 가' }] }, A.getState().settings); A.handlers.lotChart({ dataset: { id: window.__pendLot.id } }); });
+          await page.waitForFunction(() => /시세는 아직 없어/.test((document.getElementById('lcMsg') || {}).textContent || ''), null, { timeout: 20000 });
+          const pm = await page.evaluate(() => document.getElementById('lcMsg').textContent);
+          ok('매수 시점 차트: 시세가 들어오기 전에 산 매수도 마지막 봉에 점선 B로 표시하고 전략 신호도 그림(그리지 못했다는 안내 없음)', /마지막 봉\(2026-06-09\)에 점선 B/.test(pm) && !/그리지 못했습니다/.test(pm), pm);
+          await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '333333'); st.lots = st.lots.filter((l) => l.id !== window.__pendLot.id); A.handlers.lotChart({ dataset: { id: st.lots[0].id } }); });
+          await page.waitForFunction(() => /매수일 앞 120일/.test((document.getElementById('lcMsg') || {}).textContent || '') && !/시세는 아직 없어/.test(document.getElementById('lcMsg').textContent), null, { timeout: 20000 });
+        }
         await page.click('[data-act=lotChartShot]'); await page.waitForTimeout(800);
         const sh = await page.evaluate(async () => { const st = SM.app.getState().stocks.find((x) => x.code === '333333'), key = 'lot_' + st.lots[0].id, n = await SM.media.getNote(key); return { has: !!SM.app.getState().noteIdx[key], img: !!(n && /data-img=/.test(n.html)), why: !!(n && /거래량 전략 가/.test(n.html)) }; });
         ok('‘사진으로 메모에 첨부’: 차트 사진과 자동 사유가 이 매수의 메모(매수 사유)에 저장됨', sh.has && sh.img && sh.why, sh);
@@ -990,7 +998,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.fill('#fdQ', '기아'); await page.waitForSelector('#fdSug:not([hidden])', { timeout: 30000 }); await page.waitForTimeout(500);
         const sugs = await page.$$eval('#fdSug .sug', (a) => a.map((x) => x.innerText));
         ok('종목 › 검색에서 종목명을 입력하면 검색 후보(또는 ‘일치하는 종목 없음’)가 나옴', sugs.length > 0 || /일치하는/.test(await page.textContent('#fdSug')), sugs);
-        { // 외국인·기관 순매수 순위(검색 탭 아래): 하루/5일/20일 · 합산/외국인/기관/동시
+        { // 외국인·기관 순매수 순위(탐색 탭 아래): 하루/5일/20일 · 합산/외국인/기관/동시
           await page.waitForSelector('#rkBody .rkrow', { timeout: 30000 });
           const r1 = await page.evaluate(() => { const rows = [...document.querySelectorAll('#rkBody .rkrow')], get = (r) => r.querySelector('.rkv').textContent; return { n: rows.length, first: rows[0].dataset.name, has: /억/.test(get(rows[0])) }; });
           await page.click('#rkBody [data-act=rkSet][data-k=who][data-v=f]'); await page.click('#rkBody [data-act=rkSet][data-k=days][data-v="1"]'); await page.waitForTimeout(200);

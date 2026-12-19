@@ -1560,6 +1560,7 @@
     // 기준일: 이 전략으로 산 첫 날 → 없으면 이 종목을 처음 산 날 → 없으면 오늘. ro 가 없으면 예전 방식(내 첫 매수 1주 전 / 최근 1년)
     const anyBuy = (st.lots || []).map((l) => l.date).sort(), ref = mine[0] || anyBuy[0] || d.d[last], wide = ro != null && ro !== 'buy';
     let from = ro == null ? (mine.length ? addDaysStr(mine[0], -7) : d.d[Math.max(0, last - 250)]) : ro === 'buy' ? (mine.length || anyBuy.length ? addDaysStr(ref, -7) : d.d[Math.max(0, last - 250)]) : addYearsStr(ref, -Number(ro));
+    if (opt && opt.from) from = String(opt.from); // 매수 시점 차트: 보여 주는 구간 처음부터 신호 계산
     const short = from < d.d[0]; if (short) from = d.d[0]; // 자료가 그만큼 길지 않으면 있는 데까지
     const cfg = Object.assign(clone(q.cfg), { from, to: '' }); let r; try { r = SM.runBacktest(d, cfg, S.settings); } catch (e) { return { err: '전략 신호를 계산하지 못했습니다' }; } if (r.error) return { err: r.error };
     const buys = [], sells = [], buysPx = [], sellsPx = [], sellsRet = []; for (const cy of r.cycles || []) { for (const b of cy.buys || []) { buys.push(b.date); buysPx.push(b.price); } if (!cy.open && cy.endDate) { sells.push(cy.endDate); sellsPx.push(cy.sellPrice); sellsRet.push(cy.ret); } }
@@ -1717,6 +1718,8 @@
   };
   /* ---------- 매수 시점 차트: 그 매수일 앞뒤 구간에 내 매수(보라 B)와 체크한 전략의 신호(색 고리)를 보여 주고, 사진으로 메모에 첨부할 수 있음 ---------- */
   let lotChartObj = null;
+  // 매수 시점 차트용 전략 표시: 구간 처음부터 계산, 이름·체결가 말풍선, 구간이 오늘까지면 ‘내일 매수 예상’(점선 고리)도
+  const lotMarks = async (st, strats, from, toLast) => { const marks = []; for (const [k, sx] of (strats || []).slice(0, 4).entries()) { const m = sx.id ? await A.chartStratMarks(st, sx.id, { from }).catch(() => null) : null; if (m && !m.err) marks.push({ col: STRAT_COLS[k], no: k + 1, name: (k === 0 && strats.length > 1 ? '주 · ' : '') + shortName({ name: sx.name }).split(' → ')[0], buys: m.buys, sells: m.sells, buysPx: m.buysPx, sellsPx: m.sellsPx, sellsRet: m.sellsRet, tomorrow: toLast ? m.tomorrow : null, tmPx: m.buy ? m.buy.px : null }); } return marks; };
   const sliceData = (d, i0, i1) => { const o = {}; for (const k of Object.keys(d)) { const v = d[k]; o[k] = Array.isArray(v) && v.length === d.d.length ? v.slice(i0, i1 + 1) : v; } return o; };
   A.handlers.lotChart = async (el) => {
     const st = A.curStock && A.curStock(); const lot = st && st.lots.find((l) => l.id === el.dataset.id); if (!lot) return;
@@ -1726,17 +1729,18 @@
     if (!(lot.why || []).length && SM.lotStrats(lot).length) await A.buyWhy(st, lot);
     const w = document.getElementById('lcWhy'); if (w) w.innerHTML = (lot.why || []).length ? `<b>매수 사유(자동)</b>${lot.why.map((x) => `<div>· <b>${esc(x.name)}</b>: ${esc(x.text)} <small class="muted">(${esc(x.asOf)} 종가 기준)</small></div>`).join('')}` : '<span class="muted">이 매수에는 참고 전략이 기록되지 않아 자동 사유가 없습니다(매수 기록 수정에서 전략을 체크하면 생깁니다).</span>';
     const d = ds.data, i1x = (() => { let j = d.d.length - 1; const end = addDaysStr(lot.date, 60); while (j > 0 && d.d[j] > end) j--; return j; })(), i0 = Math.max(0, (() => { const from = addDaysStr(lot.date, -120); let j = 0; while (j < d.d.length && d.d[j] < from) j++; return j; })());
-    const marks = []; for (const [k, sx] of SM.lotStrats(lot).slice(0, 4).entries()) { const m = sx.id ? await A.chartStratMarks(st, sx.id).catch(() => null) : null; if (m && !m.err) marks.push({ col: STRAT_COLS[k], buys: m.buys, sells: m.sells }); }
+    const last = d.d.length - 1, pend = lot.date > d.d[last], marks = await lotMarks(st, SM.lotStrats(lot), d.d[i0], i1x === last);
     if (!document.getElementById('lcHost')) return; if (lotChartObj) { try { lotChartObj.destroy(); } catch (e) { /* 이전 차트 정리 */ } }
-    lotChartObj = A.mountMiniChart(document.getElementById('lcHost'), document.getElementById('lcRead'), sliceData(d, i0, i1x), { lots: [{ date: lot.date, no: lot.no }], strats: marks.length ? marks : null });
-    if (msg) msg.innerHTML = `매수일 앞 120일 ~ 뒤 60일 구간입니다. 보라 B = 내 매수, 색 고리 = 체크한 전략의 신호${marks.length > 1 ? '(전략마다 색이 다름)' : ''}.`;
+    lotChartObj = A.mountMiniChart(document.getElementById('lcHost'), document.getElementById('lcRead'), sliceData(d, i0, i1x), { lots: [{ date: lot.date, no: lot.no, price: lot.price, qty: lot.qty }], strats: marks.length ? marks : null });
+    const noM = SM.lotStrats(lot).length && !marks.length ? ' <b>전략 신호를 그리지 못했습니다</b>(이 종목에 전략 설정이 없거나 시세가 부족).' : '';
+    if (msg) msg.innerHTML = `매수일 앞 120일 ~ 뒤 60일 구간입니다. 보라 B = 내 매수, 색 고리 = 전략의 매수(B)·매도(S) 신호${marks.length > 1 ? '(전략마다 색이 다름, 첫째가 주 전략)' : ''}${marks.some((m) => m.tomorrow) ? ', 주황 점선 고리 = 마지막 종가 기준 내일 신호' : ''}.${pend ? ` <b>${esc(lot.date)} 시세는 아직 없어</b> 내 매수를 마지막 봉(${esc(d.d[last])})에 점선 B로 표시했습니다. 시세가 들어오면 제자리에 그려집니다.` : ''}${noM}`;
   };
   // 사유 에디터에서 쓰는 차트 사진: 화면 밖에서 차트를 그려 PNG로 돌려줌(모달을 열 필요 없음)
   // o: { center 기준일, before/after 앞뒤 일수, lots:[{date,no}], sells:[...], strats:[{id,name}], title, why:[문장] }
   A.eventChartBlob = async (st, o) => {
     const ds = await A.stockDataset(st).catch(() => null); if (!ds || !ds.data) return { err: '이 종목의 가격 데이터가 없어 차트를 만들 수 없습니다(자동 수집 대상이거나 연결된 데이터가 필요).' };
     const d = ds.data, end = addDaysStr(o.center, o.after || 0), from = addDaysStr(o.center, -(o.before || 120)); let i1 = d.d.length - 1; while (i1 > 0 && d.d[i1] > end) i1--; let i0 = 0; while (i0 < d.d.length && d.d[i0] < from) i0++; i0 = Math.max(0, Math.min(i0, i1 - 5));
-    const marks = []; for (const [k, sx] of (o.strats || []).slice(0, 4).entries()) { const m = sx.id ? await A.chartStratMarks(st, sx.id).catch(() => null) : null; if (m && !m.err) marks.push({ col: STRAT_COLS[k], buys: m.buys, sells: m.sells }); }
+    const marks = await lotMarks(st, o.strats || [], d.d[i0], i1 === d.d.length - 1);
     const host = document.createElement('div'), rd = document.createElement('div'); host.className = 'chartwrap'; host.style.cssText = 'position:fixed;left:-9999px;top:0;width:760px;height:440px;'; document.body.appendChild(host); document.body.appendChild(rd); rd.style.display = 'none';
     let ch = null; try {
       ch = A.mountMiniChart(host, rd, sliceData(d, i0, i1), { lots: o.lots || [], sells: o.sells || [], strats: marks.length ? marks : null });
@@ -1748,7 +1752,7 @@
   const sellMarks = (st) => (st.sales || []).map((x) => ({ date: x.date, price: x.price, qty: x.qty, pnl: x.pnlLocal, cost: (x.lines || []).reduce((a, l) => a + (l.costLocal || 0), 0), lots: (x.lines || []).map((l) => l.lotNo) })).filter((x) => x.date);
   A.lotChartBlob = async (st, lot) => {
     if (!(lot.why || []).length && SM.lotStrats(lot).length) await A.buyWhy(st, lot).catch(() => false);
-    return A.eventChartBlob(st, { center: lot.date, before: 120, after: 60, lots: [{ date: lot.date, no: lot.no }], strats: SM.lotStrats(lot), title: `매수 시점 차트 · ${st.name} ${lot.no}번 (${lot.date}, 앞 120일~뒤 60일 · 보라 B = 내 매수)`, why: (lot.why || []).map((x) => `${x.name}: ${x.text}`) });
+    return A.eventChartBlob(st, { center: lot.date, before: 120, after: 60, lots: [{ date: lot.date, no: lot.no, price: lot.price, qty: lot.qty }], strats: SM.lotStrats(lot), title: `매수 시점 차트 · ${st.name} ${lot.no}번 (${lot.date}, 앞 120일~뒤 60일 · 보라 B = 내 매수)`, why: (lot.why || []).map((x) => `${x.name}: ${x.text}`) });
   };
   A.saleChartBlob = (st, sale) => A.eventChartBlob(st, { center: sale.date, before: 120, after: 30, lots: (st.lots || []).map((l) => ({ date: l.date, no: l.no })), sells: sellMarks(st), strats: [], title: `매도 시점 차트 · ${st.name} (${sale.date}, 앞 120일~뒤 30일 · 보라 B = 내 매수, 자두 S = 내 매도)` });
   // 지금 보고 있는 차트: 오늘 기준 최근 약 6개월 + 내 매수·매도 + 지금 종목 화면에서 켠 전략 신호
@@ -2438,7 +2442,7 @@
   }
   A.findHtml = () => {
     const rec = recentGet();
-    return `<section class="card findcard" data-tone="violet"><h2>투자 검색 <small class="muted">종목을 찾아 전략 차트로</small></h2>
+    return `<section class="card findcard" data-tone="violet"><h2>탐색 <small class="muted">종목 검색 · 외국인·기관 순매수 순위</small></h2>
       <div class="fdsearch"><span class="fdic">${ic('search') || '⌕'}</span><input id="fdQ" class="inp big" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="종목명 · 초성(ㅅㅅㅈㅈ) · 코드" value="${esc(fd.q)}"><div id="fdSug" class="suggest" ${fd.sugs.length ? '' : 'hidden'}>${fdSugHtml()}</div></div>
       ${rec.length ? `<div class="recent"><small class="muted">최근 본 종목</small><div class="chips">${rec.map((x) => `<button type="button" class="chip off" data-act="fdPick" data-code="${esc(x.code)}" data-name="${esc(x.name)}">${esc(x.name)}</button>`).join('')}</div></div>` : ''}
       <p class="hint">종목을 고르면 그 종목의 차트와 ‘이 종목에 맞는 전략’(저장된 전략 전부를 돌린 승률·수익)이 나옵니다. 내 종목이 아니면 저장하지 않고 미리 보며, 마음에 들면 아래 버튼으로 관심·보유에 넣습니다. 자동 수집된 종목만 차트가 나옵니다.</p></section>

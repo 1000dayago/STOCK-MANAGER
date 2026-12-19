@@ -351,7 +351,7 @@
   }
 
   // 종목 화면 위쪽 전환: 전체 보드 · 보유 종목 · 관심 종목
-  const segHtml = (group) => { const nWatch = state.stocks.filter((x) => x.watch).length, nSold = state.stocks.filter(SM.isClosed).length, nHeld = state.stocks.length - nWatch - nSold, bd = (A.badgeN || 0) + (A.badgeB || 0); const b = (v, t, extra) => `<button class="${group === v ? 'on' : ''}" data-act="stockTab" data-v="${v}">${t}${extra || ''}</button>`; return `<div class="grpseg-wrap stopseg"><div class="seg2 grpseg">${b('held', '보유', ` <span class="count">${nHeld}</span>`)}${b('watch', '관심', ` <span class="count">${nWatch}</span>`)}${nSold || group === 'sold' ? b('sold', '청산', ` <span class="count">${nSold}</span>`) : ''}${b('rec', '추천', bd ? ` <span class="count hot">${bd}</span>` : '')}${b('find', '검색')}</div></div>`; };
+  const segHtml = (group) => { const nWatch = state.stocks.filter((x) => x.watch).length, nSold = state.stocks.filter(SM.isClosed).length, nHeld = state.stocks.length - nWatch - nSold, bd = (A.badgeN || 0) + (A.badgeB || 0); const b = (v, t, extra) => `<button class="${group === v ? 'on' : ''}" data-act="stockTab" data-v="${v}">${t}${extra || ''}</button>`; return `<div class="grpseg-wrap stopseg"><div class="seg2 grpseg">${b('held', '보유', ` <span class="count">${nHeld}</span>`)}${b('watch', '관심', ` <span class="count">${nWatch}</span>`)}${nSold || group === 'sold' ? b('sold', '청산', ` <span class="count">${nSold}</span>`) : ''}${b('rec', '추천', bd ? ` <span class="count hot">${bd}</span>` : '')}${b('find', '탐색')}</div></div>`; };
   A.renderers.stocks = function () {
     if (ui.stockTab === 'all') ui.stockTab = 'rec'; // 예전 ‘전체 보드’는 ‘추천’으로
     if (ui.stockTab === 'rec') return segHtml('rec') + (A.recHtml ? A.recHtml() : '<div id="todoCard" class="todobox"></div>');

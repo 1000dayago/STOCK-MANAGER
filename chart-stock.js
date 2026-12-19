@@ -342,9 +342,10 @@
       const pxLab = (txt, x, y, col, align) => { ctx.save(); ctx.font = '10px -apple-system, "Noto Sans KR", sans-serif'; ctx.fillStyle = col || T.fg; ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x, y); ctx.restore(); };
       // 매수 순번 표시(보유 중인 순번의 매수일)
       for (const lt of S.cfg.lots || []) {
-        let i = b.d.findIndex((d) => d >= lt.date); if (i < 0 || i < from || i > to) continue;
-        const x = X(i), y = Y(b.l[i]) + 11; ctx.fillStyle = MY_BUY; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, Math.PI * 2); ctx.fill(); // 내 매수: 보라 원 안에 B, 아래에 순번(전략 신호는 속 빈 파란 고리)
-        ctx.fillStyle = '#fff'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('B', x, y + 0.5); S.hits.push({ x, y, r: 12, tip: { t: `내 매수 ${lt.no}번`, c: MY_BUY, l: [lt.date + ' 매수', lt.price ? `매수가 ${fmtP(lt.price)}원` : '', lt.qty ? `남은 수량 ${lt.qty}주` : ''] } });
+        let i = b.d.findIndex((d) => d >= lt.date); const pend = i < 0 && n > 0 && lt.date > b.d[n - 1]; if (pend) i = n - 1; // 시세 반영 전(오늘 매수): 마지막 봉에 점선 B
+        if (i < 0 || i < from || i > to) continue;
+        const x = X(i), y = Y(b.l[i]) + 11; ctx.fillStyle = MY_BUY; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, Math.PI * 2); if (pend) { ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fill(); ctx.strokeStyle = MY_BUY; ctx.lineWidth = 2; ctx.setLineDash([3, 2]); ctx.stroke(); ctx.restore(); ctx.fillStyle = MY_BUY; } else ctx.fill(); // 내 매수: 보라 원 안에 B, 아래에 순번(전략 신호는 속 빈 파란 고리)
+        ctx.fillStyle = pend ? MY_BUY : '#fff'; ctx.font = 'bold 10px -apple-system, "Noto Sans KR", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('B', x, y + 0.5); S.hits.push({ x, y, r: 12, tip: { t: `내 매수 ${lt.no}번${pend ? ' (시세 반영 전)' : ''}`, c: MY_BUY, l: [lt.date + ' 매수' + (pend ? ` — 아직 ${lt.date} 시세가 없어 마지막 봉(${b.d[n - 1]})에 점선으로 표시` : ''), lt.price ? `매수가 ${fmtP(lt.price)}원` : '', lt.qty ? `남은 수량 ${lt.qty}주` : ''] } });
         ctx.font = '11px -apple-system, "Noto Sans KR", sans-serif'; ctx.fillStyle = T.fg; ctx.fillText(String(lt.no), x, y + 17); ctx.textAlign = 'left'; if (showPx && lt.price) pxLab(fmtP(lt.price), x + 10, y, MY_BUY);
       }
       // 시뮬레이션 사이클: 사이클 구간 띠 · 평단·목표가 계단선 · 매수 ▲(사이클-순번) · 전량 매도 ▼
