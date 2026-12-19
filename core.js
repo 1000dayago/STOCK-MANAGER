@@ -418,6 +418,7 @@
 
   // 매수 순번에 기록된 전략 목록(여러 개 체크 저장 = lot.strats, 예전 기록 = lot.strat 하나)
   const lotStrats = (lot) => (lot && Array.isArray(lot.strats) && lot.strats.length ? lot.strats : lot && lot.strat ? [lot.strat] : []);
+  const lotMain = (lot) => lotStrats(lot)[0] || null; // 주 전략(첫째) = 성과 집계·매도 신호 기준. 나머지는 참고 전략
   /* ---------- 전략별 실제 성과: 매수 순번에 기록된 전략(lot.strat·lot.strats) 기준으로 실현·보유 손익 집계 ---------- */
   function stratLedger(state) {
     const rows = new Map(), reasons = new Map(), fxNow = state.settings.fxNow || 1;
@@ -427,20 +428,20 @@
         const rk = sale.reason || '(미기록)'; if (!reasons.has(rk)) reasons.set(rk, { name: rk, count: 0, pnl: 0, wins: 0 }); const rr = reasons.get(rk); rr.count++; rr.pnl += sale.pnlKRW || 0; if ((sale.pnlKRW || 0) > 0) rr.wins++;
         for (const ln of sale.lines || []) {
           const ss = lotStrats(st.lots.find((l) => l.id === ln.lotId));
-          for (const sv of ss.length ? ss : [null]) { const r = rowOf(sv); r.lines++; r.pnl += ln.pnlKRW; r.cost += ln.costKRW; r.days += ln.days || 0; r.stocks.add(st.id); if (ss.length > 1) r.shared = (r.shared || 0) + 1; // 복수 전략으로 산 매수는 체크한 전략마다 모두 집계(합계가 실제보다 커질 수 있음)
+          for (const sv of [ss[0] || null]) { const r = rowOf(sv); r.lines++; r.pnl += ln.pnlKRW; r.cost += ln.costKRW; r.days += ln.days || 0; r.stocks.add(st.id); // 주 전략(첫째)에만 집계 — 참고 전략은 성과에 넣지 않아 합계가 실제와 같음
             if (ln.pnlKRW > 0) { r.wins++; r.gain += ln.pnlKRW; } else r.loss += -ln.pnlKRW; }
         }
       }
       for (const l of st.lots) {
         const rem = lotRem(st, l); if (!(rem > 0)) continue;
         const ssl = lotStrats(l), c = rem * l.price * (l.fx || 1);
-        for (const sv of ssl.length ? ssl : [null]) { const r = rowOf(sv); r.openCost += c; r.openLots++; r.stocks.add(st.id); if (ssl.length > 1) r.shared = (r.shared || 0) + 1;
+        for (const sv of [ssl[0] || null]) { const r = rowOf(sv); r.openCost += c; r.openLots++; r.stocks.add(st.id);
           if (st.price) { r.openValue += rem * st.price * (st.market === 'US' ? fxNow : 1); r.openPriced += c; }
           if (!r.first || l.date < r.first) r.first = l.date; }
       }
     }
     const list = [...rows.values()].map((r) => Object.assign(r, { ret: r.cost > 0 ? r.pnl / r.cost : null, winRate: r.lines ? r.wins / r.lines : null, avgDays: r.lines ? r.days / r.lines : null, pf: r.loss > 0 ? r.gain / r.loss : (r.gain > 0 ? Infinity : null), unrl: r.openPriced > 0 ? r.openValue - r.openPriced : null, unrlRet: r.openPriced > 0 ? r.openValue / r.openPriced - 1 : null })).sort((a, b) => b.pnl - a.pnl);
-    return { rows: list, reasons: [...reasons.values()].sort((a, b) => b.pnl - a.pnl), shared: list.some((r) => r.shared > 0) };
+    return { rows: list, reasons: [...reasons.values()].sort((a, b) => b.pnl - a.pnl), shared: false };
   }
 
   /* ---------- 손익 리포트 ---------- */
@@ -841,7 +842,7 @@
     DEFAULT_SETTINGS, uid, todayStr, num, isBlank, daysBetween, fmtNum, fmtMoney, fmtPct, curOf, ratesOf,
     newState, normalizeState, newStock, lotSold, lotRem, lotFeePerShare, addLot, addStrat, updateLot, deleteLot,
     mergeLots, unmergeLot, splitLot, stockSummary, lotView, computeSale, allocate, remainingAfter,
-    recordSale, isClosed, lotStrats, krTick, roundTick, SALE_REASONS, stratLedger, pnlReport, orderedList, layoutMove, layoutMoveBlock, layoutMoveGroupStep, layoutGroupSpan, layoutAddGroup, layoutRename, layoutRemoveGroup, avgCalc, qtyForTarget, breakEvenPrice, autoBuyFee,
+    recordSale, isClosed, lotStrats, lotMain, krTick, roundTick, SALE_REASONS, stratLedger, pnlReport, orderedList, layoutMove, layoutMoveBlock, layoutMoveGroupStep, layoutGroupSpan, layoutAddGroup, layoutRename, layoutRemoveGroup, avgCalc, qtyForTarget, breakEvenPrice, autoBuyFee,
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

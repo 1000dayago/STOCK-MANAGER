@@ -429,6 +429,14 @@ t('전략별 실제 성과 장부: 순번의 전략 기준 집계, 승률·손�
   assert.equal(N.lines, 1); assert.equal(B1.lines, 0); assert.equal(B1.openLots, 1); assert.equal(Math.round(B1.unrl), 300); assert.ok(Math.abs(B1.unrlRet - 0.3) < 1e-9);
   assert.deepEqual(L.reasons.map((x) => x.name).sort(), ['(미기록)', '목표 도달', '손절'].sort()); assert.ok(SM.SALE_REASONS.includes('손절'));
 });
+t('주 전략: 여러 전략으로 산 순번은 첫째(주 전략)에만 성과 집계, 참고 전략은 집계 안 함', () => {
+  const stt = SM.newState(); const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); stt.stocks.push(st);
+  const a = SM.addLot(st, { date: '2025-03-03', qty: 10, price: 100, strats: [{ id: 'm', name: '주' }, { id: 'r', name: '참고' }] }, stt.settings);
+  assert.equal(SM.lotMain(a).id, 'm'); assert.equal(SM.lotStrats(a).length, 2); assert.equal(SM.lotMain({}), null);
+  SM.recordSale(st, SM.computeSale(st, [{ lotId: a.id, qty: 5 }], { date: '2025-03-13', price: 120, fx: 1 }, stt.settings));
+  const L = SM.stratLedger(stt), M = L.rows.find((r) => r.key === 'm');
+  assert.equal(M.lines, 1); assert.equal(M.openLots, 1); assert.ok(!L.rows.some((r) => r.key === 'r')); assert.equal(L.shared, false);
+});
 t('포트폴리오 백테스트: 자금·동시 보유 종목 수·종목당 한도로 순번을 건너뜀, 손익·MDD 계산', () => {
   const d = Array.from({ length: 10 }, (_, i) => `2025-01-${String(i + 1).padStart(2, '0')}`);
   const mkData = (c) => ({ d, o: c, h: c, l: c, c, v: c.map(() => 1) });

@@ -2065,3 +2065,13 @@ label.px { white-space: nowrap; flex: none; }
 .tag.hwtu { background: color-mix(in srgb, var(--up) 12%, transparent); color: var(--up); } .tag.hwtd { background: color-mix(in srgb, var(--down) 12%, transparent); color: var(--down); }
 .hwempty { font-size: 13px; margin: 4px 0 10px; }
 .hwwr { grid-template-columns: minmax(0, 1fr) auto 56px; } .hwwr > span:last-child { text-align: right; font-weight: 600; }
+
+/* v1.177 예상가 접기 · 주 전략 */
+.pxtog { border: 0; background: transparent; color: var(--muted, #777); cursor: pointer; padding: 0 4px; font-size: 12px; line-height: 1; vertical-align: middle; transition: transform .15s; }
+.pxinfo .pxmore { display: none; }
+body.pxopen .pxinfo .pxmore { display: block; }
+body.pxopen .pxtog { transform: rotate(180deg); }
+.stratrow { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.stratrow .stratchk { flex: 1; min-width: 0; }
+.stratmain { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted, #777); white-space: nowrap; cursor: pointer; }
+.stratmain:has(input:checked) { color: var(--accent, #2563eb); font-weight: 600; }
