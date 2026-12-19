@@ -1957,7 +1957,11 @@ body:not(.ios-sim) { background: linear-gradient(180deg, #fff1de 0, var(--bg) 24
   body[data-view=stocks] main > .stkside { grid-column: 1; grid-row: 3 / span 40; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; scrollbar-width: thin; }
   .stkside .pcside { display: block; }
   .stkside .hheld [data-act=heldToggle] { display: none; }
-  .stkside .hlist.hheld .hhead, .stkside .hlist.hheld .hrow { grid-template-columns: minmax(110px, 1.5fr) 78px 100px 48px 112px; gap: 8px; }
+  .stkside .hlist.hheld .hhead, .stkside .hlist.hheld .hrow { grid-template-columns: minmax(92px, 1.5fr) minmax(62px, .8fr) minmax(82px, 1fr) 42px minmax(84px, 1fr); gap: 6px; }
+  .stkside .hlist.hheld .hrow { padding: 7px 8px; } .stkside .hlist.hheld .hrow .hx { font-size: 13px; white-space: nowrap; letter-spacing: -.2px; } .stkside .hlist.hheld .hrow > * { min-width: 0; }
+  .stkside .hlist.hheld .hrow .hn b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stkside .wrow { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "wn wg" "wp wv"; }
+  .stkside .wrow .wt { display: none; } .stkside .wl .sec-tools { flex-wrap: wrap; justify-content: flex-end; }
   .stkside .hlist.hheld .hq, .stkside .hlist.hheld .ha, .stkside .hlist.hheld .hhead > span:nth-child(2), .stkside .hlist.hheld .hhead > span:nth-child(3) { display: none !important; }
   .stkside .hlist.hheld .hrow .hn .hsc { display: block; margin: 2px 0 0; width: fit-content; }
   .stkside .hlist.hheld .hrow .hr { flex-direction: column; align-items: flex-end; gap: 0; }

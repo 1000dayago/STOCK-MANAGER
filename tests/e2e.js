@@ -1192,7 +1192,8 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.waitForSelector('canvas.stockchart', { timeout: 10000 }); await page.waitForFunction((d) => document.querySelector('#chartRead').textContent.includes(d), F.last);
     const painted = await page.evaluate(() => { const c = document.querySelector('canvas.stockchart'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n / (d.length / 4); });
     await page.waitForFunction(() => document.querySelector('canvas.stockchart').clientHeight > 500, null, { timeout: 8000 }).catch(() => {}); // 수급·영업이익 패널은 자료를 읽은 뒤 붙음
-    ok('차트가 그려지고 수급·거래량 패널 포함(높이)', painted > 0.05 && (await page.$eval('canvas.stockchart', (c) => c.clientHeight)) > 500, [painted, await page.$eval('canvas.stockchart', (c) => c.clientHeight)]);
+    { let ch = 0; for (let t = 0; t < 20 && ch <= 500; t++) { ch = await page.$eval('canvas.stockchart', (c) => c.clientHeight).catch(() => 0); if (ch <= 500) await page.waitForTimeout(200); } // 차트가 다시 그려지는 순간엔 잠깐 0일 수 있어 몇 번 잼
+    ok('차트가 그려지고 수급·거래량 패널 포함(높이)', painted > 0.05 && ch > 500, [painted, ch]); }
     const read0 = await page.textContent('#chartRead'); ok('수급(외국인·기관·개인) 값과 누적 표시', /외국인/.test(read0) && /기관/.test(read0) && /개인/.test(read0) && /누적/.test(read0));
     await page.click('[data-act=chartTf][data-v=W]'); await page.click('[data-act=chartMonths][data-v="0"]'); await page.waitForTimeout(150); ok('주봉·전체 기간 전환', (await page.$eval('[data-act=chartTf][data-v=W]', (b) => b.classList.contains('on'))) === true);
     await page.click('[data-act=chartTf][data-v=D]'); await page.click('[data-act=chartMonths][data-v="6"]');
@@ -1574,7 +1575,8 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.evaluate(() => { const S = SM.app.getState(); SM.app.handlers.goStock({ dataset: { id: S.stocks[0].id } }); }); await page.waitForTimeout(150);
     const id0 = await page.evaluate(() => SM.app.ui.stockId); await page.keyboard.press('KeyJ'); await page.waitForTimeout(150); const id1 = await page.evaluate(() => SM.app.ui.stockId);
     await page.keyboard.press('KeyK'); await page.waitForTimeout(150); ok('J/K: 다음·이전 종목', id1 !== id0 && (await page.evaluate(() => SM.app.ui.stockId)) === id0, [id0, id1]);
-    await page.keyboard.press('KeyB'); await page.waitForTimeout(150); ok('B: 매수 기록 창', !!(await page.$('.modal'))); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+    await page.keyboard.press('KeyB'); await page.waitForTimeout(150); ok('B: 매수 기록 창 · 수량 칸부터 입력', !!(await page.$('.modal')) && (await page.evaluate(() => document.activeElement && document.activeElement.name)) === 'qty'); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+    await page.keyboard.press('KeyS'); await page.waitForTimeout(150); ok('S: 매도 창 · 총 매도 수량 칸부터', (await page.evaluate(() => document.activeElement && document.activeElement.id)) === 'sTotal'); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
     await page.keyboard.press('KeyC'); await page.waitForSelector('canvas.stockchart'); await page.waitForFunction(() => SM.app._chart() && SM.app._chart().state.bars, null, { timeout: 8000 });
     const c0 = await page.evaluate(() => ({ end: SM.app._chart().state.end, count: SM.app._chart().state.count, tab: SM.app.ui.dTab }));
     await page.keyboard.press('ArrowLeft'); await page.keyboard.press('Equal'); await page.waitForTimeout(100);
@@ -1599,6 +1601,10 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await go(page, 'settings', { setTab: 'tools' }); await page.click('#keysCard [data-act=keysReset]'); await page.waitForTimeout(100);
     await page.click('#keysCard [data-change=keysOn]'); await page.waitForTimeout(50); await page.mouse.click(5, 300); await page.keyboard.press('Digit1'); await page.waitForTimeout(100);
     ok('기본값으로 · 단축키 끄기', await page.evaluate(() => SM.app._keys().map.buy === 'KeyB' && SM.app._keys().on === false && SM.app.ui.view === 'settings'));
+    await page.setViewportSize({ width: 1600, height: 900 }); await page.evaluate(() => { const A = SM.app, S = A.getState(); S.stocks[0].name = '아주긴이름의대한항공주식회사'; S.stocks.forEach((x) => SM.setPrice(x, 1234567)); A.save(); }); await go(page, 'stocks', { stockTab: 'held' }); await page.waitForTimeout(300);
+    ok('PC 1600px: 왼쪽 보유 표 칸이 잘리지 않음(평가손익까지 보임)', await page.evaluate(() => { const rows = [...document.querySelectorAll('.stkside .hheld .hrow')]; return rows.length >= 2 && rows.every((r) => { const rr = r.getBoundingClientRect(), last = r.querySelector('.hr').getBoundingClientRect(); return r.scrollWidth <= r.clientWidth + 1 && last.right <= rr.right + 1; }); }));
+    await page.evaluate(() => { const A = SM.app, S = A.getState(), w = SM.newStock({ name: '산일전기', code: '062040', market: 'KR' }); w.watch = true; S.stocks.push(w); A.save(); A.ui.stockTab = 'watch'; A.ui.stockId = w.id; A.render(); }); await page.waitForTimeout(300);
+    ok('PC 넓은 화면: 관심 종목도 왼쪽 목록 · 오른쪽 상세 2열', await page.evaluate(() => { const L = document.querySelector('main > .stkside .wl'), D = document.querySelector('.dbar') || document.querySelector('.stockhead'); if (!L || !D) return false; const a = L.getBoundingClientRect(), b = D.getBoundingClientRect(); return a.right <= b.left + 2 && Math.abs(a.top - b.top) < 400; }));
     ok('21) 오류 없음', errs.length === 0, errs); await ctx.close(); }
   await browser.close(); srv.close();
   console.log(`\n${pass} passed${fail ? ', ' + fail + ' failed' : ''}`);

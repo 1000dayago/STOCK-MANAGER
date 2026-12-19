@@ -52,8 +52,8 @@
     r.innerHTML = `<div class="overlay"><div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true"><form id="mform" autocomplete="off">${html}</form></div></div>`;
     modalSubmit = onSubmit;
     if (A.compactHints) A.compactHints(r);
-    const f = r.querySelector('input:not([type=hidden]):not([type=checkbox]),select');
-    if (f && !wide) f.focus();
+    const af = r.querySelector('[data-autofocus]'), f = af || r.querySelector('input:not([type=hidden]):not([type=checkbox]),select');
+    if (f && (!wide || (af && typeof matchMedia !== 'undefined' && matchMedia('(hover: hover)').matches))) { f.focus(); if (af && af.select) af.select(); } // 매수·매도 창은 수량 칸부터(날짜는 보통 오늘)
   }
   function closeModal() { document.getElementById('modal-root').innerHTML = ''; modalSubmit = null; A.sell = null; A.lotPrev = null; }
   Object.assign(A, { toast, openModal, closeModal });
@@ -336,7 +336,7 @@
     if (!isTemp && (!st || !G.includes(st))) { st = G[0] || null; ui.stockId = st ? st.id : null; }
     let h = segHtml(isTemp ? 'find' : group);
     if (isTemp) h += `<div class="tempbar"><button class="btn sm" data-act="stockTab" data-v="find">‹ 검색</button><span class="muted">미리보기 · 아직 내 종목이 아닙니다(저장 안 됨)</span></div>`;
-    else if (group === 'watch') h += A.watchList(G);
+    else if (group === 'watch') h += `<div class="stkside">${A.watchList(G)}</div>`; // 넓은 화면: 왼쪽 목록 · 오른쪽 상세(보유와 같은 배치)
     else if (group === 'sold') {
       const rows = G.map((st2) => { const tot = (st2.sales || []).reduce((a, x) => ({ p: a.p + (x.pnlKRW || 0), c: a.c + (x.costKRW || 0) }), { p: 0, c: 0 }), r = tot.c > 0 ? tot.p / tot.c : null, last = (st2.sales || []).map((x) => x.date).sort().pop() || ''; return `<button type="button" class="hrow ${st2.id === ui.stockId ? 'on' : ''}" data-act="tab" data-id="${st2.id}"><span class="hn"><b>${esc(st2.name)}</b><small class="muted"> ${esc(String(st2.code || ''))} · ${esc(fd(last))} 청산</small></span><span class="hp ${cls(tot.p)}">${fmtMoney(tot.p, 'KRW')}</span><span class="hr ${cls(r)}">${r != null ? fmtPct(r) : '-'}</span></button>`; });
       h += `<section class="card hlist"><div class="sec-h"><h2>청산한 종목 <span class="count">${G.length}</span></h2></div><p class="hint keep">전량 매도한 종목입니다. 기록은 그대로 남아 있고 손익 화면의 수익률에 계속 반영됩니다. 다시 사면 보유로 돌아갑니다.</p><div class="hhead"><span>종목</span><span>실현손익</span><span>수익률</span></div><div class="hrows">${rows.join('')}</div></section>`;
@@ -621,7 +621,7 @@
       ${opt.hint ? `<p class="hint warn">${esc(opt.hint)}</p>` : ''}
       <div class="grid2"><label>매수일<input type="date" name="date" value="${lot ? lot.date : (pf.date || todayStr())}" required></label>
       <label>매수가 (${cur})${!lot && !pf.price && st.price ? ' <small class="muted">현재가 자동 입력 · 수정 가능</small>' : ''}<input name="price" value="${lot ? lot.price : (pf.price || st.price || '')}" inputmode="decimal" required></label>
-      <label>수량(주) <small class="muted">입력하면 총금액 계산</small><input name="qty" value="${lot ? lot.qty : (pf.qty || '')}" inputmode="decimal" required></label>
+      <label>수량(주) <small class="muted">입력하면 총금액 계산</small><input name="qty" value="${lot ? lot.qty : (pf.qty || '')}" inputmode="decimal" required data-autofocus></label>
       <label class="amtrow">금액 (${cur}) <small class="muted">입력하면 수량 자동 계산</small><input name="amount" inputmode="decimal" placeholder="예: ${us ? '1000' : '1000000'}"></label>
       ${us ? `<label>매수 환율 (원/$)<input name="fx" value="${lot ? lot.fx : state.settings.fxNow}" inputmode="decimal"></label>` : ''}
       <label>매수 수수료 (${cur})<input name="fee" value="${lot ? lot.fee : ''}" inputmode="decimal" placeholder="비우면 설정 요율로 자동"></label>
@@ -707,7 +707,7 @@
         <label>세금(거래세)<input id="sTax" inputmode="decimal" placeholder="비우면 자동"></label></div>
       <div class="holdline" id="sHold"></div>
       <div class="box"><b>N주를 한 번에 배분</b> <span class="muted">(그 뒤 개별 수량을 직접 고칠 수 있습니다)</span>
-        <div class="row gap wrap"><input id="sTotal" class="inp" inputmode="decimal" placeholder="총 매도 수량" style="max-width:130px"><input id="sAmt" class="inp" inputmode="decimal" placeholder="또는 금액(원/달러)" style="max-width:150px">
+        <div class="row gap wrap"><input id="sTotal" class="inp" inputmode="decimal" placeholder="총 매도 수량" data-autofocus style="max-width:130px"><input id="sAmt" class="inp" inputmode="decimal" placeholder="또는 금액(원/달러)" style="max-width:150px">
         <select id="sStrat" class="inp"><option value="fifo">먼저 산 순번부터</option><option value="high">매수가 높은 순번부터</option><option value="low">매수가 낮은 순번부터</option><option value="pro">평단 비례(모든 순번에서 고르게)</option></select>
         <button class="btn" type="button" data-act="sellFill">자동 배분</button><button class="btn" type="button" data-act="sellAll">전량</button></div></div>
       <div class="tablewrap"><table class="sell"><thead><tr><th></th><th>순번</th><th>매수가</th><th>잔여</th><th>매도 수량</th><th>순번별 손익(원)</th><th>수익률</th></tr></thead><tbody>
