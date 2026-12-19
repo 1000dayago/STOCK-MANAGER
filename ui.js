@@ -538,7 +538,7 @@
       <span class="lqty">${done ? '<span class="muted">매도완료</span>' : `<b>${qn(v.rem)}주</b>${v.rem !== l.qty ? `<small class="muted">/${qn(l.qty)}</small>` : ''}`} <span class="muted">@${fmtNum(l.price, us ? 2 : 0)}</span></span>
       <span class="lret">${chip}</span><span class="lpnl">${pnl}</span>
       <span class="acts">${acts}</span>
-      <div class="ldet">${SM.lotStrats(l).length ? `${SM.lotStrats(l).length > 1 ? '주 전략' : '전략'} ${SM.lotStrats(l).map((x, k) => `${k === 1 ? ' · 참고 ' : k > 1 ? ', ' : ''}<b>${esc(x.name)}</b>${x.cycle ? ' (사이클 ' + esc(x.cycle) + ')' : ''}`).join('')} · ` : ''}수수료 ${fmtMoney(l.fee, cur)} · 수수료 포함 단가 ${fmtMoney(l.price + SM.lotFeePerShare(l), cur)}${us ? ` · 매수환율 ${fmtNum(l.fx, 2)}${!done && v.ret != null ? ` · 달러 기준 ${fmtPct(v.ret)}` : ''}` : ''}${l.note ? ` · ${esc(l.note)}` : ''}${(l.why || []).length ? `<div class="lwhy"><b>매수 사유(자동)</b>${l.why.map((w) => `<div>· <b>${esc(w.name)}</b>: ${esc(w.text)}${w.asOf ? ` <small class="muted">(${esc(w.asOf)} 종가 기준)</small>` : ''}</div>`).join('')}</div>` : ''}${has ? `<div class="nprev">${esc(state.noteIdx[key].t)}</div>` : ''}</div>
+      <div class="ldet">${SM.lotStrats(l).length ? `${SM.lotStrats(l).length > 1 ? '주 전략' : '전략'} ${SM.lotStrats(l).map((x, k) => `${k === 1 ? ' · 참고 ' : k > 1 ? ', ' : ''}<b>${esc(x.name)}</b>${x.cycle ? ' (사이클 ' + esc(x.cycle) + ')' : ''}${x.ver ? (() => { const q = (st.strats || []).find((s2) => (x.id ? s2.id === x.id : s2.name === x.name)), now = q && q.cfg ? SM.cfgVer(q.cfg) : ''; return ` <small class="muted" title="살 때의 전략 설정 버전(지문). 설정을 고치면 달라집니다">v${esc(x.ver.slice(0, 6))}${now && now !== x.ver ? ' · 지금 설정과 다름' : ''}</small>`; })() : ''}`).join('')} · ` : ''}수수료 ${fmtMoney(l.fee, cur)} · 수수료 포함 단가 ${fmtMoney(l.price + SM.lotFeePerShare(l), cur)}${us ? ` · 매수환율 ${fmtNum(l.fx, 2)}${!done && v.ret != null ? ` · 달러 기준 ${fmtPct(v.ret)}` : ''}` : ''}${l.note ? ` · ${esc(l.note)}` : ''}${(l.why || []).length ? `<div class="lwhy"><b>매수 사유(자동)</b>${l.why.map((w) => `<div>· <b>${esc(w.name)}</b>: ${esc(w.text)}${w.asOf ? ` <small class="muted">(${esc(w.asOf)} 종가 기준)</small>` : ''}</div>`).join('')}</div>` : ''}${has ? `<div class="nprev">${esc(state.noteIdx[key].t)}</div>` : ''}</div>
     </div>`;
   }
 
@@ -691,7 +691,10 @@
           if (v.startsWith('r:')) { const q = (st.strats || []).find((x) => x.id === v.slice(2)); if (q) sr = { id: q.id, name: q.name }; }
           else if (v.startsWith('n:')) { const q = (st.strats || []).find((x) => !x.id && x.name === v.slice(2)); if (q) sr = { id: '', name: q.name }; }
           else if (v.startsWith('s:')) { const sv = (state.strategies || []).find((x) => x.id === v.slice(2)); if (sv && A.attachSavedStrategy) sr = A.attachSavedStrategy(st, sv); }
-          if (sr) list.push({ id: sr.id || '', name: sr.name, cycle: '' }); }
+          if (sr) { // 그때의 전략 설정 버전(지문) — 수정할 때는 처음 기록한 버전을 유지
+            const prev = lot ? SM.lotStrats(lot).find((x) => (sr.id ? x.id === sr.id : !x.id && x.name === sr.name)) : null, qc = (st.strats || []).find((x) => (sr.id ? x.id === sr.id : !x.id && x.name === sr.name));
+            const ver = prev && prev.ver ? prev.ver : (qc && qc.cfg ? SM.cfgVerKeep(state, qc.cfg) : '');
+            list.push(Object.assign({ id: sr.id || '', name: sr.name, cycle: '' }, ver ? { ver } : {})); } }
         if (list.length) { saved.strat = list[0]; if (list.length > 1) saved.strats = list; else delete saved.strats; } else if (lot) { delete saved.strat; delete saved.strats; } // 체크한 전략 전체를 저장(첫째 = 주 전략, 나머지 = 참고)
       }
       if (opt.sig && !lot && !paper) saved.sig = { px: Number(opt.sig.px) || 0, date: String(opt.sig.date || ''), sid: String(opt.sig.sid || ''), sids: Array.isArray(opt.sig.sids) ? opt.sig.sids.map(String) : undefined }; // 신호 종가·날짜·전략(체결 품질 비교용)
@@ -939,7 +942,7 @@
       <p class="hint warn">단순 추정입니다 (연간 해외주식 실현손익 합계 − 공제 ${fmtMoney(state.settings.us.deduction, 'KRW')}, 세율 ${state.settings.us.taxRate}%). 실제 신고는 증권사 자료와 세법 기준을 따르세요.</p></section>` : ''}
       ${stockTotalsHtml(f)}${tradeListHtml(f)}
       <section class="card"><h2>평가 손익 <small class="muted">보유 중</small></h2>${unrlRows ? `<div class="slist">${unrlRows}</div><div class="totline"><span>합계 <small class="muted">(현재가 입력된 종목)</small></span><b>${money(unrlTot, 'KRW')}</b></div>` : '<p class="muted">보유 중인 종목이 없습니다.</p>'}
-      <p class="hint">평가손익은 아직 확정되지 않은 값이며 매도 수수료·세금은 반영되지 않았습니다. 실현손익과 합치지 않고 따로 보는 것을 권합니다.</p></section>${ledgerHtml()}${qualityHtml()}`;
+      <p class="hint">평가손익은 아직 확정되지 않은 값이며 매도 수수료·세금은 반영되지 않았습니다. 실현손익과 합치지 않고 따로 보는 것을 권합니다.</p></section>${ledgerHtml()}${qualityHtml()}${A.sigLogHtml ? A.sigLogHtml() : ''}`;
   };
   A.afterRender.pnl = function () {
     if (A.fillLedgerBt) A.fillLedgerBt();

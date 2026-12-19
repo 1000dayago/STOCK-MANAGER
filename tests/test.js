@@ -437,6 +437,26 @@ t('주 전략: 여러 전략으로 산 순번은 첫째(주 전략)에만 성과
   const L = SM.stratLedger(stt), M = L.rows.find((r) => r.key === 'm');
   assert.equal(M.lines, 1); assert.equal(M.openLots, 1); assert.ok(!L.rows.some((r) => r.key === 'r')); assert.equal(L.shared, false);
 });
+t('자동매매 준비: 전략 설정 버전(지문)·신호 기록·따름/체결 차이/신호 없는 매수 집계', () => {
+  const c1 = { qty: 5, entries: { mode: 'AND', conds: [{ type: 'vol', n: 3 }] }, from: '2025-01-01', to: '' }, c2 = { entries: { conds: [{ n: 3, type: 'vol' }], mode: 'AND' }, qty: 5, from: '', to: '2025-12-31' };
+  assert.equal(SM.cfgVer(c1), SM.cfgVer(c2)); assert.match(SM.cfgVer(c1), /^[0-9a-f]{8}$/); assert.notEqual(SM.cfgVer(c1), SM.cfgVer(Object.assign({}, c1, { qty: 6 }))); assert.equal(SM.cfgVer(null), '');
+  const stt = SM.newState(); const v = SM.cfgVerKeep(stt, c1); assert.equal(v, SM.cfgVer(c1)); assert.equal(stt.cfgVers[v].cfg.qty, 5); assert.ok(!('from' in stt.cfgVers[v].cfg));
+  const st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); stt.stocks.push(st);
+  assert.equal(SM.sigLogAdd(stt, '2025-03-03', [{ code: '005930', sid: 's1', px: 100, qty: 3, ver: v }, { code: '000660', sid: 's1', px: 50, qty: 1 }], [{ code: '005930', sid: 's2', px: 100, qty: 3 }]), true);
+  assert.equal(SM.sigLogAdd(stt, '2025-03-03', [{ code: '005930', sid: 's1', px: 100, qty: 3, ver: v }, { code: '000660', sid: 's1', px: 50, qty: 1 }], [{ code: '005930', sid: 's2', px: 100, qty: 3 }]), false); // 같은 내용은 다시 저장 안 함
+  assert.equal(SM.sigLogAdd(stt, 'bad', [{ code: 'x' }], []), false);
+  SM.addLot(st, { date: '2025-03-04', qty: 3, price: 101, strats: [{ id: 's1', name: '전략1', ver: v }] }, stt.settings); // 신호 따라 산 매수(+1%)
+  SM.addLot(st, { date: '2025-02-01', qty: 1, price: 90 }, stt.settings); // 기록 시작 전 매수: 집계 안 함
+  SM.addLot(st, { date: '2025-03-05', qty: 1, price: 95 }, stt.settings); // 신호 창 안이라 ‘따름’에 묶임
+  SM.sigLogAdd(stt, '2025-03-20', [], [{ code: '005930', sid: 's2', px: 110, qty: 1 }]);
+  SM.addLot(st, { date: '2025-03-25', qty: 1, price: 99 }, stt.settings); // 신호 없이 산 매수
+  const R = SM.sigLogReport(stt);
+  assert.equal(R.days, 2); assert.equal(R.buys, 2); assert.equal(R.followed, 1); assert.ok(Math.abs(R.slip - 0.01) < 1e-9); assert.equal(R.sells, 2); assert.equal(R.sold, 0);
+  assert.equal(R.manual.length, 1); assert.equal(R.manual[0].date, '2025-03-25');
+  const s1 = R.bySid.find((r) => r.sid === 's1'); assert.equal(s1.buys, 2); assert.equal(s1.followed, 1); assert.equal(s1.same, 1);
+  const n = SM.normalizeState(JSON.parse(JSON.stringify(stt))); assert.equal(Object.keys(n.sigLog.days).length, 2); assert.ok(n.cfgVers[v]); assert.equal(n.stocks[0].lots[0].strat.ver, v);
+  for (let i = 0; i < 260; i++) SM.sigLogAdd(stt, `2030-01-${String(i).padStart(3, '0')}`.replace(/-(\d{3})$/, (m, d) => '-' + String(1 + (i % 28)).padStart(2, '0')) , [{ code: 'Z' + i, sid: 's', px: 1, qty: 1 }], []);
+});
 t('포트폴리오 백테스트: 자금·동시 보유 종목 수·종목당 한도로 순번을 건너뜀, 손익·MDD 계산', () => {
   const d = Array.from({ length: 10 }, (_, i) => `2025-01-${String(i + 1).padStart(2, '0')}`);
   const mkData = (c) => ({ d, o: c, h: c, l: c, c, v: c.map(() => 1) });

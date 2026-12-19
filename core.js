@@ -102,6 +102,8 @@
     const pos = (v, d) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : d; }; // 전략 따라하기(시작일부터 한 계좌로 시뮬레이션해 내일 주문을 만듦), 최대 3개
     s.follows = (Array.isArray(obj.follows) ? obj.follows : []).filter((f) => f && typeof f === 'object' && typeof f.sid === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(String(f.start || ''))).slice(0, 3).map((f) => ({ id: String(f.id || uid()), sid: f.sid, start: f.start, capital: pos(f.capital, 10000000), maxStocks: Math.floor(pos(f.maxStocks, 10)), perStock: pos(f.perStock, 3000000), qty: pos(f.qty, 1000000), created: f.created || 0 }));
     s.noteIdx = obj.noteIdx && typeof obj.noteIdx === 'object' ? obj.noteIdx : {};
+    s.cfgVers = {}; if (obj.cfgVers && typeof obj.cfgVers === 'object') for (const [k, v] of Object.entries(obj.cfgVers)) if (/^[0-9a-f]{8}$/.test(k) && v && typeof v === 'object' && v.cfg && typeof v.cfg === 'object') s.cfgVers[k] = { at: String(v.at || ''), cfg: v.cfg }; // 전략 설정 버전 사본
+    s.sigLog = { days: {} }; if (obj.sigLog && obj.sigLog.days && typeof obj.sigLog.days === 'object') for (const [d, v] of Object.entries(obj.sigLog.days)) if (/^\d{4}-\d{2}-\d{2}$/.test(d) && v && typeof v === 'object') s.sigLog.days[d] = { at: Number(v.at) || 0, b: Array.isArray(v.b) ? v.b.filter(Array.isArray) : [], s: Array.isArray(v.s) ? v.s.filter(Array.isArray) : [] }; // 날마다의 신호 기록
     s.lastBackupAt = obj.lastBackupAt || 0;
     s.stocks = (obj.stocks || []).map((st) =>
       Object.assign({ id: uid(), name: '', code: '', market: 'KR', price: null, priceAt: null, priceSrc: '', lots: [], sales: [], nextNo: 1, events: [], splits: [], dividends: [], watch: false, target: null, watchAt: 0, collect: true, collectSet: false, strats: [], paper: null, plan: [] }, st)
@@ -144,7 +146,7 @@
       id: uid(), no: stock.nextNo++, date: f.date || todayStr(), qty, price,
       fx: stock.market === 'US' ? num(f.fx, settings.fxNow) : 1, fee, note: f.note || '',
     };
-    { const arr = (Array.isArray(f.strats) ? f.strats : f.strat ? [f.strat] : []).filter((x) => x && x.name).map((x) => ({ id: String(x.id || ''), name: String(x.name).slice(0, 80), cycle: String(x.cycle || '') })); if (arr.length) { lot.strat = arr[0]; if (arr.length > 1) lot.strats = arr; } } // 이 매수를 어떤 전략(들)으로 했는지: strat=대표(첫째), strats=체크한 전체(둘 이상일 때)
+    { const arr = (Array.isArray(f.strats) ? f.strats : f.strat ? [f.strat] : []).filter((x) => x && x.name).map((x) => Object.assign({ id: String(x.id || ''), name: String(x.name).slice(0, 80), cycle: String(x.cycle || '') }, /^[0-9a-f]{8}$/.test(String(x.ver || '')) ? { ver: String(x.ver) } : {})); if (arr.length) { lot.strat = arr[0]; if (arr.length > 1) lot.strats = arr; } } // 이 매수를 어떤 전략(들)으로 했는지: strat=대표(첫째), strats=체크한 전체(둘 이상일 때)
     stock.lots.push(lot);
     return lot;
   }
@@ -419,6 +421,52 @@
   // 매수 순번에 기록된 전략 목록(여러 개 체크 저장 = lot.strats, 예전 기록 = lot.strat 하나)
   const lotStrats = (lot) => (lot && Array.isArray(lot.strats) && lot.strats.length ? lot.strats : lot && lot.strat ? [lot.strat] : []);
   const lotMain = (lot) => lotStrats(lot)[0] || null; // 주 전략(첫째) = 성과 집계·매도 신호 기준. 나머지는 참고 전략
+  /* ---------- 자동매매 준비(0단계): 전략 설정 버전 · 날마다의 신호 기록 ---------- */
+  const stableStr = (v) => (Array.isArray(v) ? '[' + v.map(stableStr).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ':' + stableStr(v[k])).join(',') + '}' : JSON.stringify(v === undefined ? null : v));
+  const cfgBody = (cfg) => { const c = JSON.parse(JSON.stringify(cfg)); delete c.from; delete c.to; return c; }; // 시험 기간(from·to)은 버전에 넣지 않음
+  // 설정의 지문(8자리): 조건·수량·매도 규칙 중 하나라도 바뀌면 달라짐
+  function cfgVer(cfg) { if (!cfg || typeof cfg !== 'object') return ''; const s = stableStr(cfgBody(cfg)); let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, '0'); }
+  // 지문을 돌려주고, 처음 보는 버전이면 설정 사본을 state.cfgVers 에 보관(나중에 “그때 어떤 설정이었는지” 복원용)
+  function cfgVerKeep(state, cfg) { const v = cfgVer(cfg); if (!v) return ''; if (!state.cfgVers || typeof state.cfgVers !== 'object') state.cfgVers = {}; if (!state.cfgVers[v]) state.cfgVers[v] = { at: todayStr(), cfg: cfgBody(cfg) }; return v; }
+  const SIG_DAYS = 250, SIG_MAX = 60; // 최근 250거래일, 하루 매수·매도 각 60건까지(동기화 문서 크기 보호)
+  // 하루치 신호 기록(같은 날은 마지막 계산으로 덮어씀). buys/sells: [{code, sid, px, qty, ver}]. 바뀌었으면 true
+  function sigLogAdd(state, date, buys, sells) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return false;
+    if (!state.sigLog || typeof state.sigLog !== 'object' || !state.sigLog.days) state.sigLog = { days: {} };
+    const row = (x) => [String(x.code || '').trim(), String(x.sid || ''), Number(x.px) || 0, Number(x.qty) || 0, String(x.ver || '')];
+    const b = (buys || []).filter((x) => x && x.code).slice(0, SIG_MAX).map(row), s = (sells || []).filter((x) => x && x.code).slice(0, SIG_MAX).map(row);
+    const days = state.sigLog.days, old = days[date];
+    if (!b.length && !s.length && !old) return false;
+    if (old && JSON.stringify(old.b) === JSON.stringify(b) && JSON.stringify(old.s) === JSON.stringify(s)) return false;
+    days[date] = { at: Date.now(), b, s };
+    const ks = Object.keys(days).sort(); while (ks.length > SIG_DAYS) delete days[ks.shift()];
+    return true;
+  }
+  // 신호 기록 ↔ 실제 매매 맞춰 보기: 신호 다음 날~win일 안에 같은 종목을 샀으면(팔았으면) ‘따름’
+  function sigLogReport(state, opt) {
+    const win = (opt && opt.win) || 7, days = (state.sigLog && state.sigLog.days) || {}, dates = Object.keys(days).sort();
+    const byCode = new Map(); for (const st of state.stocks || []) { const c = String(st.code || '').trim(); if (c) { if (!byCode.has(c)) byCode.set(c, []); byCode.get(c).push(st); } }
+    const inWin = (d0, d) => { const k = daysBetween(d0, d); return k > 0 && k <= win; };
+    const sid = new Map(), get = (k) => { if (!sid.has(k)) sid.set(k, { sid: k, buys: 0, followed: 0, same: 0, slip: 0, slipN: 0, sells: 0, sold: 0 }); return sid.get(k); };
+    const used = new Set(); let nb = 0, fb = 0, ns = 0, fs = 0, slip = 0, slipN = 0;
+    for (const d of dates) {
+      for (const [code, k, px] of days[d].b || []) {
+        const r = get(k); r.buys++; nb++;
+        const lots = (byCode.get(code) || []).flatMap((st) => st.lots || []).filter((l) => inWin(d, l.date)).sort((a, b) => (a.date < b.date ? -1 : 1));
+        if (!lots.length) continue; r.followed++; fb++; lots.forEach((l) => used.add(l.id));
+        const l = lots[0], m = lotMain(l); if (m && m.id === k) r.same++;
+        if (px > 0 && l.price > 0) { const sl = l.price / px - 1; r.slip += sl; r.slipN++; slip += sl; slipN++; }
+      }
+      for (const [code, k] of days[d].s || []) {
+        const r = get(k); r.sells++; ns++;
+        if ((byCode.get(code) || []).some((st) => (st.sales || []).some((x) => inWin(d, x.date)))) { r.sold++; fs++; }
+      }
+    }
+    const first = dates[0] || '', last = dates[dates.length - 1] || '', manual = [];
+    if (first) for (const st of state.stocks || []) for (const l of st.lots || []) if (l.date > first && daysBetween(last, l.date) <= win && !used.has(l.id)) manual.push({ name: st.name, code: st.code, date: l.date, no: l.no });
+    return { days: dates.length, first, last, buys: nb, followed: fb, sells: ns, sold: fs, slip: slipN ? slip / slipN : null, slipN, bySid: [...sid.values()].map((r) => Object.assign(r, { slipAvg: r.slipN ? r.slip / r.slipN : null })).sort((a, b) => b.buys - a.buys), manual };
+  }
+
   /* ---------- 전략별 실제 성과: 매수 순번에 기록된 전략(lot.strat·lot.strats) 기준으로 실현·보유 손익 집계 ---------- */
   function stratLedger(state) {
     const rows = new Map(), reasons = new Map(), fxNow = state.settings.fxNow || 1;
@@ -842,7 +890,7 @@
     DEFAULT_SETTINGS, uid, todayStr, num, isBlank, daysBetween, fmtNum, fmtMoney, fmtPct, curOf, ratesOf,
     newState, normalizeState, newStock, lotSold, lotRem, lotFeePerShare, addLot, addStrat, updateLot, deleteLot,
     mergeLots, unmergeLot, splitLot, stockSummary, lotView, computeSale, allocate, remainingAfter,
-    recordSale, isClosed, lotStrats, lotMain, krTick, roundTick, SALE_REASONS, stratLedger, pnlReport, orderedList, layoutMove, layoutMoveBlock, layoutMoveGroupStep, layoutGroupSpan, layoutAddGroup, layoutRename, layoutRemoveGroup, avgCalc, qtyForTarget, breakEvenPrice, autoBuyFee,
+    recordSale, isClosed, lotStrats, lotMain, cfgVer, cfgVerKeep, sigLogAdd, sigLogReport, krTick, roundTick, SALE_REASONS, stratLedger, pnlReport, orderedList, layoutMove, layoutMoveBlock, layoutMoveGroupStep, layoutGroupSpan, layoutAddGroup, layoutRename, layoutRemoveGroup, avgCalc, qtyForTarget, breakEvenPrice, autoBuyFee,
   });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

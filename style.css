@@ -2075,3 +2075,7 @@ body.pxopen .pxtog { transform: rotate(180deg); }
 .stratrow .stratchk { flex: 1; min-width: 0; }
 .stratmain { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; color: var(--muted, #777); white-space: nowrap; cursor: pointer; }
 .stratmain:has(input:checked) { color: var(--accent, #2563eb); font-weight: 600; }
+
+/* v1.179 신호 기록 */
+.sigtab td, .sigtab th { white-space: nowrap; font-size: 12.5px; }
+#sigLogCard .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }

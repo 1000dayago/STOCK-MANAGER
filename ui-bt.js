@@ -1137,6 +1137,32 @@
     for (const c of codes) { if (c in A.evMap) continue; const ss = st.stocks[c]; if (!ss || !ss.events || !ss.events.ok) { A.evMap[c] = ''; continue; } const j = await SM.data.events(c).catch(() => null), it = ((j && j.items) || []).filter((x) => x.date >= cut).sort((x, y) => (x.date < y.date ? 1 : -1))[0]; A.evMap[c] = it ? `${it.label} ${it.date.slice(5)}` : ''; if (A.evMap[c]) changed = true; }
     if (changed) paintTodo();
   };
+  // 자동매매 준비(0단계): 오늘 계산된 매수·매도 신호를 산 것과 상관없이 날마다 기록(전략 설정 버전 포함, 기기 간 동기화)
+  A.sigLogRecord = (r) => {
+    const S = A.getState(), verOf = (sid) => { const sv = strategies().find((x) => x.id === sid); return sv && sv.cfg ? SM.cfgVerKeep(S, sv.cfg) : ''; };
+    const buys = (r.buys || []).slice().sort((a, b) => !!a.uni - !!b.uni).map((b) => ({ code: b.code, sid: b.sid, px: b.close, qty: b.qty || b.qtyShown, ver: verOf(b.sid) }));
+    const sells = (r.sells || []).map((x) => { const st = S.stocks.find((q) => q.id === x.id); return { code: x.code || (st && st.code), sid: x.sid, px: x.close, qty: x.qty, ver: verOf(x.sid) }; });
+    if (SM.sigLogAdd(S, r.date, buys, sells)) A.save();
+  };
+  A.sigLogHtml = () => {
+    const S = A.getState(), R = SM.sigLogReport(S), pc = (v) => (v == null ? '-' : (v >= 0 ? '+' : '') + (v * 100).toFixed(2) + '%'), rate = (a, b) => (b ? Math.round((a / b) * 100) + '%' : '-');
+    const nm = (k) => { const sv = strategies().find((x) => x.id === k); return sv ? shortName(sv).split(' → ')[0] : (k || '(전략 없음)'); };
+    const head = `<h2>📒 신호 기록 <small class="muted">자동매매 준비 · 산 것과 상관없이 날마다</small></h2>`;
+    if (!R.days) return `<section class="card" id="sigLogCard">${head}<p class="muted">아직 기록이 없습니다. 종목 › 추천의 신호 계산이 돌 때마다 그날의 매수·매도 신호와 전략 설정 버전이 자동으로 쌓입니다.</p></section>`;
+    return `<section class="card" id="sigLogCard">${head}
+      <div class="s2 chips"><span class="chip off">${esc(R.first)} ~ ${esc(R.last)} · ${R.days}일</span><span class="chip neu">매수 신호 ${R.buys}건 · 따라 산 것 ${R.followed}건 (${rate(R.followed, R.buys)})</span><span class="chip neu">매도 신호 ${R.sells}건 · 따라 판 것 ${R.sold}건 (${rate(R.sold, R.sells)})</span><span class="chip ${R.slip != null && R.slip > 0.002 ? 'warnc' : 'off'}">신호 종가 대비 체결 ${pc(R.slip)}${R.slipN ? ` (${R.slipN}건)` : ''}</span><span class="chip off">신호 없이 산 매수 ${R.manual.length}건</span></div>
+      <div class="tablewrap"><table class="cytab sigtab"><thead><tr><th>전략</th><th>매수 신호</th><th>따름</th><th>주 전략 일치</th><th>체결 차이</th><th>매도 신호</th><th>따름</th></tr></thead><tbody>${R.bySid.slice(0, 15).map((r) => `<tr><td>${esc(nm(r.sid))}</td><td>${r.buys}</td><td>${r.followed} <small class="muted">${rate(r.followed, r.buys)}</small></td><td>${r.same}</td><td>${pc(r.slipAvg)}</td><td>${r.sells}</td><td>${r.sold}</td></tr>`).join('')}</tbody></table></div>
+      ${R.manual.length ? `<details class="perfbox"><summary>신호 없이 산 매수 ${R.manual.length}건</summary><div class="muted">${R.manual.slice(0, 30).map((x) => `${esc(x.name)} ${x.no}번 (${esc(x.date)})`).join(' · ')}</div></details>` : ''}
+      <p class="hint keep">‘따름’은 신호 다음 날부터 7일 안에 같은 종목을 실제로 샀거나(팔았거나) 기록한 경우입니다. 따른 비율이 낮은 전략은 자동으로 맡겼을 때 지금 내 성과와 달라질 수 있습니다. 매수 기록에는 그때의 전략 설정 버전(v…)이 함께 남습니다.</p>
+      <div class="btns"><button type="button" class="btn sm" data-act="sigLogExport">${ic('download')}신호·매매 기록 내보내기(JSON)</button></div></section>`;
+  };
+  A.handlers.sigLogExport = () => {
+    const S = A.getState(), lots = [], sales = [];
+    for (const st of S.stocks) { for (const l of st.lots || []) lots.push({ code: st.code, name: st.name, no: l.no, date: l.date, price: l.price, qty: l.qty, strats: SM.lotStrats(l).map((x) => ({ id: x.id, name: x.name, ver: x.ver || '' })), sig: l.sig || null }); for (const x of st.sales || []) sales.push({ code: st.code, name: st.name, date: x.date, price: x.price, qty: x.qty, pnl: x.pnlKRW, reason: x.reason || '', lots: (x.lines || []).map((ln) => ln.lotNo) }); }
+    const data = { app: 'stock-manager', kind: 'signal-log', v: 1, exportedAt: new Date().toISOString(), sigLog: S.sigLog, cfgVers: S.cfgVers, strategies: S.strategies.map((x) => ({ id: x.id, name: x.name, ver: x.cfg ? SM.cfgVer(x.cfg) : '' })), lots, sales };
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })); a.download = `신호기록_${todayStr()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    toast('신호·매매 기록을 내보냈습니다');
+  };
   A.fillTodo = async (force) => {
     const el = document.getElementById('todoCard'); // 홈이 아닌 화면(종목 보드)에서도 계산만 하도록 요소가 없어도 진행
     if (!todo.res || force || Date.now() - todo.at > 300000) {
@@ -1150,6 +1176,7 @@
         const held = new Set(S.stocks.filter((x) => !x.watch && SM.stockSummary(x, S.settings).qty > 0).map((x) => String(x.code || '').trim()));
         r.sheet = SM.buildOrderSheet(r.buys, { budget: S.settings.todoBudget, per: S.settings.todoPer, invested: SM.portfolio(S).costKRW, held });
         r.rawBuys = r.buys; todo.res = r.date ? r : null; todo.at = Date.now();
+        if (todo.res) try { A.sigLogRecord(todo.res); } catch (e) { /* 기록 실패는 화면에 영향 없음 */ }
       } catch (e) { todo.res = null; }
       todo.busy = false;
     } else {

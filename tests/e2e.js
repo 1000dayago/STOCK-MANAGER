@@ -536,6 +536,21 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('백테스트 비교 칸이 채워짐(순번·승률·평균 수익률 또는 데이터 없음)', /승률|데이터 없음/.test(await page.textContent('[data-lbt="seed-k-bb"]')));
         await page.evaluate((ids) => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'); st.sales = st.sales.filter((x) => x.id !== ids.sale); st.lots = st.lots.filter((l) => l.id !== ids.lot); st.strats.length = 0; A.save(); A.ui.view = 'backtest'; A.render(); }, ids);
       }
+      { // 자동매매 준비(0단계): 신호 기록 → 손익 화면의 ‘신호 기록’ 카드, 매수 기록에 전략 설정 버전
+        const sg = await page.evaluate(() => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'), sv = S.strategies.find((x) => x.cfg);
+          A.sigLogRecord({ date: '2026-05-01', buys: [{ code: '003490', name: st.name, close: 100, sid: sv.id, qtyShown: 3 }, { code: '999999', name: '안 산 종목', close: 50, sid: sv.id, qtyShown: 2, uni: true }], sells: [] });
+          const lot = SM.addLot(st, { date: '2026-05-04', qty: 3, price: 102, strats: [{ id: sv.id, name: sv.name, ver: SM.cfgVer(sv.cfg) }] }, S.settings); A.save(); A.ui.view = 'pnl'; A.render();
+          const d = S.sigLog.days['2026-05-01']; return { n: d && d.b.length, ver: d && d.b[0][4], cv: !!S.cfgVers[SM.cfgVer(sv.cfg)], lot: lot.id };
+        });
+        ok('신호 기록: 그날의 매수 신호가 전략 설정 버전과 함께 날짜별로 저장되고 설정 사본도 보관됨', sg.n === 2 && /^[0-9a-f]{8}$/.test(sg.ver) && sg.cv, sg);
+        await page.waitForSelector('#sigLogCard');
+        const tx = await page.textContent('#sigLogCard');
+        ok('손익 화면 ‘신호 기록’ 카드: 매수 신호 2건 중 따라 산 것 1건(50%), 신호 종가 대비 체결 +2.00%', /매수 신호 2건 · 따라 산 것 1건 \(50%\)/.test(tx) && /\+2\.00%/.test(tx), tx.slice(0, 300));
+        const ex = await page.evaluate(async () => { const keep = HTMLAnchorElement.prototype.click; let got = null; HTMLAnchorElement.prototype.click = function () { got = { name: this.download, href: this.href }; };
+          try { SM.app.handlers.sigLogExport(); } finally { HTMLAnchorElement.prototype.click = keep; } if (!got) return null; const j = JSON.parse(await (await fetch(got.href)).text()); return { name: got.name, kind: j.kind, days: Object.keys(j.sigLog.days).length, lots: j.lots.length > 0, vers: Object.keys(j.cfgVers).length > 0 }; });
+        ok('신호·매매 기록 내보내기(JSON): 신호 기록·설정 버전·매수 기록이 한 파일로 나감', ex && /^신호기록_.*\.json$/.test(ex.name) && ex.kind === 'signal-log' && ex.days === 1 && ex.lots && ex.vers, ex);
+        await page.evaluate((id) => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'); st.lots = st.lots.filter((l) => l.id !== id); S.sigLog = { days: {} }; A.save(); A.ui.view = 'backtest'; A.render(); }, sg.lot);
+      }
       { // 시장 국면 조건(코스피·코스닥 지수): 조건 목록에 있고 지수가 있으면 실행됨
         const has = await page.evaluate(() => Object.entries(SM.COND_DEFS).filter(([, d]) => d.group === '시장 국면').map(([k]) => k));
         ok('조건 목록에 “시장 국면” 분류(지수 이동평균 위·아래, 지수 급락)가 있음', has.includes('mkt') && has.includes('mktDd'), has);
