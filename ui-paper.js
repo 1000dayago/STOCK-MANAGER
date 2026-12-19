@@ -57,6 +57,7 @@
       ${spark(a)}
       ${changed ? '<p class="hint keep">전략 설정이 바뀌었습니다. 이 계좌는 <b>시작할 때 설정 그대로</b> 검증합니다(새 설정은 새 계좌로).</p>' : ''}
       ${c ? `<p class="hint keep ${warn ? 'warn' : ''}">같은 기간 백테스트(같은 자금·종목당 한도): <b class="${cls(c.ret)}">${pc(c.ret, 2)}</b> · 가상 계좌 <b class="${cls(sm.ret)}">${pc(sm.ret, 2)}</b>${warn ? ' — <b>백테스트보다 5%p 넘게 나쁨: 과최적화를 의심해 보세요</b>' : sm.days < 20 ? ' (20일 이상 쌓여야 비교가 의미 있음)' : ''}</p>` : ''}
+      ${goHtml(a)}
       <details class="perfbox"><summary>보유·주문·체결 기록</summary>
         ${sm.pos.length ? `<div class="tablewrap"><table class="cytab patab"><thead><tr><th>보유</th><th>수량</th><th>평단</th><th>종가</th><th>수익</th><th>매수일</th></tr></thead><tbody>${sm.pos.map((p) => `<tr><td>${esc(p.name)}</td><td>${fmt(p.qty)}</td><td>${fmt(p.avg)}</td><td>${p.close ? fmt(p.close) : '-'}</td><td class="${cls(p.ret)}">${pc(p.ret)}</td><td>${esc(p.since || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">보유 없음</p>'}
         ${sm.pend.length ? `<p><b>다음 거래일 시가 주문</b> ${sm.pend.map((o) => `<span class="chip ${o.side === 'B' ? 'up' : 'down'}">${o.side === 'B' ? '매수' : '매도'} ${esc(o.name || o.code)} ${fmt(o.qty)}주</span>`).join(' ')}</p>` : ''}
@@ -64,6 +65,30 @@
       </details>
       <div class="btns"><button type="button" class="btn sm" data-act="paCompare" data-id="${esc(a.id)}">같은 기간 백테스트와 비교</button><button type="button" class="btn sm danger" data-act="paDel" data-id="${esc(a.id)}">계좌 삭제</button></div></div>`;
   }
+  // ── 실전 전환 점검표 ──
+  const crit = () => { const S = A.getState(); return SM.goCrit(S.paperAuto && S.paperAuto.crit); };
+  const kospi = () => (SM.market && SM.market.KOSPI) || null;
+  function goHtml(a) {
+    const g = SM.paCheck(a, { univ: lastU && lastU.univ, kospi: kospi(), crit: crit() }), mark = (ok) => (ok === true ? '<span class="gok">✓</span>' : ok === false ? '<span class="gno">✗</span>' : '<span class="gna">–</span>');
+    const verdict = g.pass ? '<p class="hint keep gopass">✅ <b>모든 기준 통과</b> — 실전으로 간다면 <b>소액·승인형</b>으로 시작하고, 가상 계좌는 계속 같이 돌려 차이를 보세요. 가상 체결은 실제보다 유리합니다.</p>'
+      : `<p class="hint keep">아직 실전 전환 전입니다(${g.n}/${g.total}). ✗·– 항목이 채워질 때까지 가상 계좌로 기록을 쌓으세요. – 는 아직 판단할 자료가 없는 항목입니다.</p>`;
+    return `<details class="perfbox gocheck" ${g.pass ? 'open' : ''}><summary>🧭 실전 전환 점검표 <b class="${g.pass ? "gok" : ""}">${g.n}/${g.total} 통과</b></summary>
+      <div class="tablewrap"><table class="cytab gotab"><thead><tr><th></th><th>항목</th><th>지금</th><th>기준</th></tr></thead><tbody>${g.items.map((x) => `<tr title="${esc(x.tip)}"><td>${mark(x.ok)}</td><td>${esc(x.label)}<br><small class="muted">${esc(x.tip)}</small></td><td>${esc(x.val)}${x.extra ? `<br><small class="muted">${esc(x.extra)}</small>` : ''}${x.act && x.ok == null ? `<br><button type="button" class="btn sm" data-act="${x.act}" data-id="${esc(a.id)}">지금 비교</button>` : ''}</td><td><small>${esc(x.goal)}</small></td></tr>`).join('')}</tbody></table></div>
+      ${verdict}<div class="btns"><button type="button" class="btn sm ghost" data-act="goCritEdit">기준 바꾸기</button></div></details>`;
+  }
+  A.paGoCheck = (a) => SM.paCheck(a, { univ: lastU && lastU.univ, kospi: kospi(), crit: crit() });
+  A.handlers.goCritEdit = () => {
+    const c = crit();
+    A.openModal(`<h3>실전 전환 기준</h3><p class="hint keep">모든 가상 계좌에 같은 기준이 적용됩니다. 기준을 느슨하게 하면 운 좋은 결과를 실력으로 착각하기 쉽습니다.</p>
+      <div class="grid2"><label>검증 기간(거래일) <small class="muted">60 ≈ 3개월</small><input name="days" value="${c.days}" inputmode="numeric"></label><label>매도 완료 횟수<input name="trades" value="${c.trades}" inputmode="numeric"></label>
+      <label>최대 낙폭 한도(%)<input name="mdd" value="${c.mdd}" inputmode="decimal"></label><label>승률·손익비 우위(%p)<input name="edge" value="${c.edge}" inputmode="decimal"></label>
+      <label>백테스트보다 나빠도 되는 폭(%p)<input name="btGap" value="${c.btGap}" inputmode="decimal"></label></div>
+      <div class="btns"><button class="btn primary" type="submit">저장</button><button class="btn" type="button" data-act="goCritReset">기본값</button><button class="btn" type="button" data-act="closeModal">취소</button></div>`, (fd) => {
+      const o = {}; for (const k of Object.keys(SM.GO_DEF)) o[k] = Number(String(fd.get(k) || '').replace(/,/g, ''));
+      const S = A.getState(); if (!S.paperAuto) S.paperAuto = { accts: [] }; S.paperAuto.crit = SM.goCrit(o); A.save(); A.closeModal(); paint(); toast('실전 전환 기준을 저장했습니다');
+    });
+  };
+  A.handlers.goCritReset = () => { const S = A.getState(); if (S.paperAuto) delete S.paperAuto.crit; A.save(); A.closeModal(); paint(); toast('기본 기준으로 되돌렸습니다'); };
   A.paHtml = () => {
     const list = accts(), head = `<div class="row between"><h2>🤖 자동 가상매매 <small class="muted">1단계 · 실전 검증 · 설정 고정 · 고치지 않는 기록</small></h2>${list.length < SM.PA_MAX ? '<button type="button" class="btn sm" data-act="paNewOpen">+ 가상 계좌</button>' : ''}</div>`;
     const st = busy ? '<p class="muted">수집된 시세로 이어서 처리하는 중…</p>' : err ? `<p class="hint warn keep">${esc(err)}</p>` : '';
@@ -148,6 +173,7 @@
       const U = lastU || await univLoad(), S = A.getState(), items = [];
       for (const [code, data] of U.univ) { let res = null; try { res = SM.runBacktest(data, Object.assign(JSON.parse(JSON.stringify(a.cfg)), { from: a.start, to: a.last || '' }), S.settings); } catch (e) { res = null; } if (res && !res.error) items.push({ code, name: U.names.get(code) || code, data, res, market: 'KR' }); await new Promise((r) => setTimeout(r, 0)); }
       const r = SM.portfolioReplay(items, { capital: a.cash0, perStock: a.per }, S.settings); cmp[a.id] = { ret: r && !r.error ? r.ret : null, at: Date.now() };
+      if (r && !r.error && Number.isFinite(r.ret)) { const bt = { ret: r.ret, last: a.last || '', at: Date.now() }, put = () => { const a2 = accts().find((x) => x.id === a.id); if (a2) a2.bt = bt; return !!a2; }; if (put()) { A.save(); if (put()) A.save(); } } /* 저장하면서 다른 창·서버 변경과 합쳐져 상태가 바뀔 수 있어 다시 찾아 한 번 더 */ /* 실전 전환 점검표가 다시 열어도 쓰도록 저장 */
     } catch (e) { toast('비교하지 못했습니다: ' + (e.message || e), true); }
     paint();
   };

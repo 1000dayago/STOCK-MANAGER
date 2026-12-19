@@ -530,6 +530,29 @@ t('3단계 계좌 대사(brokerRecon): 수량 차이·앱에만·증권사에만
   assert.ok(['ok', 'avg'].includes(R.rows.find((r) => r.code === 'B').kind)); assert.ok(R.ok, JSON.stringify(R)); // 5+3+2 = 10주로 맞춰지면 일치
   assert.equal(SM.normalizeState(JSON.parse(JSON.stringify(st))).brokerIgn.length, 1);
 });
+t('실전 전환 점검표(paCheck): 기간·횟수·기대값·승률·손익비 우위·MDD·백테스트 차이·코스피 대비, 기준 바꾸기', () => {
+  const days = Array.from({ length: 70 }, (_, i) => new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString().slice(0, 10));
+  const a = SM.paNew({ sid: 's', name: '시험', cfg: SM.blankCfg(), start: days[0], cash: 1e7, per: 2e6, slip: 0 });
+  a.last = days[69]; a.eq = days.map((d, i) => [d, 1e7 + i * 10000 - (i === 30 ? 500000 : 0)]);
+  const f = (pnl) => ({ st: 'ok', side: 'S', pnl, d: days[5], code: 'X' });
+  a.fills = [].concat(Array.from({ length: 24 }, () => f(100000)), Array.from({ length: 8 }, () => f(-100000)));
+  const K = { d: days, c: days.map((_, i) => 100 + i * 0.05) };
+  let g = SM.paCheck(a, { kospi: K });
+  const ok = Object.fromEntries(g.items.map((x) => [x.k, x.ok]));
+  assert.deepEqual(ok, { days: true, trades: true, exp: true, edge: true, mdd: true, bt: null, mkt: true }); assert.equal(g.n, 6); assert.equal(g.pass, false);
+  a.bt = { ret: 0.2, last: a.last }; g = SM.paCheck(a, { kospi: K }); assert.equal(g.items.find((x) => x.k === 'bt').ok, false); // 가상 +6.9% vs 백테스트 +20% → 5%p 넘게 나쁨
+  a.bt.ret = 0.09; g = SM.paCheck(a, { kospi: K }); assert.ok(g.pass, JSON.stringify(g.items));
+  // 승률이 높아도 손익비가 나쁘면 우위·기대값 불통과(9번 조금 벌고 1번 크게 잃음)
+  const b = Object.assign({}, a, { fills: [].concat(Array.from({ length: 27 }, () => f(10000)), Array.from({ length: 3 }, () => f(-120000))) });
+  g = SM.paCheck(b, { kospi: K }); const ib = Object.fromEntries(g.items.map((x) => [x.k, x.ok])); assert.equal(ib.exp, false); assert.equal(ib.edge, false); assert.ok(/승률 90%/.test(g.items.find((x) => x.k === 'edge').val));
+  // 짧고 적으면 기간·횟수 불통과, 기준을 바꾸면 반영
+  const c = Object.assign({}, a, { eq: a.eq.slice(0, 20), fills: a.fills.slice(0, 5) });
+  g = SM.paCheck(c, {}); assert.equal(g.items.find((x) => x.k === 'days').ok, false); assert.equal(g.items.find((x) => x.k === 'trades').ok, false); assert.equal(g.items.find((x) => x.k === 'mkt').ok, null);
+  g = SM.paCheck(c, { crit: { days: 10, trades: 5 } }); assert.equal(g.items.find((x) => x.k === 'days').ok, true); assert.equal(g.items.find((x) => x.k === 'trades').ok, true);
+  assert.deepEqual(SM.goCrit({ days: -1, mdd: 'x', trades: 40 }), Object.assign({}, SM.GO_DEF, { trades: 40 }));
+  assert.equal(SM.paNormalize({ accts: [], crit: { days: 90 } }).crit.days, 90);
+  assert.equal(SM.paCheck(SM.paNew({ sid: 's', cfg: {}, start: days[0] }), {}).items.find((x) => x.k === 'exp').ok, null);
+});
 t('포트폴리오 백테스트: 자금·동시 보유 종목 수·종목당 한도로 순번을 건너뜀, 손익·MDD 계산', () => {
   const d = Array.from({ length: 10 }, (_, i) => `2025-01-${String(i + 1).padStart(2, '0')}`);
   const mkData = (c) => ({ d, o: c, h: c, l: c, c, v: c.map(() => 1) });

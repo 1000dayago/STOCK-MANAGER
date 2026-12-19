@@ -96,9 +96,34 @@
     const pos = Object.entries(acct.pos || {}).map(([code, p]) => { const q = posQty(p), cost = posCost(p), d = univ && univ.get(code), c = d && acct.last ? closeOn(d, acct.last) : null; return { code, name: p.name || code, qty: q, avg: q ? cost / q : 0, close: c, ret: c && cost ? (q * c) / cost - 1 : null, since: p.lots[0] && p.lots[0].date }; });
     return { equity: lastEq, ret: lastEq / acct.cash0 - 1, mdd, days: eq.length, buys: buys.length, sells: sells.length, wins: sells.filter((f) => f.pnl > 0).length, winRate: sells.length ? sells.filter((f) => f.pnl > 0).length / sells.length : null, realized: sells.reduce((a, f) => a + (f.pnl || 0), 0), cancels: cancels.length, pos, pend: (acct.pend || []).slice() };
   }
+  // 실전 전환 점검 기준(사용자가 바꿀 수 있음)
+  const GO_DEF = { days: 60, trades: 30, mdd: 15, edge: 5, btGap: 5 };
+  function goCrit(c) { const o = Object.assign({}, GO_DEF); for (const k of Object.keys(GO_DEF)) { const v = Number(c && c[k]); if (Number.isFinite(v) && v >= 0) o[k] = v; } return o; }
+  // 실전 전환 점검표: 가상 계좌 기록만으로 계산(다시 계산하지 않는 기록이라 과거에 맞출 수 없음)
+  // opt: {univ, kospi:{d,c}, crit}. 반환 {items:[{k,label,val,goal,ok:true|false|null,tip}], n, pass, total}
+  function paCheck(acct, opt) {
+    opt = opt || {}; const cr = goCrit(opt.crit), sm = paSummary(acct, opt.univ), sells = (acct.fills || []).filter((f) => f.st === 'ok' && f.side === 'S' && Number.isFinite(f.pnl));
+    const wins = sells.filter((f) => f.pnl > 0), loss = sells.filter((f) => f.pnl <= 0), avgW = wins.length ? wins.reduce((a, f) => a + f.pnl, 0) / wins.length : 0, avgL = loss.length ? -loss.reduce((a, f) => a + f.pnl, 0) / loss.length : 0;
+    const wr = sells.length ? wins.length / sells.length : null, payoff = avgL > 0 ? avgW / avgL : wins.length ? Infinity : null, exp = sells.length ? sm.realized / sells.length : null;
+    const edge = wr == null || payoff == null ? null : payoff === Infinity ? wr : wr - (1 - wr) / payoff; // 승률·손익비로 본 우위(0 넘으면 이론상 이득)
+    const pct = (v, d = 1) => (v == null || !isFinite(v) ? '-' : (v >= 0 ? '+' : '') + (v * 100).toFixed(d) + '%');
+    const items = [];
+    items.push({ k: 'days', label: '검증 기간', val: sm.days + '거래일', goal: `${cr.days}거래일 이상(약 ${Math.round(cr.days / 20)}개월)`, ok: sm.days >= cr.days, tip: '짧은 기간은 한쪽 장세(상승·하락)만 겪은 결과일 수 있음' });
+    items.push({ k: 'trades', label: '매매 횟수(매도 완료)', val: sells.length + '회', goal: `${cr.trades}회 이상`, ok: sells.length >= cr.trades, tip: '10~20회는 운으로도 좋은 결과가 나옴' });
+    items.push({ k: 'exp', label: '1회 평균 손익(수수료·세금 뺀)', val: exp == null ? '-' : Math.round(exp).toLocaleString('en-US') + '원', goal: '0원 초과', ok: exp == null ? null : exp > 0, tip: '승률보다 중요. 이게 마이너스면 오래 할수록 손해' });
+    items.push({ k: 'edge', label: '승률·손익비 우위', val: wr == null ? '-' : `승률 ${Math.round(wr * 100)}% · 손익비 ${payoff === Infinity ? '∞' : payoff == null ? '-' : payoff.toFixed(2)}`, goal: `우위 ${cr.edge}%p 이상`, ok: edge == null ? null : edge * 100 >= cr.edge, tip: '승률이 높아도 한 번 크게 잃으면 소용없음(우위 = 승률 − 패율 ÷ 손익비)', extra: edge == null ? '' : '우위 ' + (edge * 100).toFixed(1) + '%p' });
+    items.push({ k: 'mdd', label: '최대 낙폭(MDD)', val: pct(sm.mdd), goal: `-${cr.mdd}% 이내`, ok: sm.days >= 2 ? sm.mdd >= -cr.mdd / 100 : null, tip: '실전에서 중간에 포기하게 만드는 가장 큰 원인' });
+    const bt = acct.bt && Number.isFinite(acct.bt.ret) ? acct.bt : null;
+    items.push({ k: 'bt', label: '같은 기간 백테스트와 차이', val: bt ? `가상 ${pct(sm.ret)} · 백테스트 ${pct(bt.ret)}${bt.last && bt.last !== acct.last ? ` (${bt.last} 기준)` : ''}` : '비교 안 함', goal: `백테스트보다 ${cr.btGap}%p 넘게 나쁘지 않음`, ok: bt ? sm.ret >= bt.ret - cr.btGap / 100 : null, tip: '크게 나쁘면 과거에만 맞춘 전략(과최적화)을 의심', act: 'paCompare' });
+    let mk = null; const K = opt.kospi;
+    if (K && K.d && K.c && acct.start && acct.last) { const at = (dt) => { let k = -1; for (let j = K.d.length - 1; j >= 0; j--) if (K.d[j] <= dt) { k = j; break; } return k >= 0 ? K.c[k] : null; }; const a0 = at(acct.start), a1 = at(acct.last); if (a0 > 0 && a1 > 0) mk = a1 / a0 - 1; }
+    items.push({ k: 'mkt', label: '같은 기간 코스피 대비', val: mk == null ? '지수 없음' : `가상 ${pct(sm.ret)} · 코스피 ${pct(mk)}`, goal: '코스피보다 높음', ok: mk == null || sm.days < 2 ? null : sm.ret > mk, tip: '지수를 그냥 사는 것보다 나아야 직접 매매할 이유가 있음' });
+    const n = items.filter((x) => x.ok === true).length;
+    return { items, n, total: items.length, pass: n === items.length, sm, crit: cr };
+  }
   function paNormalize(o) {
     const a = o && Array.isArray(o.accts) ? o.accts : [];
-    return { accts: a.filter((x) => x && typeof x === 'object' && x.id && x.cfg && typeof x.cfg === 'object' && ymd(x.start)).slice(0, PA_MAX).map((x) => Object.assign({ last: '', pos: {}, pend: [], fills: [], eq: [], skipped: 0, slip: 0.2, per: 0 }, x, { pos: x.pos && typeof x.pos === 'object' ? x.pos : {}, pend: Array.isArray(x.pend) ? x.pend : [], fills: Array.isArray(x.fills) ? x.fills : [], eq: Array.isArray(x.eq) ? x.eq : [] })) };
+    return { crit: o && o.crit && typeof o.crit === 'object' ? goCrit(o.crit) : undefined, accts: a.filter((x) => x && typeof x === 'object' && x.id && x.cfg && typeof x.cfg === 'object' && ymd(x.start)).slice(0, PA_MAX).map((x) => Object.assign({ last: '', pos: {}, pend: [], fills: [], eq: [], skipped: 0, slip: 0.2, per: 0 }, x, { pos: x.pos && typeof x.pos === 'object' ? x.pos : {}, pend: Array.isArray(x.pend) ? x.pend : [], fills: Array.isArray(x.fills) ? x.fills : [], eq: Array.isArray(x.eq) ? x.eq : [] })) };
   }
   // 내 신호(2단계 알림·앱 미리보기 공용): 보유 종목의 매도 신호 + 내 전략의 매수 후보. univ: Map(code → 자료), names: Map(code → 이름)
   // 반환 {date, sells:[{code,name,sname,qty,close,avg,why}], buys:[{code,name,close,n,strats:[이름], qty}], stale:[code]}
@@ -176,6 +201,6 @@
     const bad = rows.filter((r) => r.kind === 'qty' || r.kind === 'onlyApp' || r.kind === 'onlyBk').length;
     return { ok: !bad && !props.length, rows, props, n: bad + props.length };
   }
-  Object.assign(SM, { PA_MAX, paNew, paStep, paSummary, paEndDate, paNormalize, myPlan, brokerRecon });
+  Object.assign(SM, { PA_MAX, paNew, paStep, paSummary, paEndDate, paNormalize, myPlan, brokerRecon, paCheck, goCrit, GO_DEF });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof window !== 'undefined' ? window : globalThis);

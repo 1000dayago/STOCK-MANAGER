@@ -2112,3 +2112,11 @@ body.pxopen .pxtog { transform: rotate(180deg); }
 #botCard .nsteps li { margin: 6px 0; line-height: 1.6; }
 #botCard code { font-size: .86em; padding: 1px 4px; border-radius: 4px; background: var(--chip, rgba(127,127,127,.15)); word-break: break-all; }
 #botCard .botform p { margin: 8px 0; }
+/* 실전 전환 점검표 */
+#paCard table.gotab { table-layout: auto; width: max-content; min-width: 100%; }
+#paCard .gotab td:first-child { text-align: center; font-weight: 700; font-size: 1.1em; }
+#paCard .gok { color: var(--ok); }
+#paCard .gno { color: var(--warn); }
+#paCard .gna { color: var(--muted); }
+#paCard .gotab small { white-space: normal; }
+#paCard .gotab td:nth-child(2) { min-width: 170px; max-width: 260px; white-space: normal; }

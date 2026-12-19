@@ -570,9 +570,19 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('다시 실행해도 이미 처리한 날은 바뀌지 않음', snap);
         await page.waitForSelector('#paCard .paacct'); const ct = await page.textContent('#paCard');
         ok('손익 화면 ‘자동 가상매매’ 카드: 평가금·수익률·처리 일수·다음 거래일 주문', /자동 가상매매/.test(ct) && /일 처리/.test(ct) && /다음 거래일 주문/.test(ct) && (await page.$$('#paCard .paacct')).length === 2, ct.slice(0, 300));
-        await page.click('#paCard [data-act=paCompare] >> nth=1');
+        await page.evaluate(() => document.querySelectorAll('#paCard .paacct')[1].querySelector('.btns [data-act=paCompare]').click()); /* 계좌 아래 버튼(점검표 안 ‘지금 비교’ 말고) */
         await page.waitForFunction(() => /같은 기간 백테스트\(/.test(document.getElementById('paCard').textContent), null, { timeout: 60000 });
         ok('같은 기간 백테스트와 비교: 백테스트 수익률과 가상 계좌 수익률을 나란히 보여 줌', /같은 기간 백테스트\(같은 자금·종목당 한도\): [+-][\d.]+%/.test(await page.textContent('#paCard')));
+        { // 실전 전환 점검표: 계좌마다 7개 항목 ✓/✗/–, 백테스트 비교 결과 저장, 기준 바꾸기
+          const g1 = await page.evaluate(() => { const S = SM.app.getState(), p = S.paperAuto.accts[1], t = document.querySelectorAll('#paCard .gocheck')[1]; return { n: document.querySelectorAll('#paCard .gocheck').length, rows: t ? t.querySelectorAll('.gotab tbody tr').length : 0, sum: t ? t.querySelector('summary').textContent : '', bt: !!(p.bt && Number.isFinite(p.bt.ret)), btRow: t ? /백테스트 [+-]/.test(t.textContent) : false }; });
+          ok('계좌마다 ‘실전 전환 점검표’(7개 항목·통과 수), 백테스트 비교 결과가 저장되어 점검표에 반영', g1.n === 2 && g1.rows === 7 && /\d\/7 통과/.test(g1.sum) && g1.bt && g1.btRow, g1);
+          await page.evaluate(() => { document.querySelectorAll('#paCard .gocheck')[1].open = true; });
+          await page.click('#paCard [data-act=goCritEdit] >> nth=1'); await page.waitForSelector('.modal [name=days]');
+          await page.fill('.modal [name=days]', '5'); await page.fill('.modal [name=trades]', '0'); await page.click('.modal button[type=submit]'); await page.waitForTimeout(150);
+          const g2 = await page.evaluate(() => { const S = SM.app.getState(), g = SM.app.paGoCheck(S.paperAuto.accts[1]); return { crit: S.paperAuto.crit.days, d: g.items.find((x) => x.k === 'days').ok, t: g.items.find((x) => x.k === 'trades').ok }; });
+          ok('기준 바꾸기 → 저장되고 점검 결과에 바로 반영', g2.crit === 5 && g2.d === true && g2.t === true, g2);
+          await page.evaluate(() => { delete SM.app.getState().paperAuto.crit; SM.app.save(); });
+        }
         await page.click('#paCard [data-act=paDel] >> nth=1'); await page.waitForTimeout(150); await page.click('#paCard [data-act=paDel] >> nth=0'); await page.waitForTimeout(150);
         ok('계좌 삭제(확인 후)', await page.evaluate(() => SM.app.getState().paperAuto.accts.length === 0));
         { // 3단계 계좌 대사: 서버 조회 결과(주입) ↔ 앱 기록 비교 · 기록 안 된 매수 → 매수 창 미리 채움 → 저장하면 일치 · 무시 · 다른 계좌 종목
