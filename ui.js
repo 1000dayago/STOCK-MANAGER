@@ -297,6 +297,7 @@
       if (rows.length) h += `<section class="card homeside nofold"><div class="row between"><h3>보유 현황</h3><small class="muted">비중 큰 순</small></div><div class="hsrows">${rows.slice(0, 8).map(({ x, q }) => `<button type="button" class="hsr" data-act="goStock" data-id="${esc(x.id)}"><b>${esc(x.name)}</b><span class="hsw"><i style="width:${tv && q.valueKRW ? Math.max(2, (q.valueKRW / tv) * 100) : 0}%"></i></span><span class="muted">${tv && q.valueKRW ? ((q.valueKRW / tv) * 100).toFixed(0) + '%' : '-'}</span><span class="${q.unrlRetKRW == null ? 'muted' : cls(q.unrlRetKRW)}">${q.unrlRetKRW == null ? '-' : fmtPct(q.unrlRetKRW)}</span></button>`).join('')}</div>${rows.length > 8 ? `<small class="muted">외 ${rows.length - 8}종목</small>` : ''}${tr.length ? `<h3>최근 매매</h3><div class="ptrs">${tradeRows(tr, 'goStock')}</div>` : ''}</section>`;
     }
     h += `</div>`;
+    if (A.homeWideHtml) h += A.homeWideHtml(state, today); // 넓은 화면: 시장 · 보유 등락 · 일정/관심
     // 4) 다가오는 일정 한 줄
     const evs = SM.upcomingEvents(state, today, 45, 3);
     if (evs.length) { const e = evs[0]; h += `<button type="button" class="evline" data-act="goStock" data-id="${esc(e.stock.id)}"><span class="evk">${esc(e.ev.kind)}</span><span class="evt"><b>${esc(e.stock.name)}</b> ${esc(e.ev.title)}</span><small class="muted">${e.days === 0 ? '오늘' : e.days > 0 ? e.days + '일 후' : -e.days + '일 지남'}${evs.length > 1 ? ` · 외 ${evs.length - 1}건` : ''}</small></button>`; }

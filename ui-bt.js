@@ -1320,7 +1320,7 @@
   };
   const setNum = (k) => (el) => { const S = A.getState(), v = Math.max(0, Math.round(Number(el.value) || 0)); S.settings[k] = v; A.save(); setTimeout(() => A.fillTodo(false), 0); }; // 입력 칸이 포커스를 잃는 중에 다시 그리면 오류가 나므로 한 박자 늦춤
   Object.assign(A.changeHandlers, { todoBudget: setNum('todoBudget'), todoPer: setNum('todoPer') });
-  A.afterRender.home = () => { A.fillSignals(); A.fillTodo(false); };
+  A.afterRender.home = () => { A.fillSignals(); A.fillTodo(false); if (A.homeWideFill) A.homeWideFill(); };
   /* ---------- 전략별 후보: 전략 하나를 골라 그 전략의 오늘 매수 후보(내가 정한 금액 한도 적용)와 내 보유의 매도 후보를 보여 줌 ---------- */
   const cnd = { res: null, key: '', at: 0, busy: false, view: 'stock', more: false };
   const limOf = (sid) => Object.assign({ budget: 0, per: 0, qty: 0 }, (A.getState().stratLimits || {})[sid] || {});

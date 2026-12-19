@@ -1615,6 +1615,10 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
       ok('다른 탭(매매·보유)에서는 목록이 다시 보임', await page.evaluate(() => getComputedStyle(document.querySelector('main > .stkside')).display !== 'none'));
       await page.evaluate(() => SM.app.handlers.dTab({ dataset: { v: 'chart' } })); await page.waitForTimeout(300); await page.evaluate(() => { SM.app._keys().on = true; }); await page.mouse.click(5, 500); await page.keyboard.press('KeyL'); await page.waitForTimeout(200);
       ok('단축키 L로 목록 펴기', await page.evaluate(() => getComputedStyle(document.querySelector('main > .stkside')).display !== 'none' && !document.body.classList.contains('sidefold'))); }
+    await go(page, 'home'); await page.waitForFunction(() => /코스피/.test((document.getElementById('hwMkt') || {}).textContent || '') && /%/.test((document.getElementById('hwMove') || {}).textContent || ''), null, { timeout: 15000 }).catch(() => {});
+    { const t = await page.evaluate(() => ({ mk: document.getElementById('hwMkt').textContent, mv: document.getElementById('hwMove').textContent, sp: document.querySelectorAll('#homeWide svg.hwsp').length, side: document.querySelector('#homeWide .hwcard:last-child').textContent, cols: getComputedStyle(document.getElementById('homeWide')).gridTemplateColumns.split(' ').length }));
+      ok('홈 넓은 화면: 시장(코스피·코스닥·120일선) · 보유 종목 1/5/20일 등락 · 일정/관심 3칸', /코스피/.test(t.mk) && /120일선/.test(t.mk) && /대한항공/.test(t.mv) && /[+-]\d+\.\d%/.test(t.mv) && t.sp >= 2 && /다가오는 일정/.test(t.side) && /관심 종목/.test(t.side) && t.cols === 3, t); }
+    await page.setViewportSize({ width: 420, height: 900 }); await go(page, 'home'); await page.waitForTimeout(200); ok('휴대폰 폭에서는 홈 둘째 줄을 그리지 않음', !(await page.$('#homeWide')));
     ok('21) 오류 없음', errs.length === 0, errs); await ctx.close(); }
   await browser.close(); srv.close();
   console.log(`\n${pass} passed${fail ? ', ' + fail + ' failed' : ''}`);
