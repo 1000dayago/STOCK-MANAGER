@@ -433,7 +433,7 @@
   function sigLogAdd(state, date, buys, sells) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return false;
     if (!state.sigLog || typeof state.sigLog !== 'object' || !state.sigLog.days) state.sigLog = { days: {} };
-    const row = (x) => [String(x.code || '').trim(), String(x.sid || ''), Number(x.px) || 0, Number(x.qty) || 0, String(x.ver || '')];
+    const row = (x) => { const r = [String(x.code || '').trim(), String(x.sid || ''), Number(x.px) || 0, Number(x.qty) || 0, String(x.ver || '')]; if (Number.isFinite(x.rs)) r.push(Math.round(x.rs * 10) / 10); return r; }; // [코드, 전략, 신호 종가, 수량, 설정 버전, 20일 상대강도 %p(있으면)]
     const b = (buys || []).filter((x) => x && x.code).slice(0, SIG_MAX).map(row), s = (sells || []).filter((x) => x && x.code).slice(0, SIG_MAX).map(row);
     const days = state.sigLog.days, old = days[date];
     if (!b.length && !s.length && !old) return false;

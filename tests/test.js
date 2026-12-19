@@ -1181,6 +1181,13 @@ t('새 조건: N일 전 기준(ago), 상대강도(rs), ATR 손절·목표·트�
   // 상대강도: 지수보다 많이 오르면 참, 지수 자료가 없으면 실행 오류 안내
   const keep = SM.market.KOSPI; SM.market.KOSPI = { d: d.d.slice(), c: px.map((_, i) => 100 + i * 0.2) };
   assert(SM.signalStats(d, { expr: { op: 'AND', items: [{ type: 'rs', idx: 'KOSPI', n: 20, op: 'gte', v: 10 }] } }).leaves[0].days > 20);
+  { // 상대강도 선(종목÷지수): 지수는 그대로·종목은 오르면 ‘평균 위’·‘신고가’가 많고 ‘평균 아래’는 적음 · 지금 상대강도(%p)
+    const flat = { d: d.d.slice(), c: px.map(() => 100) }; SM.market.KOSPI = flat;
+    const days = (mode) => SM.signalStats(d, { expr: { op: 'AND', items: [{ type: 'rsLine', idx: 'KOSPI', mode, n: 20 }] } }).leaves[0].days;
+    const up = px.filter((c, i) => i > 0 && c > px[i - 1]).length > px.length / 2; // 시험 자료가 대체로 오르는지
+    if (up) assert(days('above') > days('below')); assert(days('high') > 0 && days('high') <= days('above') + days('below') + 1);
+    const n = d.c.length - 1, exp = (d.c[n] / d.c[n - 20] - 1) * 100; assert(Math.abs(SM.rsNow(d, 'KOSPI', 20) - exp) < 1e-9); SM.market.KOSPI = undefined; assert.equal(SM.rsNow(d, 'KOSPI', 20), null);
+  }
   SM.market.KOSPI = undefined; const c2 = mk([['holdDays', { n: 5 }]]); c2.entries.expr.items.push(L('rs')); c2.entries.conds = SM.exprLeaves(c2.entries.expr);
   assert(/시장 지수 데이터가 없습니다/.test(SM.runBacktest(d, c2, S).error || '')); SM.market.KOSPI = keep;
 });

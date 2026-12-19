@@ -223,7 +223,7 @@
 
   /* ---------- 화면 조각 ---------- */
   /* ---------- 조건 UI: 선택한 조건은 한 줄 요약으로 모아 보이고, 눌러서 펼쳐 값을 고침 · 추가는 아래에서 올라오는 선택창 ---------- */
-  const COND_SHORT = { rs: '상대강도 (지수 대비)', atrStop: '변동성(ATR) 손절', atrTrail: '변동성(ATR) 트레일링', atrTarget: '변동성(ATR) 목표', tpPart: '분할 익절', hsFree: '헤드앤숄더 천장형 아님', vol: '거래량 N주 이상', volChange: '거래량 증가·감소 (전일 대비)', volMa: '거래량 이동평균 비교 (넘음·낮음)', dropVol: '하락 + 거래량 급증 (손절 신호)', volPrev: '거래량이 전일보다 높음', volRatio: '거래량이 평균 대비 급증', maCross: '이동평균 교차 (골든·데드)', maState: '단기·장기선 위치', maSlope: '이동평균선 방향 (상승·하락 중)', priceMa: '종가와 이동평균선 위치', bb: '볼린저밴드 터치', rsi: 'RSI', macd: 'MACD 시그널 교차', breakout: '신고가·신저가', change: '전일 대비 등락률', flow: '수급 (외국인·기관·개인)', flowSum: '수급 누적 순매수 (N일 합)', riseLast: '상승 시 추가 매수 (불타기)', maGap: '이동평균 이격도', maAlign: '이동평균 정배열·역배열', retN: 'N일 전 대비 등락률', streakDays: 'N일 연속 상승·하락', gapOpen: '갭 상승·하락', volBreak: '변동성 돌파 (K배)', oops: 'Oops 패턴', weekday: '요일', nextDay: '다음 날 청산', nearHigh: 'N일 고점 근처 (고점 대비 X% 이내)', mkt: '시장 지수가 이동평균 위·아래', mktDd: '시장 지수 급락(고점 대비 하락)', fromHigh: '고점 대비 낙폭', fromLow: '저점 대비 반등', candle: '양봉·음봉', stoch: '스토캐스틱', bbWidth: '볼린저 밴드폭', dropLast: '하락 시 추가 매수', tp: '목표수익 도달 (순번별)', sl: '손절 (순번별)', trail: '고점 대비 하락 (순번별)', holdDays: 'N일 보유 후 (순번별)', avgPct: '평단 대비 ±N% (전량)' };
+  const COND_SHORT = { rs: '상대강도 (지수 대비)', rsLine: '상대강도 선 (추세·신고가)', atrStop: '변동성(ATR) 손절', atrTrail: '변동성(ATR) 트레일링', atrTarget: '변동성(ATR) 목표', tpPart: '분할 익절', hsFree: '헤드앤숄더 천장형 아님', vol: '거래량 N주 이상', volChange: '거래량 증가·감소 (전일 대비)', volMa: '거래량 이동평균 비교 (넘음·낮음)', dropVol: '하락 + 거래량 급증 (손절 신호)', volPrev: '거래량이 전일보다 높음', volRatio: '거래량이 평균 대비 급증', maCross: '이동평균 교차 (골든·데드)', maState: '단기·장기선 위치', maSlope: '이동평균선 방향 (상승·하락 중)', priceMa: '종가와 이동평균선 위치', bb: '볼린저밴드 터치', rsi: 'RSI', macd: 'MACD 시그널 교차', breakout: '신고가·신저가', change: '전일 대비 등락률', flow: '수급 (외국인·기관·개인)', flowSum: '수급 누적 순매수 (N일 합)', riseLast: '상승 시 추가 매수 (불타기)', maGap: '이동평균 이격도', maAlign: '이동평균 정배열·역배열', retN: 'N일 전 대비 등락률', streakDays: 'N일 연속 상승·하락', gapOpen: '갭 상승·하락', volBreak: '변동성 돌파 (K배)', oops: 'Oops 패턴', weekday: '요일', nextDay: '다음 날 청산', nearHigh: 'N일 고점 근처 (고점 대비 X% 이내)', mkt: '시장 지수가 이동평균 위·아래', mktDd: '시장 지수 급락(고점 대비 하락)', fromHigh: '고점 대비 낙폭', fromLow: '저점 대비 반등', candle: '양봉·음봉', stoch: '스토캐스틱', bbWidth: '볼린저 밴드폭', dropLast: '하락 시 추가 매수', tp: '목표수익 도달 (순번별)', sl: '손절 (순번별)', trail: '고점 대비 하락 (순번별)', holdDays: 'N일 보유 후 (순번별)', avgPct: '평단 대비 ±N% (전량)' };
   const WHO_TXT = { frgn: '외국인', inst: '기관', indiv: '개인', both: '외국인·기관 동시', combo: '외국인+기관 합산' };
   function condSummary(c) {
     const dynC = !!(SM.COND_DEFS[c.type] || {}).dyn, base = condSummaryCore(c), w = Math.floor(Number(c.within)), a = Math.floor(Number(c.ago));
@@ -257,6 +257,7 @@
       case 'atrTrail': return `보유 중 고점 − ATR(${n(c.n)})×${n(c.k)} 아래로 내리면 매도 (변동성 트레일링)`;
       case 'atrTarget': return `매수가 + ATR(${n(c.n)})×${n(c.k)} 도달 시 매도 (변동성 목표)`;
       case 'tpPart': return `+${n(c.pct)}% 도달 시 ${n(c.part)}%만 먼저 매도 (분할 익절)`;
+      case 'rsLine': return `상대강도 선(종목÷${c.idx === 'KOSDAQ' ? '코스닥' : '코스피'})이 ${c.mode === 'high' ? `${n(c.n)}일 신고가` : `${n(c.n)}일 평균 ${c.mode === 'below' ? '아래 (약해지는 중)' : '위 (강해지는 중)'}`}`;
       case 'rs': return `${n(c.n)}일 수익률이 ${c.idx === 'KOSDAQ' ? '코스닥' : '코스피'}보다 ${n(c.v)}%p ${c.op === 'lte' ? '이하 (약함)' : '이상 (강함)'}`;
       case 'holdDays': return `${n(c.n)}일 보유 후 그 순번 매도`;
       case 'riseLast': return `${c.basis === 'avg' ? '전체 평단' : c.basis === 'low' ? '가장 낮은 매수가' : '직전 매수가'} 대비 ${n(c.pct)}% 상승 시 추가 매수`;
@@ -1138,10 +1139,15 @@
     if (changed) paintTodo();
   };
   // 자동매매 준비(0단계): 오늘 계산된 매수·매도 신호를 산 것과 상관없이 날마다 기록(전략 설정 버전 포함, 기기 간 동기화)
-  A.sigLogRecord = (r) => {
+  A.sigLogRecord = async (r) => {
     const S = A.getState(), verOf = (sid) => { const sv = strategies().find((x) => x.id === sid); return sv && sv.cfg ? SM.cfgVerKeep(S, sv.cfg) : ''; };
     const buys = (r.buys || []).slice().sort((a, b) => !!a.uni - !!b.uni).map((b) => ({ code: b.code, sid: b.sid, px: b.close, qty: b.qty || b.qtyShown, ver: verOf(b.sid) }));
     const sells = (r.sells || []).map((x) => { const st = S.stocks.find((q) => q.id === x.id); return { code: x.code || (st && st.code), sid: x.sid, px: x.close, qty: x.qty, ver: verOf(x.sid) }; });
+    try { // 20일 상대강도(소속 시장 지수 대비 %p): 나중에 ‘지수보다 강한 종목만 샀다면?’을 검증하는 재료
+      await A.btMarketLoad(); let list = null; try { list = await SM.data.stockList(); } catch (e) { list = null; }
+      const mkOf = (code) => { const row = (list || []).find((q) => q && q[0] === code); return row && row[2] === 'Q' ? 'KOSDAQ' : 'KOSPI'; }, memo = new Map();
+      for (const x of buys.slice(0, 60).concat(sells)) { const c = String(x.code || '').trim(); if (!c) continue; if (!memo.has(c)) { let v = null; try { const d = repo.cache[c]; v = d && d.data ? SM.rsNow(d.data, mkOf(c), 20) : null; } catch (e) { v = null; } /* 신호 계산 때 이미 읽은 자료만(새로 받지 않음: 안내창·화면 다시 그리기 없음) */ memo.set(c, v); } const v = memo.get(c); if (v != null) x.rs = v; }
+    } catch (e) { /* 상대강도 없이 기록 */ }
     if (SM.sigLogAdd(S, r.date, buys, sells)) A.save();
   };
   A.sigLogHtml = () => {

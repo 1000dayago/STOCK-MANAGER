@@ -6,7 +6,7 @@
   const ic = SM.ic;
   const ui = A.ui;
   const KEY = 'stockmgr.chartcfg';
-  const DEF = { tf: 'D', months: 6, ma: [5, 20, 60, 120], bbOn: true, bbN: 20, bbK: 2, flow: true, vol: true, earnView: 'line', earnStep: false, chg: true, chgScale: 'zero', events: true }; // chg: 증감 패널 · chgScale: 'zero'(0 맞춘 분리) | 'same'(같은 눈금) // earnView: 'line'(선그래프) | 'table'(표) | 'off'
+  const DEF = { tf: 'D', months: 6, ma: [5, 20, 60, 120], bbOn: true, bbN: 20, bbK: 2, flow: true, vol: true, earnView: 'line', earnStep: false, chg: true, chgScale: 'zero', events: true, rs: true, rsPick: 'IDX' }; // rs: 지수 대비 패널(기본 켬) · rsPick: 'IDX'(소속 시장) | 'SECTOR'(업종) // chg: 증감 패널 · chgScale: 'zero'(0 맞춘 분리) | 'same'(같은 눈금) // earnView: 'line'(선그래프) | 'table'(표) | 'off'
   const MONTHS = [[3, '3개월'], [6, '6개월'], [12, '1년'], [36, '3년'], [0, '전체']];
 
   // 보기 설정은 이 기기에만 기억합니다(편의 기능)
@@ -47,7 +47,7 @@
         <span class="panelbtns" role="group" aria-label="패널 켜기·끄기">
           <button type="button" class="btn sm${prefs.flow ? ' on' : ''}" data-act="chartPanel" data-v="flow" aria-pressed="${prefs.flow}" title="외국인·기관·개인 수급 패널 켜기/끄기">수급</button>
           <button type="button" class="btn sm${prefs.vol ? ' on' : ''}" data-act="chartPanel" data-v="vol" aria-pressed="${prefs.vol}" title="거래량 패널 켜기/끄기">거래량</button>
-          <button type="button" class="btn sm${prefs.rs ? ' on' : ''}" data-act="chartPanel" data-v="rs" id="rsBtn" aria-pressed="${!!prefs.rs}" title="상대강도 패널: 종목 ÷ 지수(소속 시장)·업종. 선이 오르면 지수보다 강함">상대강도</button>
+          <button type="button" class="btn sm${prefs.rs ? ' on' : ''}" data-act="chartPanel" data-v="rs" id="rsBtn" aria-pressed="${!!prefs.rs}" title="지수 대비 패널: 종목 수익률 − 지수 수익률(%p). 0 위 빨강 = 지수보다 좋음, 아래 파랑 = 나쁨">지수 대비</button><button type="button" class="btn sm" data-act="chartRsPick" id="rsPickBtn" hidden title="지수 대비 패널의 비교 기준: 소속 시장 지수 ↔ 업종">기준: 지수</button>
           <button type="button" class="btn sm${prefs.earnView !== 'off' ? ' on' : ''}" data-act="chartPanel" data-v="earn" id="earnBtn" aria-pressed="${prefs.earnView !== 'off'}" title="영업이익·증감 패널 켜기/끄기(DART로 수집된 종목만)" hidden>영업이익</button>
         </span>
         <span class="panelbtns cmpbtns" id="cmpBtns" role="group" aria-label="비교 지수 겹쳐 보기">${CMP.map(([k, t, tip]) => `<button type="button" class="btn sm${prefs.cmp && prefs.cmp[k] ? ' on' : ''}" data-act="chartCmp" data-v="${k}" aria-pressed="${!!(prefs.cmp && prefs.cmp[k])}" title="${tip}">${t}</button>`).join('')}</span>
@@ -102,7 +102,7 @@
   A.chartLastBar = () => (chart && chart.state && chart.state.bars ? { d: chart.state.bars.d[chart.state.bars.d.length - 1], c: chart.state.bars.c[chart.state.bars.c.length - 1] } : null);
   let btCtx = null; // 시뮬레이션 결과 화면에서 쓸 때: { ds:{name,data}, code, cycles, target }
   function btOpts(c) { return { ma: prefs.ma, bb: { on: prefs.bbOn, n: Math.max(2, Math.min(200, Math.round(+prefs.bbN) || 20)), k: Math.max(0.5, Math.min(5, +prefs.bbK || 2)) }, flow: prefs.flow, vol: prefs.vol, earn: prefs.earnView === 'line', chg: prefs.chg, chgScale: prefs.chgScale, earnStep: !!prefs.earnStep, showEvents: prefs.events, onMarkerClick: c.onMarker || null, onTipAction: (a) => A.chartTipAction && A.chartTipAction(a), avg: null, lots: [], cycles: c.cycles || [], cycleTarget: c.target || 0, strats: btStrats }; }
-  const lookOpts = () => ({ big: !!(A.wideLayout && A.wideLayout()), cmp: Object.assign({}, prefs.cmp), style: prefs.style || {}, ovNote: cmpNote, rs: !!prefs.rs && !rsOff, rsBase }); // 비교 지수 켜기·선 모양(⚙)
+  const lookOpts = () => ({ big: !!(A.wideLayout && A.wideLayout()), cmp: Object.assign({}, prefs.cmp), style: prefs.style || {}, ovNote: cmpNote, rs: !!prefs.rs && !rsOff, rsBase, rsPick: prefs.rsPick }); // 비교 지수 켜기·선 모양(⚙)
   function curOpts() { const o = btCtx ? btOpts(btCtx) : stockOf() ? optsFor(stockOf()) : null; return o ? Object.assign(o, lookOpts()) : null; }
   function optsFor(st) {
     const sm = SM.stockSummary(st, A.getState().settings);
@@ -196,7 +196,8 @@
 
   /* ---------- 비교 지수(코스피·코스닥·업종) ---------- */
   const CMP = [['KOSPI', '코스피', '코스피를 화면 왼쪽 끝에서 종목 가격과 같은 높이로 맞춰 점선으로 겹쳐 봅니다. 캔들이 선 위면 코스피보다 강함'], ['KOSDAQ', '코스닥', '코스닥 지수를 같은 방식으로 겹쳐 봅니다'], ['SECTOR', '업종', '같은 세부 업종(네이버 분류) 시가총액 상위 종목들의 동일 가중 평균을 겹쳐 봅니다']];
-  let cmpNote = '', rsBase = 'KOSPI', rsOff = false;
+  let cmpNote = '', rsBase = 'KOSPI', rsOff = false, hasSec = false;
+  const rsPickSync = () => { const b = document.getElementById('rsPickBtn'); if (!b) return; const sec = prefs.rsPick === 'SECTOR' && hasSec; b.hidden = !prefs.rs || rsOff || !hasSec; b.textContent = `기준: ${sec ? '업종' : rsBase === 'KOSDAQ' ? '코스닥' : '코스피'}`; b.setAttribute('aria-label', '지수 대비 패널의 비교 기준 바꾸기 (지금 ' + (sec ? '업종' : '지수') + ')'); };
   async function loadCmp(st, my) {
     const ovs = {}; cmpNote = ''; rsBase = 'KOSPI'; rsOff = !!(st && st.market === 'US');
     const note = document.getElementById('rsNote'); if (note) note.innerHTML = '';
@@ -211,18 +212,21 @@
     }
     if (my !== loadSeq || !chart) return;
     if (sec) cmpNote = `<small class="muted">업종 = ${esc(sec.name)} 시가총액 상위 ${sec.n}종목 동일 가중 평균${sec.members.some(([c]) => c === code) ? '(이 종목 포함)' : ''}</small>`;
-    chart.setConfig({ ovNote: cmpNote, rs: !!prefs.rs && !rsOff, rsBase }); chart.setOverlays(ovs); renderExcess();
+    hasSec = !!ovs.SECTOR; chart.setConfig({ ovNote: cmpNote, rs: !!prefs.rs && !rsOff, rsBase, rsPick: prefs.rsPick }); chart.setOverlays(ovs); renderExcess(); rsPickSync();
     const wrap = document.getElementById('cmpBtns'); if (wrap) { const us = st && st.market === 'US'; wrap.hidden = !!us; const sb = wrap.querySelector('[data-v=SECTOR]'); if (sb) { sb.disabled = !ovs.SECTOR; sb.title = ovs.SECTOR ? `업종: ${sec.name} (상위 ${sec.n}종목 평균)` : '이 종목은 아직 업종 지수가 없습니다(다음 자동 수집 뒤 생김)'; } }
   }
   let rsInfo = null;
   function rsHelpOpen() {
     const bn = (rsInfo && rsInfo.bn) || (rsBase === 'KOSDAQ' ? '코스닥' : '코스피'), beta = rsInfo && rsInfo.beta;
-    A.openModal(`<h3>상대강도 · 비교선 · 초과수익</h3>
-      <h4 class="cs-h">상대강도 패널</h4>
-      <p>화면 왼쪽 첫 봉을 <b>0%</b>로 두고 같이 출발했다고 봅니다.</p>
-      <ul class="helpul"><li><b>${esc(bn)} 선 · 업종 선</b> = 종목 ÷ 지수. 올라가면 그 지수보다 <b>강함</b>(앞서는 중), 내려가면 약함.</li>
-      <li><b>회색 가는 선(종목)</b> = 종목 자체 수익률. 실제로 돈을 벌었는지 봅니다.<br><small class="muted">예: 상대강도는 오르는데 회색 선이 내려가면 "지수보다 덜 빠진 것"(손실 중)입니다.</small></li>
-      <li>소속 시장 기준: 코스닥 종목은 코스닥, 나머지는 코스피.</li></ul>
+    A.openModal(`<h3>지수 대비 · 비교선 · 초과수익</h3>
+      <h4 class="cs-h">지수 대비 패널(상대강도)</h4>
+      <p>화면 왼쪽 첫 봉에서 종목과 지수가 <b>같이 출발</b>했다고 보고, <b>종목 수익률 − 지수 수익률(%p)</b>을 선 하나로 그립니다. 확대·축소·이동하면 그 화면의 왼쪽 끝이 다시 0이 됩니다.</p>
+      <ul class="helpul"><li><b>빨강(0 위)</b> = 지수보다 <b>좋음</b>, <b>파랑(0 아래)</b> = 지수보다 나쁨.</li>
+      <li><b>선이 올라가는 구간</b> = 지수를 이기는 중, <b>내려가는 구간</b> = 지는 중.</li>
+      <li>패널 위 한 줄 = 보이는 구간 결론(예: 종목 +12% · 코스피 +3% → 9%p 앞섬).</li>
+      <li>기준은 소속 시장(코스닥 종목은 코스닥, 나머지 코스피). <b>기준: …</b> 버튼으로 업종과 바꿀 수 있습니다.</li>
+      <li>앞서도 종목 자체는 손실일 수 있습니다(지수가 더 많이 빠진 경우) — 패널 위 ‘종목 ±x%’로 확인하세요.</li>
+      <li>전략 조건으로도 쓸 수 있습니다: 시장 국면 › ‘상대강도: N일 수익률이 지수보다 X%p’, ‘상대강도 선이 N일 평균 위·아래 / N일 신고가’.</li></ul>
       <h4 class="cs-h">비교선(코스피·코스닥·업종 버튼)</h4>
       <p>지수를 화면 왼쪽 첫 봉에서 종목 가격과 같은 높이로 맞춰 겹쳐 그립니다. 캔들이 선 위면 지수보다 강함. 십자선 값의 %p = 종목 수익률 − 지수 수익률.</p>
       <h4 class="cs-h">초과수익 숫자</h4>
@@ -273,6 +277,7 @@
     chartStyle: () => chartStyleOpen(),
     sideFold: () => A.sideFoldToggle(),
     chartRsHelp: () => rsHelpOpen(),
+    chartRsPick: () => { prefs.rsPick = prefs.rsPick === 'SECTOR' ? 'IDX' : 'SECTOR'; savePrefs(); if (chart) chart.setConfig({ rsPick: prefs.rsPick }); rsPickSync(); },
     chartRsTog: (el) => { const n = document.getElementById('rsNote'); if (!n) return; const o = n.classList.toggle('open'); el.textContent = o ? '▴' : '▾'; }, // 모바일: β조정·업종 대비 펼치기
     chartReadTog: (el) => { const r = document.getElementById('chartRead'); if (!r) return; const o = r.classList.toggle('open'); el.textContent = o ? '접기 ▴' : '더보기 ▾'; try { localStorage.setItem('stockmgr.readOpen', o ? '1' : ''); } catch (e) { /* 저장 불가 */ } }, // 모바일: 십자선 값 두 번째 줄부터
     chartStyleReset: () => { prefs.style = {}; savePrefs(); A.closeModal(); const o = curOpts(); if (chart && o) chart.setConfig(o); A.toast && A.toast('차트 선 모양을 기본값으로 되돌렸습니다'); },
@@ -281,7 +286,7 @@
       if (k === 'earn') { const on = prefs.earnView === 'off'; prefs.earnView = on ? 'line' : 'off'; prefs.chg = on; savePrefs(); renderEarnUi(); return; }
       if (k !== 'flow' && k !== 'vol' && k !== 'rs') return;
       prefs[k] = !prefs[k]; savePrefs(); el.classList.toggle('on', prefs[k]); el.setAttribute('aria-pressed', String(prefs[k]));
-      const o = curOpts(); if (chart && o) chart.setConfig(o);
+      const o = curOpts(); if (chart && o) chart.setConfig(o); if (k === 'rs') rsPickSync();
     },
     chartZoomSel: () => { // 켜 두고 차트를 드래그: 오른쪽→왼쪽 확대, 왼쪽→오른쪽 원래 화면(한 번 쓰면 꺼짐)
       if (!chart) return; const b = document.getElementById('zoomBtn'), on = !chart.state.zoomSel; chart.setZoomMode(on);

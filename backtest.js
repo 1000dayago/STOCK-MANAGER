@@ -439,6 +439,7 @@
     oops: { use: 'entry', group: '가격 흐름', label: 'Oops 패턴: 전일 저가보다 낮게 시작했다가 전일 저가로 회복하면 그 가격에 매수 (래리 윌리엄스)', params: [] },
     weekday: { use: 'both', group: '가격 흐름', label: '요일 (월~금 중 하루)', params: [{ k: 'day', label: '요일', def: '1', opts: [['1', '월요일'], ['2', '화요일'], ['3', '수요일'], ['4', '목요일'], ['5', '금요일']] }] },
     rs: { use: 'both', group: '시장 국면', label: '상대강도: N일 수익률이 지수보다 X%p 이상 높음(낮음)', params: [{ k: 'idx', label: '비교 지수', def: 'KOSPI', opts: [['KOSPI', '코스피'], ['KOSDAQ', '코스닥']] }, { k: 'n', label: '기간(일)', def: 60 }, { k: 'op', label: '비교', def: 'gte', opts: [['gte', '이상(강함)'], ['lte', '이하(약함)']] }, { k: 'v', label: '차이 %p', def: 0 }] },
+    rsLine: { use: 'both', group: '시장 국면', label: '상대강도 선(종목 ÷ 지수)이 N일 평균 위·아래 / N일 신고가', params: [{ k: 'idx', label: '비교 지수', def: 'KOSPI', opts: [['KOSPI', '코스피'], ['KOSDAQ', '코스닥']] }, { k: 'mode', label: '상태', def: 'above', opts: [['above', 'N일 평균 위(지수보다 강해지는 중)'], ['below', 'N일 평균 아래(약해지는 중)'], ['high', 'N일 신고가(지수 대비 가장 강함)']] }, { k: 'n', label: '기간(일)', def: 50 }] },
     mkt: { use: 'both', group: '시장 국면', label: '시장 지수(코스피·코스닥)가 이동평균 위·아래', params: [{ k: 'idx', label: '지수', def: 'KOSPI', opts: [['KOSPI', '코스피'], ['KOSDAQ', '코스닥']] }, { k: 'ma', label: '종류', def: 'sma', opts: MA_OPTS }, { k: 'n', label: '기간(일)', def: 120 }, { k: 'dir', label: '조건', def: 'above', opts: [['above', '위 (상승장)'], ['below', '아래 (약세장)']] }] },
     mktDd: { use: 'both', group: '시장 국면', label: '시장 지수가 최근 N일 고점 대비 X% 이상 하락(조정·급락장)', params: [{ k: 'idx', label: '지수', def: 'KOSPI', opts: [['KOSPI', '코스피'], ['KOSDAQ', '코스닥']] }, { k: 'n', label: '고점 기준 기간(일)', def: 60 }, { k: 'pct', label: '하락률 % 이상', def: 10 }] },
     hsFree: { use: 'both', group: '가격 흐름', label: '헤드앤숄더(머리어깨형 천장)가 아님', params: [{ k: 'n', label: '살펴볼 기간(일)', def: 120 }] },
@@ -476,7 +477,9 @@
     for (let i = 0; i < data.d.length; i++) { while (j + 1 < mk.d.length && mk.d[j + 1] <= data.d[i]) j++; out[i] = j >= 0 ? mk.c[j] : null; }
     return out;
   };
-  const isMktType = (c) => !!c && (c.type === 'mkt' || c.type === 'mktDd' || c.type === 'rs');
+  const isMktType = (c) => !!c && (c.type === 'mkt' || c.type === 'mktDd' || c.type === 'rs' || c.type === 'rsLine');
+  // 지금(마지막 봉) 상대강도: 종목 N일 수익률 − 지수 N일 수익률(%p). 지수·자료가 없으면 null
+  const rsNow = (data, sym, n) => { const mk = mktAligned(data, sym || 'KOSPI'), i = data.c.length - 1, k = Math.max(1, Math.floor(n || 20)); if (!mk || i - k < 0 || !(data.c[i - k] > 0) || !(mk[i] > 0) || !(mk[i - k] > 0)) return null; return ((data.c[i] / data.c[i - k]) - (mk[i] / mk[i - k])) * 100; };
   function evalCond(data, cond, ctx) {
     const n = data.c.length;
     const out = new Array(n).fill(false);
@@ -519,6 +522,11 @@
       case 'rs': { // 상대강도: 종목 N일 수익률 − 지수 N일 수익률(%p)
         const mk = mktAligned(data, p.idx || 'KOSPI'); if (!mk) break; const k = Math.max(1, Math.floor(num(p.n, 60))), v = num(p.v, 0) / 100, lte = p.op === 'lte';
         for (let i = k; i < n; i++) { if (!(data.c[i - k] > 0) || !(mk[i] > 0) || !(mk[i - k] > 0)) continue; const d = (data.c[i] / data.c[i - k] - 1) - (mk[i] / mk[i - k] - 1); out[i] = lte ? d <= v : d >= v; }
+        break; }
+      case 'rsLine': { // 상대강도 선 = 종가 ÷ 지수. 평균 위·아래 또는 N일 신고가
+        const mk = mktAligned(data, p.idx || 'KOSPI'); if (!mk) break; const k = Math.max(2, Math.floor(num(p.n, 50))), rl = data.c.map((c, i) => (c > 0 && mk[i] > 0 ? c / mk[i] : null));
+        for (let i = k - 1; i < n; i++) { if (rl[i] == null) continue; let s = 0, mx = -Infinity, ok = true; for (let j = i - k + 1; j <= i; j++) { if (rl[j] == null) { ok = false; break; } s += rl[j]; if (rl[j] > mx) mx = rl[j]; } if (!ok) continue;
+          out[i] = p.mode === 'high' ? rl[i] >= mx * (1 - 1e-9) : p.mode === 'below' ? rl[i] < s / k : rl[i] > s / k; }
         break; }
       case 'hsFree': { // 헤드앤숄더 천장형이 아님: 최근 n일 안에 ‘왼쪽 어깨 < 머리 > 오른쪽 어깨’(어깨 높이 차 10% 이내, 머리가 각각 3% 이상 높음)가 만들어졌고 종가가 목선(두 골의 저점) 근처·아래면 거짓
         const L = Math.max(30, Math.floor(num(p.n, 120))), W = 5, piv = [];
@@ -1422,6 +1430,7 @@
   }
   Object.assign(SM, { summarizeMulti });
   SM.market = SM.market || {};
+  SM.rsNow = rsNow;
   Object.assign(SM, { withBuyAmount, followPlan, forwardEvents, summarizeForward, entryStatusAt, compareToSim, portfolioReplay, buildOrderSheet, exitSignalsAt, entrySignalsAt, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
   Object.assign(SM, { dataInfo, detectFlowUnit, parseOHLCV, parseTable, guessFlowCols, mergeFlow, parseDate, splitTable, guessCols, kindOf, analyzeTable, buildDataset, mergeDatasets, sameStockScore, sma, ema, rsi, macd, bollinger, COND_DEFS, runBacktest, runSplitValidation, overlayLines, blankCfg, closeOn, buyHoldFrom, needsFlow });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;

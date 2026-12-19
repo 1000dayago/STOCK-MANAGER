@@ -537,8 +537,8 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.evaluate((ids) => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'); st.sales = st.sales.filter((x) => x.id !== ids.sale); st.lots = st.lots.filter((l) => l.id !== ids.lot); st.strats.length = 0; A.save(); A.ui.view = 'backtest'; A.render(); }, ids);
       }
       { // 자동매매 준비(0단계): 신호 기록 → 손익 화면의 ‘신호 기록’ 카드, 매수 기록에 전략 설정 버전
-        const sg = await page.evaluate(() => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'), sv = S.strategies.find((x) => x.cfg);
-          A.sigLogRecord({ date: '2026-05-01', buys: [{ code: '003490', name: st.name, close: 100, sid: sv.id, qtyShown: 3 }, { code: '999999', name: '안 산 종목', close: 50, sid: sv.id, qtyShown: 2, uni: true }], sells: [] });
+        const sg = await page.evaluate(async () => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'), sv = S.strategies.find((x) => x.cfg);
+          await A.sigLogRecord({ date: '2026-05-01', buys: [{ code: '003490', name: st.name, close: 100, sid: sv.id, qtyShown: 3 }, { code: '999999', name: '안 산 종목', close: 50, sid: sv.id, qtyShown: 2, uni: true }], sells: [] });
           const lot = SM.addLot(st, { date: '2026-05-04', qty: 3, price: 102, strats: [{ id: sv.id, name: sv.name, ver: SM.cfgVer(sv.cfg) }] }, S.settings); A.save(); A.ui.view = 'pnl'; A.render();
           const d = S.sigLog.days['2026-05-01']; return { n: d && d.b.length, ver: d && d.b[0][4], cv: !!S.cfgVers[SM.cfgVer(sv.cfg)], lot: lot.id };
         });
@@ -1249,13 +1249,18 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         const v1 = await vis('#rsNote .rsd'), m1 = await vis('#chartRead .cr-more');
         ok('모바일: 초과수익은 한 줄(β조정·업종은 더보기), 십자선 값은 첫 줄만(더보기로 펼침)', !v0 && !m0 && v1 && m1, [v0, m0, v1, m1]);
         await page.click('#rsNote [data-act=chartRsTog]'); await page.click('#chartRead [data-act=chartReadTog]'); }
-      const h0 = await page.$eval('canvas.stockchart', (c) => c.clientHeight); await page.click('[data-act=chartPanel][data-v=rs]'); await page.waitForTimeout(150); await page.mouse.move(bx.x + 260, bx.y + 120); await page.waitForTimeout(150);
-      const rs = await page.evaluate(() => Object.keys(SM.app._chart().state.rsView || {})), rd = await page.textContent('#chartRead');
-      ok('상대강도 패널: 켜면 차트에 패널이 생기고(코스피·업종) 십자선 값에 "상대강도 … 대비"', (await page.$eval('canvas.stockchart', (c) => c.clientHeight)) > h0 && rs.includes('KOSPI') && rs.includes('SECTOR') && /상대강도/.test(rd) && /업종 대비 -?\+?0\.0%/.test(rd) && (await page.evaluate(() => JSON.parse(localStorage.getItem('stockmgr.chartcfg')).rs === true)), [rs, rd.slice(-160)]);
-      ok('상대강도 패널: 종목 자체 수익률 선(회색)도 함께, 십자선 값에 "종목 +x%"', rs.includes('SELF') && /상대강도 종목 [+-][\d.]+%/.test(rd), rd.slice(-160));
-      await page.click('[data-act=chartPanel][data-v=rs]'); await page.waitForTimeout(100);
+      const rsOn0 = await page.evaluate(() => !!SM.app._chart().state.cfg.rs); // 지수 대비 패널은 기본으로 켜져 있음
+      await page.click('[data-act=chartPanel][data-v=rs]'); await page.waitForTimeout(150); const h0 = await page.$eval('canvas.stockchart', (c) => c.clientHeight); // 끄기
+      await page.click('[data-act=chartPanel][data-v=rs]'); await page.waitForTimeout(150); await page.mouse.move(bx.x + 260, bx.y + 120); await page.waitForTimeout(150); // 다시 켜기
+      const rs = await page.evaluate(() => Object.keys(SM.app._chart().state.rsView || {})), rd = await page.textContent('#chartRead'), pk = await page.evaluate(() => { const b = document.getElementById('rsPickBtn'); return { hid: b.hidden, t: b.textContent }; });
+      ok('지수 대비 패널: 기본 켜짐, 켜면 패널이 생기고 선은 기준 하나(코스피), 십자선 값에 "지수 대비 … %p 앞섬/뒤처짐"', rsOn0 && (await page.$eval('canvas.stockchart', (c) => c.clientHeight)) > h0 && rs.includes('KOSPI') && !rs.includes('SECTOR') && /지수 대비 종목 [+-][\d.]+%/.test(rd) && /%p (앞섬|뒤처짐)/.test(rd) && (await page.evaluate(() => JSON.parse(localStorage.getItem('stockmgr.chartcfg')).rs === true)), [rs, rd.slice(-160)]);
+      ok('기준 바꾸기 버튼(업종이 있으면 보임): 처음엔 ‘기준: 코스피’', !pk.hid && pk.t === '기준: 코스피', pk);
+      await page.click('#rsPickBtn'); await page.waitForTimeout(120); await page.mouse.move(bx.x + 262, bx.y + 120); await page.waitForTimeout(120);
+      const rs2 = await page.evaluate(() => Object.keys(SM.app._chart().state.rsView || {})), rd2 = await page.textContent('#chartRead');
+      ok('기준을 업종으로 바꾸면 패널 선이 업종 대비로 바뀌고(같은 업종이면 0.0%p), 설정에 기억됨', rs2.includes('SECTOR') && !rs2.includes('KOSPI') && /업종 [+-][\d.]+% → (?:\+|-)?0\.0%p/.test(rd2) && (await page.evaluate(() => JSON.parse(localStorage.getItem('stockmgr.chartcfg')).rsPick === 'SECTOR')) && (await page.textContent('#rsPickBtn')) === '기준: 업종', [rs2, rd2.slice(-160)]);
+      await page.click('#rsPickBtn'); await page.click('[data-act=chartPanel][data-v=rs]'); await page.waitForTimeout(100);
       await page.click('[data-act=chartRsHelp]'); await page.waitForSelector('.modal'); const hp = await page.textContent('.modal');
-      ok('설명은 ⓘ를 눌러야 보임(상대강도·종목 선·β·업종 구성)', /회색 가는 선/.test(hp) && /β/.test(hp) && /동일 가중/.test(hp) && /항공사/.test(hp), hp.slice(0, 200)); await page.click('.modal [data-act=closeModal]'); }
+      ok('설명은 ⓘ를 눌러야 보임(지수 대비 읽는 법·β·업종 구성)', /선이 올라가는 구간/.test(hp) && /β/.test(hp) && /동일 가중/.test(hp) && /항공사/.test(hp), hp.slice(0, 200)); await page.click('.modal [data-act=closeModal]'); }
     await page.click('[data-act=chartStyle]'); await page.waitForSelector('.modal .csrow');
     ok('⚙ 차트 설정 창: 이동평균·볼린저·비교 지수·십자선의 색·굵기·종류·투명도', (await page.$$('.modal .csrow')).length >= 8 && !!(await page.$('.modal [name="ma0.c"]')) && !!(await page.$('.modal [name="cross.a"]')));
     await page.evaluate(() => { const f = document.querySelector('.modal'); f.querySelector('[name="ma0.c"]').value = '#ff0000'; f.querySelector('[name="ma0.t"]').value = 'dot'; f.querySelector('[name="ma0.a"]').value = '0.5'; });
