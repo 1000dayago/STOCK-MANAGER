@@ -23,12 +23,36 @@
   Object.assign(A, { esc, cls, money, pct, opts });
 
   /* ---------- 저장/불러오기 ---------- */
+  /* 창 여러 개(새 창에서 열기): 다른 창이 저장하면 'storage' 이벤트로 받아 반영. 이 창에서 입력 중이면 미뤄 두었다가
+     저장할 때 종목 단위로 합침(이 창에서 바꾼 종목·설정은 이 창 것, 나머지는 다른 창 것) → 서로 덮어써 기록이 사라지지 않게 */
+  let base = null, pendingRemote = null;
+  const snap = (s) => ({ stocks: Object.fromEntries(s.stocks.map((x) => [x.id, JSON.stringify(x)])), rest: Object.fromEntries(Object.keys(s).filter((k) => k !== 'stocks' && k !== 'updatedAt').map((k) => [k, JSON.stringify(s[k])])) });
+  function mergeRemote(remote) {
+    if (!base) return remote;
+    const out = Object.assign({}, remote), mine = new Map(state.stocks.map((x) => [x.id, x]));
+    let list = remote.stocks.slice();
+    for (const x of state.stocks) if (JSON.stringify(x) !== base.stocks[x.id]) { const i = list.findIndex((y) => y.id === x.id); if (i >= 0) list[i] = x; else list.push(x); } // 이 창에서 바꾸거나 새로 만든 종목
+    list = list.filter((y) => !(base.stocks[y.id] && !mine.has(y.id))); // 이 창에서 지운 종목
+    out.stocks = list;
+    for (const k of Object.keys(state)) if (k !== 'stocks' && k !== 'updatedAt' && JSON.stringify(state[k]) !== base.rest[k]) out[k] = state[k];
+    return SM.normalizeState(out);
+  }
+  function applyRemote(remote) { state = SM.normalizeState(remote); base = snap(state); pendingRemote = null; if (!state.stocks.find((s) => s.id === ui.stockId) && !(ui.temp && ui.temp.id === ui.stockId)) ui.stockId = state.stocks[0] ? state.stocks[0].id : null; }
+  window.addEventListener('storage', (e) => {
+    if (e.key !== KEY || !e.newValue) return; let remote; try { remote = JSON.parse(e.newValue); } catch (x) { return; }
+    if (document.querySelector('#modal-root .overlay') || A.sell) { pendingRemote = remote; return; } // 입력 중: 저장할 때 합침
+    applyRemote(remote); render();
+  });
   function load() {
     try { state = SM.normalizeState(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch (e) { state = SM.newState(); }
+    base = snap(state);
     if (!ui.stockId && state.stocks[0]) ui.stockId = state.stocks[0].id;
   }
   function save() {
+    if (pendingRemote) { state = mergeRemote(pendingRemote); pendingRemote = null; }
+    else { try { const cur = JSON.parse(localStorage.getItem(KEY) || 'null'); if (cur && base && cur.updatedAt && cur.updatedAt > (state.updatedAt || 0)) state = mergeRemote(cur); } catch (e) { /* 그대로 저장 */ } } // 이벤트를 놓쳤어도 저장 직전에 한 번 더 확인
     state.updatedAt = Date.now();
+    base = snap(state);
     try { localStorage.setItem(KEY, JSON.stringify(state)); }
     catch (e) { toast('이 기기에 저장하지 못했습니다 (저장 공간 부족/차단). 백업을 내려받아 주세요.', true); }
     SM.sync.schedulePush();
@@ -55,7 +79,7 @@
     const af = r.querySelector('[data-autofocus]'), f = af || r.querySelector('input:not([type=hidden]):not([type=checkbox]),select');
     if (f && (!wide || (af && typeof matchMedia !== 'undefined' && matchMedia('(hover: hover)').matches))) { f.focus(); if (af && af.select) af.select(); } // 매수·매도 창은 수량 칸부터(날짜는 보통 오늘)
   }
-  function closeModal() { document.getElementById('modal-root').innerHTML = ''; modalSubmit = null; A.sell = null; A.lotPrev = null; }
+  function closeModal() { document.getElementById('modal-root').innerHTML = ''; modalSubmit = null; A.sell = null; A.lotPrev = null; if (pendingRemote) { const r = pendingRemote; setTimeout(() => { if (pendingRemote === r && !document.querySelector('#modal-root .overlay')) { applyRemote(r); render(); } }, 0); } } // 입력 창을 닫으면 미뤄 둔 다른 창 변경 반영
   Object.assign(A, { toast, openModal, closeModal });
   function ask(title, label, def, cb) {
     openModal(`<h3>${esc(title)}</h3><label>${esc(label)}<input name="v" value="${esc(def)}" inputmode="decimal"></label><div class="btns"><button class="btn primary" type="submit">확인</button><button class="btn" type="button" data-act="closeModal">취소</button></div>`, (fd) => cb(fd.get('v')));
@@ -1360,7 +1384,7 @@ service cloud.firestore {
   const syncHooks = {
     getState: () => state,
     setState: (remote) => {
-      state = SM.normalizeState(remote);
+      state = SM.normalizeState(remote); base = snap(state);
       if (!state.stocks.find((s) => s.id === ui.stockId)) ui.stockId = state.stocks[0] ? state.stocks[0].id : null;
       try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
       if (!A.sell && !modalSubmit) render();
@@ -1390,9 +1414,21 @@ service cloud.firestore {
     window.addEventListener('beforeunload', (e) => { if (modalDirty && document.querySelector('#modal-root .overlay')) { e.preventDefault(); e.returnValue = ''; } });
   })();
   Object.assign(A, { qn, fd, abtn, section, lotForm, openSell, noteLine, ymdLocal });
+  // 주소 뒤 #stock=<id>&tab=chart 또는 #code=005930 으로 열면 그 종목(새 창에서 열기)
+  function openFromHash() {
+    const h = new URLSearchParams(String(location.hash || '').replace(/^#/, '')); if (!h.get('stock') && !h.get('code')) return null;
+    try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) { /* 무시 */ }
+    const s = h.get('stock') && state.stocks.find((x) => x.id === h.get('stock')), tab = h.get('tab');
+    if (s) { ui.view = 'stocks'; ui.stockId = s.id; ui.stockTab = s.watch ? 'watch' : SM.isClosed(s) ? 'sold' : 'held'; if (tab) ui.dTab = tab; return null; }
+    return h.get('code') ? { code: h.get('code'), name: h.get('name') || h.get('code') } : null;
+  }
+  A.newWindowUrl = (o) => location.pathname + location.search + '#' + new URLSearchParams(o).toString();
+  A.openNewWindow = (o) => { const url = A.newWindowUrl(o), pc = typeof matchMedia !== 'undefined' && matchMedia('(hover: hover)').matches; const w = window.open(url, '_blank', pc ? `popup,width=${Math.min(1400, screen.availWidth || 1400)},height=${Math.min(950, screen.availHeight || 950)}` : ''); if (!w && !pc) location.href = url; return w; }; // PC·덱스: 새 창, 휴대폰: 새 탭
   A.boot = function () {
     load();
+    const fromCode = openFromHash();
     render();
+    if (fromCode && A.openCode) setTimeout(() => A.openCode(fromCode.code, fromCode.name), 0);
     SM.sync.init(syncHooks);
     if (SM.update) SM.update.boot();
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

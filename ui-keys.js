@@ -100,7 +100,7 @@
   document.addEventListener('pointerdown', (e) => { lastPtr = e.pointerType || 'mouse'; }, true);
   const closeCtx = () => { const m = document.querySelector('.ctxmenu'); if (m) m.remove(); };
   function targetOf(el) {
-    const idEl = el.closest('[data-act=tab][data-id], [data-act=goStock][data-id]');
+    const idEl = el.closest('[data-act=tab][data-id], [data-act=goStock][data-id], [data-act=goWatch][data-id]');
     if (idEl) { const s = st().stocks.find((x) => x.id === idEl.dataset.id); if (s) return { stock: s }; }
     let cEl = el.closest('[data-code]'); if (!cEl) { const box = el.closest('article, .wrow, .fdsug, li, tr, .sitem'); cEl = box && box.querySelector('[data-code]'); }
     const code = cEl && String(cEl.dataset.code || '').trim(); if (!code || code === 'CODE') return null;
@@ -121,6 +121,7 @@
     } else {
       items.push(['preview', '미리보기(차트·투자정보)']); if (t.buyBtn) items.push(['rowbuy', '+ 보유 매수']);
     }
+    items.push(['win', '새 창에서 열기 ⧉']);
     if (kr) items.push(['naver', '네이버 금융 열기 ↗']);
     if (code) items.push(['copy', `종목코드 복사 <small class="muted">${esc(code)}</small>`]);
     const m = document.createElement('div'); m.className = 'ctxmenu'; m.setAttribute('role', 'menu');
@@ -135,11 +136,17 @@
       else if (k === 'buy' || k === 'sell') { openStock(s, 'trade'); setTimeout(() => clickFirst(k === 'buy' ? '.dock [data-act=addLot]' : '.dock [data-act=openSell]'), 30); }
       else if (k === 'preview') A.openCode && A.openCode(code, name);
       else if (k === 'rowbuy') { if (t.buyBtn && document.contains(t.buyBtn)) t.buyBtn.click(); }
+      else if (k === 'win') A.openNewWindow(s ? { stock: s.id, tab: 'chart' } : { code, name });
       else if (k === 'naver') window.open(`https://finance.naver.com/item/main.naver?code=${encodeURIComponent(code)}`, '_blank', 'noopener');
       else if (k === 'copy') { const done = () => toast(`${code} 복사했습니다`); if (navigator.clipboard) navigator.clipboard.writeText(code).then(done, () => toast('복사하지 못했습니다', true)); }
     });
   });
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.ctxmenu')) closeCtx(); });
+  // 마우스 가운데 버튼(휠 클릭)·Ctrl+클릭으로 종목 줄을 누르면 새 창(브라우저 링크와 같은 습관)
+  const winOpen = (e) => { const t = targetOf(e.target); if (!t) return false; e.preventDefault(); e.stopPropagation(); A.openNewWindow(t.stock ? { stock: t.stock.id, tab: 'chart' } : { code: t.code, name: t.name }); return true; };
+  document.addEventListener('auxclick', (e) => { if (e.button === 1 && !e.target.closest('a, input, textarea, .modal')) winOpen(e); });
+  document.addEventListener('mousedown', (e) => { if (e.button === 1 && targetOf(e.target)) e.preventDefault(); }); // 가운데 버튼 자동 스크롤 막기
+  document.addEventListener('click', (e) => { if ((e.ctrlKey || e.metaKey) && e.button === 0 && !e.target.closest('a, input, textarea, .modal, .ctxmenu') && e.target.closest('[data-act=tab][data-id], [data-act=goStock][data-id], [data-act=goWatch][data-id]')) winOpen(e); }, true);
   document.addEventListener('keydown', (e) => {
     const m = document.querySelector('.ctxmenu'); if (!m) return;
     if (e.key === 'Escape') { e.preventDefault(); closeCtx(); return; }

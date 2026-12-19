@@ -1299,6 +1299,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
   { const { ctx, page, errs } = await open(); // 관심 종목에도 차트가 나와야 함(보유 종목 전용으로 잘못 들어간 적이 있어 확인)
     await page.evaluate(() => { const A = SM.app, S = A.getState(); const w = SM.newStock({ name: '대한항공', code: '003490', market: 'KR', watch: true }); S.stocks.push(w); A.ui.view = 'stocks'; A.ui.stockTab = 'watch'; A.ui.stockId = w.id; A.save(); A.render(); });
     await page.waitForSelector('canvas.stockchart', { timeout: 10000 }); await page.waitForFunction((d) => document.querySelector('#chartRead').textContent.includes(d), F.last);
+    await page.waitForFunction(() => { const c = document.querySelector('canvas.stockchart'); return c && c.clientHeight > 500; }, null, { timeout: 8000 }).catch(() => {}); // 수급 패널은 자료를 읽은 뒤 붙음
     ok('관심 종목 화면에도 차트(수급 패널 포함)', (await page.$eval('canvas.stockchart', (c) => c.clientHeight)) > 500 && /외국인/.test(await page.textContent('#chartRead')));
     ok('관심 종목 차트는 평단선·매수 순번 없이 표시', (await page.evaluate(() => document.querySelector('#chartHost').closest('.chartcard').querySelectorAll('.chartread').length)) === 1);
     ok('5b) 오류 없음', errs.length === 0, errs); await ctx.close(); }
@@ -1620,6 +1621,24 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
       ok('홈 넓은 화면: 시장(코스피·코스닥·120일선) · 보유 종목 1/5/20일 등락 · 일정/관심 3칸', /코스피/.test(t.mk) && /120일선/.test(t.mk) && /대한항공/.test(t.mv) && /[+-]\d+\.\d%/.test(t.mv) && t.sp >= 2 && /다가오는 일정/.test(t.side) && /관심 종목/.test(t.side) && t.cols === 3, t); }
     await page.setViewportSize({ width: 420, height: 900 }); await go(page, 'home'); await page.waitForTimeout(200); ok('휴대폰 폭에서는 홈 둘째 줄을 그리지 않음', !(await page.$('#homeWide')));
     ok('21) 오류 없음', errs.length === 0, errs); await ctx.close(); }
+  /* 22) 새 창에서 열기 · 창끼리 저장 합치기 */
+  { const { ctx, page, errs } = await open(1600, 900); await addStocks(page); await go(page, 'stocks', { stockTab: 'held' }); await page.waitForTimeout(300);
+    await page.click('.hrow[data-id]', { button: 'right' }); await page.waitForSelector('.ctxmenu');
+    const [p2] = await Promise.all([ctx.waitForEvent('page'), page.click('.ctxmenu button[data-k=win]')]);
+    await p2.waitForLoadState(); await p2.waitForFunction(() => SM.app && SM.app.ui.view === 'stocks', null, { timeout: 10000 }).catch(() => {});
+    const v2 = await p2.evaluate(() => ({ view: SM.app.ui.view, tab: SM.app.ui.dTab, id: SM.app.ui.stockId, hash: location.hash, chart: !!document.querySelector('canvas.stockchart') }));
+    const id0 = await page.evaluate(() => SM.app.getState().stocks[0].id);
+    ok('우클릭 › 새 창에서 열기: 새 창이 그 종목의 전략 차트로 열림(주소의 #은 정리)', v2.view === 'stocks' && v2.tab === 'chart' && v2.id === id0 && !v2.hash, v2);
+    await p2.evaluate(() => { const A = SM.app, S = A.getState(); SM.addLot(S.stocks[0], { date: '2026-11-20', qty: 1, price: 20000, fee: 0 }, S.settings); A.save(); }); await page.waitForTimeout(300);
+    ok('다른 창에서 저장하면 이 창에도 바로 반영', await page.evaluate(() => SM.app.getState().stocks[0].lots.length === 3));
+    // 이 창은 매수 창을 연 채로, 다른 창이 새 종목을 저장 → 이 창이 매수를 저장해도 둘 다 남음
+    await page.evaluate(() => SM.app.handlers.goStock({ dataset: { id: SM.app.getState().stocks[0].id } })); await page.waitForTimeout(200); await page.click('.dock [data-act=addLot]'); await page.waitForSelector('.modal [name=qty]');
+    await p2.evaluate(() => { const A = SM.app, S = A.getState(), k = SM.newStock({ name: '삼성전자', code: '005930', market: 'KR' }); SM.addLot(k, { date: '2026-10-01', qty: 5, price: 20000, fee: 0 }, S.settings); S.stocks.push(k); A.save(); }); await page.waitForTimeout(300);
+    await page.fill('.modal [name=qty]', '2'); await page.fill('.modal [name=price]', '21000'); await page.click('.modal button[type=submit]'); await page.waitForTimeout(500);
+    if (await page.$('.modal')) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); }
+    const st = await page.evaluate(() => { const S = JSON.parse(localStorage.getItem('stockmgr.v1')); return { n: S.stocks.length, lots: S.stocks[0].lots.length, names: S.stocks.map((x) => x.name) }; });
+    ok('두 창에서 따로 저장해도 서로 덮어쓰지 않음(새 종목 + 이 창의 매수 둘 다 남음)', st.n === 2 && st.lots === 4 && st.names.includes('삼성전자'), st);
+    ok('22) 오류 없음', errs.length === 0, errs); await ctx.close(); }
   await browser.close(); srv.close();
   console.log(`\n${pass} passed${fail ? ', ' + fail + ' failed' : ''}`);
 })().catch((e) => { console.error('브라우저 테스트 중 오류:', e.message); process.exit(1); });
