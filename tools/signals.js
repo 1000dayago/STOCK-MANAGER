@@ -40,7 +40,7 @@ function bodyOf(res, minHits, top) {
   const text = `**${res.date} 종가 기준 매수 신호** (기본 제공 전략 중 ${minHits}개 이상 겹친 종목, 상위 ${list.length}개)\n\n| 종목 | 종가 | 겹친 전략 | 전략 |\n|---|---:|---:|---|\n${rows.join('\n')}\n\n- 체결은 다음 거래일 시가를 가정합니다. 겹치는 전략이 많아도 같은 지표를 중복해서 쓰는 경우가 많아 수익을 보장하지 않습니다.\n- 내 보유 종목의 **매도 신호는 앱 홈의 “오늘 할 일”**에서 확인하세요(보유 내역은 저장소에 올리지 않습니다).\n- 분할매수 같은 보유 상태 조건은 제외하고 계산했습니다.\n`;
   return { count: list.length, text };
 }
-module.exports = { computeSignals, bodyOf };
+module.exports = { computeSignals, bodyOf, withFlow };
 
 if (require.main === module) {
   const root = process.env.SIGNALS_ROOT || path.join(__dirname, '..'), wl = JSON.parse(fs.readFileSync(path.join(root, 'data/watchlist.json'), 'utf8')).stocks || [];

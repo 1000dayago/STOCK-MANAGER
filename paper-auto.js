@@ -100,6 +100,45 @@
     const a = o && Array.isArray(o.accts) ? o.accts : [];
     return { accts: a.filter((x) => x && typeof x === 'object' && x.id && x.cfg && typeof x.cfg === 'object' && ymd(x.start)).slice(0, PA_MAX).map((x) => Object.assign({ last: '', pos: {}, pend: [], fills: [], eq: [], skipped: 0, slip: 0.2, per: 0 }, x, { pos: x.pos && typeof x.pos === 'object' ? x.pos : {}, pend: Array.isArray(x.pend) ? x.pend : [], fills: Array.isArray(x.fills) ? x.fills : [], eq: Array.isArray(x.eq) ? x.eq : [] })) };
   }
-  Object.assign(SM, { PA_MAX, paNew, paStep, paSummary, paEndDate, paNormalize });
+  // 내 신호(2단계 알림·앱 미리보기 공용): 보유 종목의 매도 신호 + 내 전략의 매수 후보. univ: Map(code → 자료), names: Map(code → 이름)
+  // 반환 {date, sells:[{code,name,sname,qty,close,avg,why}], buys:[{code,name,close,n,strats:[이름], qty}], stale:[code]}
+  function myPlan(state, univ, opt) {
+    opt = opt || {}; const st = state || {}, settings = st.settings || {}, hidden = new Set(settings.hiddenStrats || []);
+    const date = opt.date || paEndDate(univ), res = { date, sells: [], buys: [], stale: [] }; if (!date) return res;
+    const nm = (code) => (opt.names && opt.names.get(code)) || code, saved = new Map((st.strategies || []).filter((x) => x && x.id && x.cfg).map((x) => [x.id, x]));
+    const sameStrat = (q, s) => !!s && (q.id ? s.id === q.id : s.name === q.name);
+    const short = (n) => { const t = String(n || '').replace(/ : .*$/, '').replace(/^예시 · /, '').split(' → ')[0]; return t.length > 30 ? t.slice(0, 29) + '…' : t; };
+    const heldCodes = new Set();
+    for (const stock of st.stocks || []) {
+      const code = String(stock.code || '').trim(); if (!code || stock.market === 'US' || !(stock.strats || []).length) continue;
+      const open = (stock.lots || []).map((l) => ({ l, rem: SM.lotRem(stock, l) })).filter((x) => x.rem > 0); if (!open.length) continue;
+      heldCodes.add(code);
+      const d = univ.get(code), i = d ? idxAt(d, date) : -1; if (i < 0) { res.stale.push(code); continue; }
+      for (const q of stock.strats) {
+        const sv = (q.id && saved.get(q.id)) || null, cfg = (sv && sv.cfg) || q.cfg; if (!cfg) continue;
+        const lots = open.filter((x) => (SM.lotStrats(x.l).length ? sameStrat(q, SM.lotMain(x.l)) : true)).map((x) => ({ date: x.l.date, qty: x.rem, price: x.l.price })); if (!lots.length) continue;
+        let r = null; try { r = SM.exitSignalsAt(d, cfg, lots, i); } catch (e) { r = null; }
+        if (!r || !r.signals || !r.signals.length) continue;
+        const dates = new Set(); let all = false; r.signals.forEach((x) => { if (x.lots === 'all') all = true; else (x.lots || []).forEach((k) => dates.add(k)); });
+        const qty = lots.filter((l) => all || dates.has(l.date)).reduce((a, l) => a + l.qty, 0); if (!(qty > 0)) continue;
+        res.sells.push({ code, name: stock.name || nm(code), sname: short(q.name), qty, close: d.c[i], avg: r.avg || null, why: [...new Set(r.signals.map((x) => x.why))].join(' · ') });
+      }
+    }
+    const strats = [...saved.values()].filter((x) => x.folder !== SM.CAUTION_FOLDER && !hidden.has(x.id) && (x.cfg.market || 'KR') === 'KR' && (!opt.sids || opt.sids.includes(x.id)));
+    for (const [code, d] of univ) {
+      if (heldCodes.has(code)) continue; const i = idxAt(d, date); if (i < 0 || !(d.c[i] > 0)) continue;
+      const names = []; let qty = 0;
+      for (const sv of strats) {
+        let sg = []; try { sg = SM.entrySignalsAt(d, sv.cfg, i); } catch (e) { sg = []; }
+        const s0 = sg.find((x) => x.rule === 0); if (!s0) continue;
+        names.push(short(sv.name)); const q = sv.cfg.qtyMode === 'amount' ? Math.floor(n0(s0.qty, 0) / d.c[i]) : n0(s0.qty, 0); qty = Math.max(qty, q);
+      }
+      if (names.length) res.buys.push({ code, name: nm(code), close: d.c[i], n: names.length, strats: names, qty });
+    }
+    res.buys.sort((a, b) => b.n - a.n || (a.name < b.name ? -1 : 1));
+    if (opt.top > 0) res.buys = res.buys.slice(0, opt.top);
+    return res;
+  }
+  Object.assign(SM, { PA_MAX, paNew, paStep, paSummary, paEndDate, paNormalize, myPlan });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof window !== 'undefined' ? window : globalThis);

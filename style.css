@@ -2093,3 +2093,8 @@ body.pxopen .pxtog { transform: rotate(180deg); }
 .paacct .s1 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 #paCard table.patab, #sigLogCard table.sigtab { table-layout: auto; width: max-content; min-width: 100%; }
 .patab td, .patab th { padding: 5px 7px; }
+/* 2단계 신호 알림 카드 */
+#notifyCard .nplan p { margin: 6px 0; line-height: 1.9; }
+#notifyCard .nsteps { padding-left: 20px; margin: 8px 0; }
+#notifyCard .nsteps li { margin: 6px 0; line-height: 1.6; }
+#notifyCard code { font-size: .86em; padding: 1px 4px; border-radius: 4px; background: var(--chip, rgba(127,127,127,.15)); word-break: break-all; }

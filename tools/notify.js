@@ -1,0 +1,132 @@
+#!/usr/bin/env node
+/* tools/notify.js - 2단계: 수집이 끝난 뒤 "내" 보유·전략으로 신호를 계산해 텔레그램으로 알리고, 결과를 Firestore(users/{uid}/app/server)에 남깁니다.
+   앱은 이 문서를 읽기만 합니다(내 원래 자료 users/{uid}/app/stock 은 읽기만 하고 고치지 않음).
+   환경 변수(모두 GitHub Secrets): FIREBASE_SA(서비스 계정 JSON), FB_UID(내 계정 uid), TG_TOKEN(텔레그램 봇 토큰), TG_CHAT(받을 채팅 id)
+   선택: FORCE_NOTIFY(같은 날 다시 보내기), NOTIFY_MODE=fail(수집 실패 알림만), NOTIFY_DRY=상태파일.json(네트워크 없이 시험: 메시지를 화면에 출력)
+   ※ 공개 저장소의 Actions 기록은 누구나 볼 수 있으므로, 종목·전략·금액은 절대 console 에 쓰지 않습니다. */
+'use strict';
+const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const SM = require('../core.js'); require('../backtest.js'); require('../paper-auto.js');
+const { withFlow } = require('./signals.js');
+const APP_URL = 'https://1000dayago.github.io/stock-manager/';
+
+const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const won = (v) => (Number.isFinite(+v) ? Math.round(+v).toLocaleString('en-US') : '-');
+const pct = (v) => (Number.isFinite(+v) ? (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%' : '-');
+
+// 알림 본문(텔레그램 HTML). plan: SM.myPlan 결과, paper: [{name, sum}] (sum = SM.paSummary)
+function messageOf(plan, paper, opt) {
+  opt = opt || {}; const L = [`📊 <b>${esc(plan.date)} 종가 기준 내 신호</b>`];
+  L.push('', `🔻 <b>매도</b> ${plan.sells.length ? plan.sells.length + '건' : '없음'}`);
+  for (const s of plan.sells.slice(0, 15)) L.push(`• ${esc(s.name)} ${won(s.qty)}주 — ${esc(s.sname)}: ${esc(s.why)}${s.avg ? ` (평단 대비 ${pct(s.close / s.avg - 1)})` : ''}`);
+  const top = opt.top || 8;
+  L.push('', `🔺 <b>매수 후보</b> ${plan.buys.length ? plan.buys.length + '종목' + (plan.buys.length > top ? `(상위 ${top})` : '') : '없음'}`);
+  for (const b of plan.buys.slice(0, top)) L.push(`• ${esc(b.name)} ${won(b.close)}원 — 전략 ${b.n}개: ${esc(b.strats.slice(0, 3).join(', '))}${b.strats.length > 3 ? ' 외' : ''}`);
+  if (paper && paper.length) {
+    L.push('', '🧪 <b>자동 가상매매</b>');
+    for (const p of paper) L.push(`• ${esc(p.name)}: ${pct(p.sum.ret)} · 보유 ${p.sum.pos.length} · 내일 주문 ${p.sum.pend.length}`);
+  }
+  if (plan.stale && plan.stale.length) L.push('', `⚠️ 보유 종목 ${plan.stale.length}개는 이날 시세가 없어 계산하지 못했습니다.`);
+  L.push('', '체결은 다음 거래일 시가 기준입니다. 주문은 직접 확인 후 넣으세요.', `<a href="${APP_URL}">앱 열기</a>`);
+  let t = L.join('\n'); if (t.length > 4000) t = t.slice(0, 3990) + '\n…';
+  return t;
+}
+
+// 서비스 계정으로 Google OAuth 토큰(JWT RS256) — 외부 패키지 없이
+function jwtOf(sa, now) {
+  const b64 = (o) => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
+  const iat = Math.floor((now || Date.now()) / 1000), head = b64({ alg: 'RS256', typ: 'JWT' }), body = b64({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/datastore', aud: 'https://oauth2.googleapis.com/token', iat, exp: iat + 3600 });
+  const sig = crypto.createSign('RSA-SHA256').update(head + '.' + body).sign(sa.private_key).toString('base64url');
+  return head + '.' + body + '.' + sig;
+}
+async function tokenOf(sa) {
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'grant_type=' + encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer') + '&assertion=' + jwtOf(sa) });
+  if (!r.ok) throw new Error('인증 실패(' + r.status + ')'); return (await r.json()).access_token;
+}
+const docUrl = (sa, uid, name) => `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/databases/(default)/documents/users/${encodeURIComponent(uid)}/app/${name}`;
+async function readDoc(sa, tok, uid, name) {
+  const r = await fetch(docUrl(sa, uid, name), { headers: { authorization: 'Bearer ' + tok } });
+  if (r.status === 404) return null; if (!r.ok) throw new Error('읽기 실패(' + name + ' ' + r.status + ')');
+  const j = await r.json(), s = j.fields && j.fields.json && j.fields.json.stringValue; return s ? JSON.parse(s) : null;
+}
+async function writeDoc(sa, tok, uid, name, obj) {
+  const body = { fields: { json: { stringValue: JSON.stringify(obj) }, updatedAt: { integerValue: String(Date.now()) } } };
+  const r = await fetch(docUrl(sa, uid, name), { method: 'PATCH', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error('쓰기 실패(' + r.status + ')');
+}
+async function sendTg(token, chat, text) {
+  const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text, parse_mode: 'HTML', disable_web_page_preview: true }) });
+  if (!r.ok) throw new Error('텔레그램 전송 실패(' + r.status + ')');
+}
+
+// 저장소 자료 → univ(Map code → 자료), names
+function loadUniverse(root) {
+  for (const sym of ['KOSPI', 'KOSDAQ']) {
+    const f = path.join(root, 'data/index', sym + '.csv'); if (!fs.existsSync(f)) continue;
+    const t = SM.splitTable(fs.readFileSync(f, 'utf8')); if (t.error) continue; const r = SM.buildDataset(t, SM.analyzeTable(t).cols, { unit: 'shares', useAdj: false }); if (!r.error) SM.market[sym] = { d: r.data.d, c: r.data.c };
+  }
+  const wl = JSON.parse(fs.readFileSync(path.join(root, 'data/watchlist.json'), 'utf8')).stocks || [], univ = new Map(), names = new Map();
+  for (const w of wl) {
+    const f = path.join(root, 'data/prices', w.code + '.csv'); if (!fs.existsSync(f)) continue;
+    try { const t = SM.splitTable(withFlow(fs.readFileSync(f, 'utf8'), path.join(root, 'data/flow', w.code + '.csv'))); if (t.error) continue; const r = SM.buildDataset(t, SM.analyzeTable(t).cols, { unit: 'shares', useAdj: false }); if (r.error || r.data.c.length < 2) continue; univ.set(w.code, r.data); names.set(w.code, w.name); } catch (e) { /* 건너뜀 */ }
+  }
+  return { univ, names };
+}
+
+// 한 번 실행: state(내 자료) + 이전 server 문서 → 새 server 문서와 보낼 메시지
+function runOnce(state, prev, univ, names, opt) {
+  opt = opt || {}; state = SM.normalizeState(state || {}); prev = prev || {};
+  const plan = SM.myPlan(state, univ, { names, top: 30 });
+  // 가상 계좌: 앱 쪽과 서버 쪽 중 더 멀리 진행된 것을 이어서 처리(같은 계좌 id)
+  const prevPaper = prev.paper || {}, paper = {}, sums = [];
+  for (const a0 of (state.paperAuto && state.paperAuto.accts) || []) {
+    const p = prevPaper[a0.id], a = JSON.parse(JSON.stringify(p && p.ver === a0.ver && (p.last || '') > (a0.last || '') ? p : a0));
+    try { SM.paStep(a, univ, state.settings, { names, end: plan.date }); } catch (e) { continue; }
+    paper[a.id] = a; sums.push({ name: a.name, sum: SM.paSummary(a, univ) });
+  }
+  const sentBefore = prev.sent && prev.sent.date === plan.date && prev.sent.ok;
+  const doSend = !!plan.date && (!sentBefore || !!opt.force);
+  const text = messageOf(plan, sums);
+  const doc = { v: 1, runAt: new Date().toISOString(), date: plan.date, sells: plan.sells, buys: plan.buys, stale: plan.stale, paper, sent: prev.sent || null, status: 'ok', msg: '' };
+  return { plan, doc, text, doSend };
+}
+
+async function main() {
+  const root = process.env.SIGNALS_ROOT || path.join(__dirname, '..');
+  const dry = process.env.NOTIFY_DRY, mode = process.env.NOTIFY_MODE || '';
+  const tg = { token: process.env.TG_TOKEN || '', chat: process.env.TG_CHAT || '' };
+  if (mode === 'fail') { // 수집 실패 알림(내 자료는 읽지 않음)
+    if (!tg.token || !tg.chat) { console.log('텔레그램 설정 없음 — 건너뜀'); return; }
+    await sendTg(tg.token, tg.chat, `⚠️ <b>오늘 자료 수집이 실패했습니다.</b>\n신호 알림이 오지 않을 수 있습니다. GitHub Actions에서 다시 실행하거나 앱에서 확인하세요.\n<a href="${APP_URL}">앱 열기</a>`);
+    console.log('수집 실패 알림 보냄'); return;
+  }
+  if (dry) { // 시험: 네트워크 없이 파일의 상태로 계산하고 메시지를 출력
+    const { univ, names } = loadUniverse(root), st = JSON.parse(fs.readFileSync(dry, 'utf8'));
+    const r = runOnce(st, null, univ, names, { force: true }); console.log(r.text); return;
+  }
+  let sa = null; try { sa = process.env.FIREBASE_SA ? JSON.parse(process.env.FIREBASE_SA) : null; } catch (e) { sa = null; }
+  const uid = process.env.FB_UID || '';
+  if (!sa || !sa.private_key || !sa.client_email || !sa.project_id || !uid) { console.log('신호 알림 설정 없음(FIREBASE_SA·FB_UID) — 건너뜀'); return; }
+  const tok = await tokenOf(sa);
+  let prev = null;
+  try {
+    const st = await readDoc(sa, tok, uid, 'stock'); if (!st) throw new Error('내 자료 문서가 없습니다');
+    prev = await readDoc(sa, tok, uid, 'server').catch(() => null);
+    const { univ, names } = loadUniverse(root);
+    const r = runOnce(st, prev, univ, names, { force: !!process.env.FORCE_NOTIFY });
+    let sent = r.doc.sent;
+    if (r.doSend && tg.token && tg.chat) {
+      try { await sendTg(tg.token, tg.chat, r.text); sent = { date: r.plan.date, ok: true, at: Date.now() }; } catch (e) { sent = { date: r.plan.date, ok: false, at: Date.now(), err: e.message }; r.doc.status = 'warn'; r.doc.msg = e.message; }
+    } else if (!tg.token || !tg.chat) { r.doc.status = 'warn'; r.doc.msg = '텔레그램 설정 없음(계산만 저장)'; }
+    r.doc.sent = sent;
+    await writeDoc(sa, tok, uid, 'server', r.doc);
+    console.log(`기준일 ${r.plan.date} · 계산 완료 · 알림 ${r.doSend ? (sent && sent.ok ? '보냄' : '실패') : '이미 보낸 날짜라 건너뜀'}`); // 개수·종목은 쓰지 않음(공개 기록)
+  } catch (e) {
+    console.log('신호 계산 실패: ' + e.message);
+    try { await writeDoc(sa, tok, uid, 'server', Object.assign({}, prev || {}, { runAt: new Date().toISOString(), status: 'error', msg: e.message })); } catch (e2) { /* 무시 */ }
+    if (tg.token && tg.chat) await sendTg(tg.token, tg.chat, '⚠️ 오늘 내 신호 계산이 실패했습니다. 앱의 “오늘 할 일”에서 직접 확인하세요.').catch(() => {});
+    process.exitCode = 1;
+  }
+}
+module.exports = { messageOf, jwtOf, runOnce, loadUniverse };
+if (require.main === module) main().catch((e) => { console.log('오류: ' + e.message); process.exitCode = 1; });

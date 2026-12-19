@@ -2,7 +2,7 @@ name: 매수 신호 알림
 
 # 자료 수집이 끝나면 기본 제공 전략으로 가장 최근 거래일의 매수 신호를 계산하고,
 # 겹친 전략이 많은 종목이 있으면 저장소에 이슈를 만들어 GitHub 알림(앱·이메일)으로 보냅니다.
-# 내 보유 내역은 저장소에 없으므로 매도 신호는 앱 홈 ‘오늘 할 일’에서만 확인합니다.
+# 내 보유 내역은 저장소에 없으므로, 내 매도 신호는 (2단계를 설정한 경우) Firestore에서 읽어 텔레그램으로 보냅니다(tools/notify.js).
 # 직접 실행: Actions 탭 > "매수 신호 알림" > Run workflow
 on:
   workflow_run:
@@ -73,3 +73,31 @@ jobs:
           if [ -n "$NTFY_TOPIC" ]; then
             curl -s -H "Title: 매수 신호 ${{ steps.calc.outputs.date }}" -d "겹친 전략이 많은 종목 ${{ steps.calc.outputs.count }}개. 앱 홈 오늘 할 일에서 확인하세요." "https://ntfy.sh/$NTFY_TOPIC" > /dev/null
           fi
+      - name: '내 신호 알림 (2단계 · 텔레그램 · 시크릿 FIREBASE_SA·FB_UID·TG_TOKEN·TG_CHAT를 만든 경우만)'
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+          FB_UID: ${{ secrets.FB_UID }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+          FORCE_NOTIFY: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+        run: node tools/notify.js
+
+  # 자료 수집이 실패하면 텔레그램으로 알려 줌(설정한 경우만). 내 자료는 읽지 않음
+  collect-failed:
+    if: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 수집 실패 알림
+        continue-on-error: true
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+          NOTIFY_MODE: fail
+        run: node tools/notify.js

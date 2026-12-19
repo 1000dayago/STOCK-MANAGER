@@ -18,11 +18,25 @@
     for (const w of A.btRepoList ? A.btRepoList() : []) { const c = await A.btRepoLoad(w.code, false, true).catch(() => null); if (c && c.data && c.data.o && c.data.c) { univ.set(w.code, c.data); names.set(w.code, w.name); } }
     return { univ, names };
   }
+  // 서버 문서(2단계 알림이 남긴 users/{uid}/app/server). 로그인 안 했거나 없으면 null
+  let srvDoc = null, srvAt = 0;
+  async function readSrv(force) {
+    if (!force && srvAt && Date.now() - srvAt < 60000) return srvDoc;
+    const r = SM.sync && SM.sync.readServer ? await SM.sync.readServer().catch(() => null) : null; srvAt = Date.now(); if (r) srvDoc = r; return srvDoc;
+  }
+  function mergeServer(list, srv) {
+    let n = 0; if (!srv || !srv.paper) return 0;
+    for (let k = 0; k < list.length; k++) { const a = list[k], p = srv.paper[a.id]; if (p && p.cfg && p.ver === a.ver && (p.last || '') > (a.last || '')) { list[k] = JSON.parse(JSON.stringify(p)); n++; } }
+    return n;
+  }
+  A.paMergeServer = mergeServer;
   A.paRun = async () => {
     if (busy || !accts().length) return; busy = true; err = ''; paint();
     try {
+      const srv = await readSrv();
       const U = await univLoad(); lastU = U; if (!U.univ.size) { err = '자동 수집 데이터를 읽지 못했습니다'; return; }
       const S = A.getState(), list = accts(), end = SM.paEndDate(U.univ); let n = 0; // 읽는 동안 상태가 바뀌었을 수 있어 여기서 다시 가져옴
+      n += mergeServer(list, srv); /* 2단계: 서버가 더 멀리 처리한 계좌(같은 id·같은 설정)는 그 기록을 받아 이어 감 */
       for (const a of list) n += SM.paStep(a, U.univ, S.settings, { end, names: U.names });
       if (n) A.save();
     } catch (e) { err = e.message || String(e); } finally { busy = false; paint(); }
@@ -59,6 +73,48 @@
   const paint = () => { const el = document.getElementById('paCard'); if (el) el.outerHTML = A.paHtml(); };
   A.paPaint = paint;
   A.afterRender.pnl = ((o) => function () { if (o) o(); if (document.getElementById('paCard') && accts().length) A.paRun(); })(A.afterRender.pnl);
+
+  // ── 2단계: 신호 알림 카드(설정 › 도구) ──
+  let nPrev = null, nBusy = false;
+  const ago = (iso) => { const t = Date.parse(iso || ''); if (!t) return '-'; const m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + '분 전' : m < 1440 ? Math.round(m / 60) + '시간 전' : Math.round(m / 1440) + '일 전'; };
+  function planList(pl) {
+    if (!pl) return '';
+    const sells = pl.sells || [], buys = pl.buys || [];
+    return `<div class="nplan"><p><b>${esc(pl.date || '-')}</b> 종가 기준</p>
+      <p><b>🔻 매도</b> ${sells.length ? sells.map((x) => `<span class="chip down" title="${esc(x.why)}">${esc(x.name)} ${fmt(x.qty)}주 · ${esc(x.sname)}</span>`).join(' ') : '<span class="muted">없음</span>'}</p>
+      <p><b>🔺 매수 후보</b> ${buys.length ? buys.slice(0, 8).map((x) => `<span class="chip up" title="${esc((x.strats || []).join(', '))}">${esc(x.name)} · 전략 ${x.n}개</span>`).join(' ') + (buys.length > 8 ? ` <small class="muted">외 ${buys.length - 8}종목</small>` : '') : '<span class="muted">없음</span>'}</p>
+      ${(pl.stale || []).length ? `<p class="hint warn keep">보유 종목 ${pl.stale.length}개는 그날 시세가 없어 계산하지 못했습니다(자동 수집 대상이 아니면 서버에서도 계산할 수 없음).</p>` : ''}</div>`;
+  }
+  function notifyInner() {
+    const S = A.getState(), sy = SM.sync && SM.sync.S, user = sy && sy.user, d = srvDoc;
+    const stTxt = !user ? '<p class="hint keep">Firebase 로그인(설정 › 동기화)을 해야 서버가 내 보유·전략을 읽을 수 있습니다.</p>'
+      : !d ? '<p class="muted">아직 서버 실행 기록이 없습니다. 아래 설정을 마친 뒤 Actions에서 한 번 실행해 보세요.</p>'
+      : `<div class="chips"><span class="chip ${d.status === 'ok' ? 'neu' : d.status === 'error' ? 'down' : 'warnc'}">${d.status === 'ok' ? '정상' : d.status === 'error' ? '실패' : '주의'}</span><span class="chip off">마지막 실행 ${esc(ago(d.runAt))}</span><span class="chip off">기준일 ${esc(d.date || '-')}</span><span class="chip ${d.sent && d.sent.ok ? 'neu' : 'off'}">알림 ${d.sent ? (d.sent.ok ? esc(d.sent.date) + ' 보냄' : '전송 실패') : '보낸 적 없음'}</span>${d.paper ? `<span class="chip off">가상 계좌 ${Object.keys(d.paper).length}개 처리</span>` : ''}</div>${d.msg ? `<p class="hint warn keep">${esc(d.msg)}</p>` : ''}${planList(d)}`;
+    const uid = user ? user.uid : '';
+    return `<h2>📣 신호 알림 <small class="muted">2단계 · 매일 저녁 수집 후 텔레그램</small></h2>
+      <p class="hint keep">자료 수집이 끝나면 GitHub Actions가 <b>내 보유 종목의 매도 신호</b>와 <b>내 전략의 매수 후보</b>를 계산해 텔레그램으로 보내고, 자동 가상 계좌도 앱을 열지 않아도 이어서 처리합니다. 서버는 내 자료를 <b>읽기만</b> 하고 결과는 따로 저장합니다.</p>
+      ${stTxt}
+      <div class="btns"><button type="button" class="btn sm" data-act="notifyRefresh" ${user ? '' : 'disabled'}>서버 기록 다시 읽기</button><button type="button" class="btn sm" data-act="notifyPreview" ${nBusy ? 'disabled' : ''}>${nBusy ? '계산 중…' : '이 기기에서 미리 계산'}</button></div>
+      ${nPrev ? `<details class="perfbox" open><summary>미리보기(이 기기 계산 · 알림 내용과 같은 방식)</summary>${planList(nPrev)}</details>` : ''}
+      <details class="perfbox"><summary>설정 방법 (처음 한 번 · 약 10분)</summary><ol class="nsteps">
+        <li><b>텔레그램 봇 만들기</b>: 텔레그램에서 <b>@BotFather</b> → <code>/newbot</code> → 이름 정하기 → 받은 <b>토큰</b>을 아래 <code>TG_TOKEN</code>에. 만든 봇과의 대화창을 열고 <b>시작(/start)</b>을 꼭 누르세요(안 누르면 봇이 보낼 수 없음).</li>
+        <li><b>내 채팅 id</b>: 텔레그램에서 <b>@userinfobot</b>에게 아무 말 → 나오는 숫자 <b>Id</b>를 <code>TG_CHAT</code>에.</li>
+        <li><b>Firebase 서비스 계정 키</b>: Firebase 콘솔 → ⚙ 프로젝트 설정 → <b>서비스 계정</b> → <b>새 비공개 키 생성</b> → 내려받은 JSON 파일 <b>내용 전체</b>를 <code>FIREBASE_SA</code>에. <b>이 키는 프로젝트 전체 권한</b>이라 GitHub Secrets 말고는 어디에도(채팅·메모·코드) 붙여 넣지 마세요. 새어 나가면 같은 화면(또는 Google Cloud › IAM › 서비스 계정 › 키)에서 삭제하면 바로 무효가 됩니다.</li>
+        <li><b>내 uid</b>: ${uid ? `<code class="uid">${esc(uid)}</code> <button type="button" class="btn sm" data-act="notifyCopyUid">복사</button>` : '<span class="muted">로그인하면 여기에 보입니다</span>'} → <code>FB_UID</code>에.</li>
+        <li>GitHub 저장소 → <b>Settings › Secrets and variables › Actions › New repository secret</b>에서 위 4개(<code>TG_TOKEN</code> <code>TG_CHAT</code> <code>FIREBASE_SA</code> <code>FB_UID</code>)를 만듭니다.</li>
+        <li>시험: 저장소 <b>Actions › 매수 신호 알림 › Run workflow</b> → 1~2분 뒤 텔레그램 확인 → 여기서 <b>서버 기록 다시 읽기</b>.</li>
+      </ol><p class="hint keep">같은 기준일은 한 번만 보냅니다(아침 보완 수집 때 중복 없음). 수집이 실패하면 “수집 실패” 알림이 갑니다. 저장소가 공개라 Actions 기록에는 종목·금액을 쓰지 않습니다. 알림은 <b>참고용</b>이고 주문은 직접 넣습니다(자동 주문은 4단계).</p></details>`;
+  }
+  A.notifyCard = () => `<section class="card" id="notifyCard">${notifyInner()}</section>`;
+  const nPaint = () => { const el = document.getElementById('notifyCard'); if (el) el.innerHTML = notifyInner(); };
+  A.handlers.notifyRefresh = async () => { await readSrv(true); nPaint(); toast(srvDoc ? '서버 기록을 읽었습니다' : '서버 기록이 아직 없습니다'); };
+  A.handlers.notifyPreview = async () => {
+    if (nBusy) return; nBusy = true; nPaint();
+    try { const U = lastU || await univLoad(); lastU = U; nPrev = SM.myPlan(A.getState(), U.univ, { names: U.names, top: 30 }); } catch (e) { toast('계산하지 못했습니다: ' + (e.message || e), true); }
+    nBusy = false; nPaint();
+  };
+  A.handlers.notifyCopyUid = () => { const sy = SM.sync && SM.sync.S, uid = sy && sy.user && sy.user.uid; if (uid && navigator.clipboard) navigator.clipboard.writeText(uid).then(() => toast('uid를 복사했습니다'), () => toast('복사하지 못했습니다', true)); };
+  A.afterRender.settings = ((o) => function () { if (o) o(); if (document.getElementById('notifyCard') && !srvAt && SM.sync && SM.sync.S && SM.sync.S.user) readSrv().then(nPaint); })(A.afterRender.settings);
 
   A.handlers.paNewOpen = async () => {
     const S = A.getState(), list = accts(), room = SM.PA_MAX - list.length; if (room <= 0) return toast(`가상 계좌는 ${SM.PA_MAX}개까지입니다`, true);

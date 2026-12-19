@@ -1666,6 +1666,18 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await go(page, 'settings', { setTab: 'tools' }); await page.click('#keysCard [data-act=keysReset]'); await page.waitForTimeout(100);
     await page.click('#keysCard [data-change=keysOn]'); await page.waitForTimeout(50); await page.mouse.click(5, 300); await page.keyboard.press('Digit1'); await page.waitForTimeout(100);
     ok('기본값으로 · 단축키 끄기', await page.evaluate(() => SM.app._keys().map.buy === 'KeyB' && SM.app._keys().on === false && SM.app.ui.view === 'settings'));
+    { // 2단계 신호 알림 카드: 설정 › 도구, 설정 방법(4개 시크릿), 이 기기에서 미리 계산
+      await go(page, 'settings', { setTab: 'tools' }); await page.waitForSelector('#notifyCard');
+      const nt = await page.textContent('#notifyCard');
+      ok('설정 › 도구 ‘신호 알림(2단계)’ 카드: 설정 방법에 시크릿 4개와 로그인 안내', /신호 알림/.test(nt) && ['TG_TOKEN', 'TG_CHAT', 'FIREBASE_SA', 'FB_UID'].every((k) => nt.includes(k)) && /로그인/.test(nt), nt.slice(0, 200));
+      await page.click('#notifyCard [data-act=notifyPreview]');
+      await page.waitForFunction(() => /종가 기준/.test(document.getElementById('notifyCard').textContent), null, { timeout: 60000 });
+      const pv = await page.evaluate(() => { const t = document.getElementById('notifyCard').textContent; return { sell: /매도/.test(t), buy: /매수 후보/.test(t), date: /\d{4}-\d{2}-\d{2}\s*종가 기준/.test(t) }; });
+      ok('미리 계산: 최근 수집일 종가 기준 매도·매수 후보 목록', pv.sell && pv.buy && pv.date, pv);
+      const mg = await page.evaluate(() => { const A = SM.app, a = SM.paNew({ id: 'pz', sid: 's', name: 'x', cfg: SM.blankCfg(), start: '2026-01-02' }), b = JSON.parse(JSON.stringify(a)), c = JSON.parse(JSON.stringify(a)); b.last = '2026-02-01'; b.eq = [['2026-02-01', 1]]; c.ver = 'zzzzzzzz'; c.last = '2026-03-01';
+        const l1 = [JSON.parse(JSON.stringify(a))], n1 = A.paMergeServer(l1, { paper: { pz: b } }), l2 = [JSON.parse(JSON.stringify(a))], n2 = A.paMergeServer(l2, { paper: { pz: c } }); return n1 === 1 && l1[0].last === '2026-02-01' && n2 === 0 && l2[0].last === ''; });
+      ok('서버 가상 계좌 이어받기: 같은 설정이고 더 멀리 처리했을 때만', mg);
+    }
     await page.setViewportSize({ width: 1600, height: 900 }); await page.evaluate(() => { const A = SM.app, S = A.getState(); S.stocks[0].name = '아주긴이름의대한항공주식회사'; S.stocks.forEach((x) => SM.setPrice(x, 1234567)); A.save(); }); await go(page, 'stocks', { stockTab: 'held' }); await page.waitForTimeout(300);
     ok('PC 1600px: 왼쪽 보유 표 칸이 잘리지 않음(평가손익까지 보임)', await page.evaluate(() => { const rows = [...document.querySelectorAll('.stkside .hheld .hrow')]; return rows.length >= 2 && rows.every((r) => { const rr = r.getBoundingClientRect(), last = r.querySelector('.hr').getBoundingClientRect(); return r.scrollWidth <= r.clientWidth + 1 && last.right <= rr.right + 1; }); }));
     await page.evaluate(() => { const A = SM.app, S = A.getState(), w = SM.newStock({ name: '산일전기', code: '062040', market: 'KR' }); w.watch = true; S.stocks.push(w); A.save(); A.ui.stockTab = 'watch'; A.ui.stockId = w.id; A.render(); }); await page.waitForTimeout(300);

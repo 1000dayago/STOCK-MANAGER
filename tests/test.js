@@ -477,6 +477,39 @@ t('자동 가상매매 엔진: 신호 다음 날 시가 체결·보유일 매도
   assert.equal(SM.paEndDate(new Map([['x', { d: ['2026-01-01', '2026-01-02'] }], ['y', { d: ['2026-01-01'] }], ['z', { d: ['2026-01-01', '2026-01-02'] }], ['w', { d: ['2026-01-01', '2026-01-02'] }], ['v', { d: ['2026-01-01', '2026-01-02'] }]])), '2026-01-01');
   const N = SM.paNormalize({ accts: [a, { id: 'bad' }] }); assert.equal(N.accts.length, 1);
 });
+t('2단계 내 신호(myPlan)·알림 본문·서버 계좌 이어받기·서비스 계정 JWT 서명', () => {
+  const L = (t, o) => { const x = { type: t }; SM.COND_DEFS[t].params.forEach((q) => { x[q.k] = q.def; }); return Object.assign(x, o || {}); };
+  const days = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString().slice(0, 10));
+  const mk = (vol) => { const d = { d: days.slice(), o: [], h: [], l: [], c: [], v: [] }; days.forEach((_, i) => { const c = 100 + i; d.o.push(c); d.h.push(c + 1); d.l.push(c - 1); d.c.push(c); d.v.push(i === 29 ? vol : 1000); }); return d; };
+  const univ = new Map([['A', mk(5000)], ['B', mk(10)], ['H', mk(5000)]]), names = new Map([['A', '에이'], ['B', '비'], ['H', '보유주']]);
+  const cfgOf = (n) => { const c = SM.blankCfg(); Object.assign(c, { qtyMode: 'amount', qty: 1000000, maxLots: 1 }); const e = [L('vol', { n })]; c.entries = { mode: 'AND', conds: e, expr: { op: 'AND', items: e } }; const x = [L('holdDays', { n: 3 })]; c.exits = { mode: 'OR', conds: x, expr: { op: 'OR', items: x } }; return c; };
+  const st = SM.newState();
+  st.strategies = [{ id: 's1', name: '거래량 전략 : 설명', cfg: cfgOf(2000) }, { id: 's2', name: '예시 · 둘째', cfg: cfgOf(3000) }, { id: 's3', name: '숨긴 전략', cfg: cfgOf(1) }, { id: 's4', name: '주의 전략', cfg: cfgOf(1), folder: SM.CAUTION_FOLDER }];
+  st.settings.hiddenStrats = ['s3'];
+  const h = SM.newStock({ name: '보유주', code: 'H' }); h.strats = [{ id: 's1', name: '거래량 전략', cfg: cfgOf(2000) }]; h.lots = [{ id: 'l1', date: days[10], qty: 7, price: 105, strat: { id: 's1', name: '거래량 전략' } }]; st.stocks.push(h);
+  const x = SM.newStock({ name: '다른 시장', code: 'X' }); x.strats = h.strats; x.lots = [{ id: 'l2', date: days[10], qty: 1, price: 1 }]; st.stocks.push(x);
+  const P = SM.myPlan(st, univ, { names });
+  assert.equal(P.date, days[29]);
+  assert.deepEqual(P.sells.map((s) => [s.code, s.qty, s.sname]), [['H', 7, '거래량 전략']]); // 보유일 3일 넘음 → 매도
+  assert.deepEqual(P.buys.map((b) => [b.code, b.n]), [['A', 2]]); // 보유 종목 제외 · 숨김·주의 폴더 전략 제외 · 거래량 부족 B 제외
+  assert.deepEqual(P.buys[0].strats, ['거래량 전략', '둘째']); assert.deepEqual(P.stale, ['X']);
+  const N = require('../tools/notify.js'), msg = N.messageOf(P, [{ name: '계좌<1>', sum: { ret: 0.05, pos: [1], pend: [] } }]);
+  assert.ok(/매도<\/b> 1건/.test(msg) && /보유주 7주/.test(msg) && /에이 129원 — 전략 2개/.test(msg) && /계좌&lt;1&gt;: \+5\.0%/.test(msg) && msg.length < 4096, msg);
+  // 서버가 더 멀리 처리한 가상 계좌를 이어받음(같은 설정일 때만)
+  st.paperAuto = { accts: [SM.paNew({ id: 'pa1', sid: 's1', name: '계좌', cfg: cfgOf(2000), start: days[20], cash: 1e7, per: 2e6, slip: 0 })] };
+  const r1 = N.runOnce(JSON.parse(JSON.stringify(st)), null, univ, names, {});
+  assert.equal(r1.doc.paper.pa1.last, days[29]); assert.ok(r1.doSend); assert.equal(st.paperAuto.accts[0].last, '');
+  const r2 = N.runOnce(JSON.parse(JSON.stringify(st)), Object.assign({}, r1.doc, { sent: { date: days[29], ok: true } }), univ, names, {});
+  assert.equal(r2.doSend, false); assert.equal(r2.doc.paper.pa1.eq.length, r1.doc.paper.pa1.eq.length); // 같은 날은 다시 안 보냄 · 이어받아 다시 계산 안 함
+  assert.equal(N.runOnce(JSON.parse(JSON.stringify(st)), Object.assign({}, r1.doc, { sent: { date: days[29], ok: true } }), univ, names, { force: true }).doSend, true);
+  // 앱 쪽 이어받기 규칙(ui-paper.js mergeServer와 같은 조건): 같은 id·같은 ver·더 멀리 처리
+  const srvA = r1.doc.paper.pa1, loc = st.paperAuto.accts[0]; assert.ok(srvA.ver === loc.ver && srvA.last > loc.last);
+  // JWT: RS256 서명이 공개키로 검증됨
+  const { generateKeyPairSync, createVerify } = require('crypto'), kp = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwt = N.jwtOf({ client_email: 'x@y.iam.gserviceaccount.com', private_key: kp.privateKey.export({ type: 'pkcs8', format: 'pem' }) }, 1700000000000), [hd, bd, sg] = jwt.split('.');
+  assert.ok(createVerify('RSA-SHA256').update(hd + '.' + bd).verify(kp.publicKey, Buffer.from(sg, 'base64url')));
+  const body = JSON.parse(Buffer.from(bd, 'base64url').toString()); assert.equal(body.scope, 'https://www.googleapis.com/auth/datastore'); assert.equal(body.exp - body.iat, 3600);
+});
 t('포트폴리오 백테스트: 자금·동시 보유 종목 수·종목당 한도로 순번을 건너뜀, 손익·MDD 계산', () => {
   const d = Array.from({ length: 10 }, (_, i) => `2025-01-${String(i + 1).padStart(2, '0')}`);
   const mkData = (c) => ({ d, o: c, h: c, l: c, c, v: c.map(() => 1) });
