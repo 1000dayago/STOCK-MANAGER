@@ -232,7 +232,7 @@
     const rsKeys = () => [S.cfg.rsBase || 'KOSPI', 'SECTOR'].filter((k) => S.ovA && S.ovA[k]);
     const hasFlow = () => !!(S.bars && FK.some((k) => S.bars[k]));
     function layout() {
-      const full = S.cfg.full, main = full ? Math.max(300, Math.round(window.innerHeight * 0.42)) : 250, sub = full ? 92 : 80;
+      const full = S.cfg.full, main = full ? Math.max(300, Math.round(window.innerHeight * 0.42)) : S.cfg.big ? Math.max(320, Math.min(620, Math.round(window.innerHeight * 0.5))) : 250, sub = full ? 92 : 80;
       const P = [{ k: 'main', h: main }];
       if (S.cfg.rs && rsKeys().length) P.push({ k: 'rs', h: sub + 14 }); // 상대강도(캔들 바로 아래)
       if (S.cfg.flow && hasFlow()) for (const [k, name, color] of WHO) if (S.bars[k]) P.push({ k, h: sub, name, color });

@@ -2020,3 +2020,18 @@ label.px { white-space: nowrap; flex: none; }
   .sh-sub > small { flex-basis: 100%; }
   .hsort small { display: none; }
 }
+/* 차트 크게 보기: 넓은 화면은 차트 왼쪽(크게) · 값은 오른쪽 옆 칸, 좁은 화면은 값이 차트 위(기존 그대로) */
+.chartgrid { display: flex; flex-direction: column; }
+.chartside { display: contents; }
+@media (min-width: 1400px) {
+  .chartgrid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; align-items: start; }
+  .chartside { display: flex; flex-direction: column; gap: 8px; grid-column: 2; grid-row: 1; position: sticky; top: 10px; max-height: calc(100vh - 20px); overflow-y: auto; scrollbar-width: thin; }
+  .chartmain { grid-column: 1; grid-row: 1; min-width: 0; }
+  .chartside .chartread { margin: 0; min-height: 120px; font-size: 12.5px; }
+  .chartside .chartread br { display: block; content: ''; margin-top: 4px; }
+  .chartside .rsnote { flex-direction: column; align-items: stretch; gap: 4px; margin: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .chartside .rsnote .rsx { white-space: normal; }
+  .chartside .rsnote .rsq { align-self: flex-start; }
+  .chartside #earnNote:empty { display: none; }
+  .chartcard.chart-full .chartgrid { grid-template-columns: minmax(0, 1fr) 320px; }
+}

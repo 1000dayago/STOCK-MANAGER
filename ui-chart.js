@@ -54,11 +54,15 @@
         <button type="button" class="btn sm" data-act="chartFull" aria-label="전체 화면">${ic('expand') || ''}전체 화면</button>
       </div>
       ${st && st.id ? `<div class="chartstrat" id="chartStrat" data-cs="${esc(st.id)}"></div>` : ''}
+      <div class="chartgrid">
+        <aside class="chartside" aria-label="차트 값">
       <div class="chartread${(() => { try { return localStorage.getItem('stockmgr.readOpen') ? ' open' : ''; } catch (e) { return ''; } })()}" id="chartRead" aria-live="polite"><span class="muted">차트를 불러오는 중…</span></div>
       <div id="earnNote"></div>
       <div class="rsnote" id="rsNote"></div>
-      <div class="chartwrap" id="chartHost"></div>
-      ${afterCanvas || ''}
+        </aside>
+        <div class="chartmain"><div class="chartwrap" id="chartHost"></div>
+      ${afterCanvas || ''}</div>
+      </div>
       <div class="chartmsg" id="chartMsg"></div>
       <details class="chartopts"><summary>지표 · 패널 설정</summary>
         <div class="chartopts-b">
@@ -97,7 +101,7 @@
   A.chartLastBar = () => (chart && chart.state && chart.state.bars ? { d: chart.state.bars.d[chart.state.bars.d.length - 1], c: chart.state.bars.c[chart.state.bars.c.length - 1] } : null);
   let btCtx = null; // 시뮬레이션 결과 화면에서 쓸 때: { ds:{name,data}, code, cycles, target }
   function btOpts(c) { return { ma: prefs.ma, bb: { on: prefs.bbOn, n: Math.max(2, Math.min(200, Math.round(+prefs.bbN) || 20)), k: Math.max(0.5, Math.min(5, +prefs.bbK || 2)) }, flow: prefs.flow, vol: prefs.vol, earn: prefs.earnView === 'line', chg: prefs.chg, chgScale: prefs.chgScale, earnStep: !!prefs.earnStep, showEvents: prefs.events, onMarkerClick: c.onMarker || null, onTipAction: (a) => A.chartTipAction && A.chartTipAction(a), avg: null, lots: [], cycles: c.cycles || [], cycleTarget: c.target || 0, strats: btStrats }; }
-  const lookOpts = () => ({ cmp: Object.assign({}, prefs.cmp), style: prefs.style || {}, ovNote: cmpNote, rs: !!prefs.rs && !rsOff, rsBase }); // 비교 지수 켜기·선 모양(⚙)
+  const lookOpts = () => ({ big: !!(A.wideLayout && A.wideLayout()), cmp: Object.assign({}, prefs.cmp), style: prefs.style || {}, ovNote: cmpNote, rs: !!prefs.rs && !rsOff, rsBase }); // 비교 지수 켜기·선 모양(⚙)
   function curOpts() { const o = btCtx ? btOpts(btCtx) : stockOf() ? optsFor(stockOf()) : null; return o ? Object.assign(o, lookOpts()) : null; }
   function optsFor(st) {
     const sm = SM.stockSummary(st, A.getState().settings);

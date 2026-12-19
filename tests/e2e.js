@@ -1300,7 +1300,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.evaluate(() => { const A = SM.app, S = A.getState(); const w = SM.newStock({ name: '대한항공', code: '003490', market: 'KR', watch: true }); S.stocks.push(w); A.ui.view = 'stocks'; A.ui.stockTab = 'watch'; A.ui.stockId = w.id; A.save(); A.render(); });
     await page.waitForSelector('canvas.stockchart', { timeout: 10000 }); await page.waitForFunction((d) => document.querySelector('#chartRead').textContent.includes(d), F.last);
     ok('관심 종목 화면에도 차트(수급 패널 포함)', (await page.$eval('canvas.stockchart', (c) => c.clientHeight)) > 500 && /외국인/.test(await page.textContent('#chartRead')));
-    ok('관심 종목 차트는 평단선·매수 순번 없이 표시', (await page.evaluate(() => document.querySelector('#chartHost').parentElement.querySelectorAll('.chartread').length)) === 1);
+    ok('관심 종목 차트는 평단선·매수 순번 없이 표시', (await page.evaluate(() => document.querySelector('#chartHost').closest('.chartcard').querySelectorAll('.chartread').length)) === 1);
     ok('5b) 오류 없음', errs.length === 0, errs); await ctx.close(); }
   { const { ctx, page } = await open(420, 900, { noData: true }); await addStocks(page); await go(page, 'stocks', { stockTab: 'held', dTab: 'chart' }); await page.waitForSelector('#chartMsg');
     await page.waitForFunction(() => /가격 데이터가 없습니다/.test(document.getElementById('chartMsg').textContent), null, { timeout: 8000 }).catch(() => {}); ok('가격 데이터가 없으면 안내 문구', /가격 데이터가 없습니다/.test(await page.textContent('#chartMsg'))); await ctx.close(); }
@@ -1605,6 +1605,9 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('PC 1600px: 왼쪽 보유 표 칸이 잘리지 않음(평가손익까지 보임)', await page.evaluate(() => { const rows = [...document.querySelectorAll('.stkside .hheld .hrow')]; return rows.length >= 2 && rows.every((r) => { const rr = r.getBoundingClientRect(), last = r.querySelector('.hr').getBoundingClientRect(); return r.scrollWidth <= r.clientWidth + 1 && last.right <= rr.right + 1; }); }));
     await page.evaluate(() => { const A = SM.app, S = A.getState(), w = SM.newStock({ name: '산일전기', code: '062040', market: 'KR' }); w.watch = true; S.stocks.push(w); A.save(); A.ui.stockTab = 'watch'; A.ui.stockId = w.id; A.render(); }); await page.waitForTimeout(300);
     ok('PC 넓은 화면: 관심 종목도 왼쪽 목록 · 오른쪽 상세 2열', await page.evaluate(() => { const L = document.querySelector('main > .stkside .wl'), D = document.querySelector('.dbar') || document.querySelector('.stockhead'); if (!L || !D) return false; const a = L.getBoundingClientRect(), b = D.getBoundingClientRect(); return a.right <= b.left + 2 && Math.abs(a.top - b.top) < 400; }));
+    await page.evaluate(() => { const A = SM.app, S = A.getState(); A.ui.stockTab = 'held'; A.ui.stockId = S.stocks[0].id; A.ui.dTab = 'trade'; A.render(); A.handlers.dTab({ dataset: { v: 'chart' } }); });
+    await page.waitForFunction(() => SM.app._chart() && SM.app._chart().state.geom, null, { timeout: 8000 }); await page.waitForTimeout(300);
+    ok('넓은 화면 차트 크게 보기: 차트가 화면 맨 위로, 가격 칸이 크게(>300px), 값은 차트 오른쪽 옆 칸', await page.evaluate(() => { const c = document.getElementById('chartCard').getBoundingClientRect(), h = document.getElementById('chartHost').getBoundingClientRect(), r = document.getElementById('chartRead').getBoundingClientRect(), g = SM.app._chart().state.geom; return Math.abs(c.top) < 30 && g.P[0].h > 300 && r.left >= h.right - 1 && r.top < h.top + 200; }));
     ok('21) 오류 없음', errs.length === 0, errs); await ctx.close(); }
   await browser.close(); srv.close();
   console.log(`\n${pass} passed${fail ? ', ' + fail + ' failed' : ''}`);
