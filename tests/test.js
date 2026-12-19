@@ -1,5 +1,5 @@
 const assert = require('assert');
-const SM = require('../core.js'); require('../backtest.js'); require('../data.js'); require('../chart-stock.js');
+const SM = require('../core.js'); require('../backtest.js'); require('../paper-auto.js'); require('../data.js'); require('../chart-stock.js');
 const S = SM.DEFAULT_SETTINGS();
 let ok = 0; const t = (name, fn) => { try { fn(); ok++; console.log('✓', name); } catch (e) { console.log('✗', name, e.message); process.exitCode = 1; } };
 const approx = (a, b, e = 1e-6) => assert(Math.abs(a - b) < e, `${a} != ${b}`);
@@ -456,6 +456,26 @@ t('자동매매 준비: 전략 설정 버전(지문)·신호 기록·따름/체�
   const s1 = R.bySid.find((r) => r.sid === 's1'); assert.equal(s1.buys, 2); assert.equal(s1.followed, 1); assert.equal(s1.same, 1);
   const n = SM.normalizeState(JSON.parse(JSON.stringify(stt))); assert.equal(Object.keys(n.sigLog.days).length, 2); assert.ok(n.cfgVers[v]); assert.equal(n.stocks[0].lots[0].strat.ver, v);
   for (let i = 0; i < 260; i++) SM.sigLogAdd(stt, `2030-01-${String(i).padStart(3, '0')}`.replace(/-(\d{3})$/, (m, d) => '-' + String(1 + (i % 28)).padStart(2, '0')) , [{ code: 'Z' + i, sid: 's', px: 1, qty: 1 }], []);
+});
+t('자동 가상매매 엔진: 신호 다음 날 시가 체결·보유일 매도·상한가/거래정지 취소·다시 돌려도 같은 날은 고치지 않음', () => {
+  const L = (t, o) => { const x = { type: t }; SM.COND_DEFS[t].params.forEach((q) => { x[q.k] = q.def; }); return Object.assign(x, o || {}); };
+  const days = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString().slice(0, 10));
+  const mk = (f) => { const d = { d: days.slice(), o: [], h: [], l: [], c: [], v: [] }; days.forEach((_, i) => { const c = 100 + i; d.o.push(c); d.h.push(c + 1); d.l.push(c - 1); d.c.push(c); d.v.push(i === 20 ? 2000000 : 900000); }); if (f) f(d); return d; }; // 거래량 1% 한도(9천 주)가 매수 수량보다 큼
+  const A1 = mk(), B1 = mk((d) => { d.o[21] = Math.round(d.c[20] * 1.3); }), C1 = mk((d) => { for (const k of ['d', 'o', 'h', 'l', 'c', 'v']) d[k].splice(21, 1); });
+  const univ = new Map([['A', A1], ['B', B1], ['C', C1]]);
+  const cfg = SM.blankCfg(); Object.assign(cfg, { qtyMode: 'amount', qty: 1000000, maxLots: 1, growth: 1, fill: 'nextOpen' }); const e = [L('vol', { n: 1500000 })]; cfg.entries = { mode: 'AND', conds: e, expr: { op: 'AND', items: e } }; const x = [L('holdDays', { n: 3 })]; cfg.exits = { mode: 'OR', conds: x, expr: { op: 'OR', items: x } };
+  const S0 = Object.assign(SM.DEFAULT_SETTINGS(), { kr: { buyFee: 0, sellFee: 0, sellTax: 0 } });
+  const a = SM.paNew({ sid: 's', name: '시험', cfg, start: days[15], cash: 10000000, per: 2000000, slip: 0 });
+  assert.equal(SM.paStep(a, univ, S0, { end: days[30] }), 16); assert.equal(a.last, days[30]);
+  const ok = a.fills.filter((f) => f.st === 'ok'), buyA = ok.find((f) => f.code === 'A' && f.side === 'B'), sellA = ok.find((f) => f.code === 'A' && f.side === 'S');
+  assert.equal(buyA.d, days[21]); assert.equal(buyA.px, A1.o[21]); assert.equal(buyA.qty, Math.floor(1000000 / A1.c[20])); assert.equal(buyA.sd, days[20]);
+  assert.ok(sellA && sellA.d > buyA.d && sellA.pnl > 0, JSON.stringify(sellA));
+  assert.ok(a.fills.some((f) => f.code === 'B' && f.st === 'cancel' && /상한가/.test(f.note))); assert.ok(a.fills.some((f) => f.code === 'C' && f.st === 'cancel' && /시세 없음/.test(f.note)));
+  const snap = JSON.stringify(a); assert.equal(SM.paStep(a, univ, S0, { end: days[30] }), 0); assert.equal(JSON.stringify(a), snap); // 같은 날은 다시 계산하지 않음
+  assert.equal(SM.paStep(a, univ, S0, { end: days[35] }), 5); assert.equal(a.eq.length, 21);
+  const sm = SM.paSummary(a, univ); assert.equal(sm.sells, 1); assert.equal(sm.winRate, 1); assert.ok(sm.ret > 0); assert.ok(Math.abs(sm.equity - a.cash) < 1); // 다 팔아 현금만
+  assert.equal(SM.paEndDate(new Map([['x', { d: ['2026-01-01', '2026-01-02'] }], ['y', { d: ['2026-01-01'] }], ['z', { d: ['2026-01-01', '2026-01-02'] }], ['w', { d: ['2026-01-01', '2026-01-02'] }], ['v', { d: ['2026-01-01', '2026-01-02'] }]])), '2026-01-01');
+  const N = SM.paNormalize({ accts: [a, { id: 'bad' }] }); assert.equal(N.accts.length, 1);
 });
 t('포트폴리오 백테스트: 자금·동시 보유 종목 수·종목당 한도로 순번을 건너뜀, 손익·MDD 계산', () => {
   const d = Array.from({ length: 10 }, (_, i) => `2025-01-${String(i + 1).padStart(2, '0')}`);

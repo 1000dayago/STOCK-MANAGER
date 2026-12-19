@@ -113,7 +113,8 @@
     return A.btMarketLoad.p;
   };
   A.changeHandlers.btStratSort = (el) => { bt.stratSort = el.value; A.render(); };
-  A.btRepoLoad = (code, force) => {
+  A.btRepoList = () => repo.list.slice();
+  A.btRepoLoad = (code, force, quiet) => { // quiet: 안내창·화면 다시 그리기 없이(자동 가상매매 등 뒤에서 읽을 때)
     if (!force && repo.cache[code]) return Promise.resolve(repo.cache[code]);
     if (repo.inflight[code]) return repo.inflight[code];
     const p = (async () => {
@@ -127,9 +128,9 @@
         const r = SM.buildDataset(t, an.cols, { unit: 'shares', useAdj: false });
         if (r.error) throw new Error(r.error);
         repo.cache[code] = { data: r.data, loadedAt: Date.now(), names: rt.names };
-      } catch (e) { toast(`자동 수집 데이터(${code})를 읽지 못했습니다: ${e.message}`, true); }
+      } catch (e) { if (!quiet) toast(`자동 수집 데이터(${code})를 읽지 못했습니다: ${e.message}`, true); }
       delete repo.inflight[code];
-      if (A.ui.view === 'backtest') A.renderSoon();
+      if (!quiet && A.ui.view === 'backtest') A.renderSoon();
       return repo.cache[code] || null;
     })();
     repo.inflight[code] = p;
@@ -1157,7 +1158,7 @@
     if (!R.days) return `<section class="card" id="sigLogCard">${head}<p class="muted">아직 기록이 없습니다. 종목 › 추천의 신호 계산이 돌 때마다 그날의 매수·매도 신호와 전략 설정 버전이 자동으로 쌓입니다.</p></section>`;
     return `<section class="card" id="sigLogCard">${head}
       <div class="s2 chips"><span class="chip off">${esc(R.first)} ~ ${esc(R.last)} · ${R.days}일</span><span class="chip neu">매수 신호 ${R.buys}건 · 따라 산 것 ${R.followed}건 (${rate(R.followed, R.buys)})</span><span class="chip neu">매도 신호 ${R.sells}건 · 따라 판 것 ${R.sold}건 (${rate(R.sold, R.sells)})</span><span class="chip ${R.slip != null && R.slip > 0.002 ? 'warnc' : 'off'}">신호 종가 대비 체결 ${pc(R.slip)}${R.slipN ? ` (${R.slipN}건)` : ''}</span><span class="chip off">신호 없이 산 매수 ${R.manual.length}건</span></div>
-      <div class="tablewrap"><table class="cytab sigtab"><thead><tr><th>전략</th><th>매수 신호</th><th>따름</th><th>주 전략 일치</th><th>체결 차이</th><th>매도 신호</th><th>따름</th></tr></thead><tbody>${R.bySid.slice(0, 15).map((r) => `<tr><td>${esc(nm(r.sid))}</td><td>${r.buys}</td><td>${r.followed} <small class="muted">${rate(r.followed, r.buys)}</small></td><td>${r.same}</td><td>${pc(r.slipAvg)}</td><td>${r.sells}</td><td>${r.sold}</td></tr>`).join('')}</tbody></table></div>
+      <div class="sigwrap"><div class="tablewrap"><table class="cytab sigtab"><thead><tr><th>전략</th><th>매수 신호</th><th>따름</th><th>주 전략 일치</th><th>체결 차이</th><th>매도 신호</th><th>따름</th></tr></thead><tbody>${R.bySid.slice(0, 15).map((r) => `<tr><td>${esc(nm(r.sid))}</td><td>${r.buys}</td><td>${r.followed} <small class="muted">${rate(r.followed, r.buys)}</small></td><td>${r.same}</td><td>${pc(r.slipAvg)}</td><td>${r.sells}</td><td>${r.sold}</td></tr>`).join('')}</tbody></table></div></div>
       ${R.manual.length ? `<details class="perfbox"><summary>신호 없이 산 매수 ${R.manual.length}건</summary><div class="muted">${R.manual.slice(0, 30).map((x) => `${esc(x.name)} ${x.no}번 (${esc(x.date)})`).join(' · ')}</div></details>` : ''}
       <p class="hint keep">‘따름’은 신호 다음 날부터 7일 안에 같은 종목을 실제로 샀거나(팔았거나) 기록한 경우입니다. 따른 비율이 낮은 전략은 자동으로 맡겼을 때 지금 내 성과와 달라질 수 있습니다. 매수 기록에는 그때의 전략 설정 버전(v…)이 함께 남습니다.</p>
       <div class="btns"><button type="button" class="btn sm" data-act="sigLogExport">${ic('download')}신호·매매 기록 내보내기(JSON)</button></div></section>`;
@@ -1183,6 +1184,7 @@
         r.sheet = SM.buildOrderSheet(r.buys, { budget: S.settings.todoBudget, per: S.settings.todoPer, invested: SM.portfolio(S).costKRW, held });
         r.rawBuys = r.buys; todo.res = r.date ? r : null; todo.at = Date.now();
         if (todo.res) try { A.sigLogRecord(todo.res); } catch (e) { /* 기록 실패는 화면에 영향 없음 */ }
+        if (A.paRun) setTimeout(() => A.paRun(), 0); // 자동 가상매매: 처리 못 한 날 이어서
       } catch (e) { todo.res = null; }
       todo.busy = false;
     } else {

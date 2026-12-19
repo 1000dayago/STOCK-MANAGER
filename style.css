@@ -2079,3 +2079,17 @@ body.pxopen .pxtog { transform: rotate(180deg); }
 /* v1.179 신호 기록 */
 .sigtab td, .sigtab th { white-space: nowrap; font-size: 12.5px; }
 #sigLogCard .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
+
+/* v1.181 자동 가상매매 */
+.paacct { border-top: 1px solid var(--line); padding: 10px 0 4px; }
+.paacct:first-of-type { border-top: 0; }
+.paacct .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.paspark { width: 100%; max-width: 420px; height: 44px; display: block; margin: 4px 0; }
+.paspark polyline { fill: none; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.paspark polyline.up { stroke: var(--up); } .paspark polyline.down { stroke: var(--down); }
+.paspark .base { stroke: var(--line); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.patab td, .patab th { white-space: nowrap; font-size: 12.5px; }
+.palist { display: grid; gap: 2px; max-height: 40vh; overflow: auto; margin: 6px 0 10px; }
+.paacct .s1 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+#paCard table.patab, #sigLogCard table.sigtab { table-layout: auto; width: max-content; min-width: 100%; }
+.patab td, .patab th { padding: 5px 7px; }

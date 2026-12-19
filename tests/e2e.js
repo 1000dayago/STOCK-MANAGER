@@ -551,6 +551,32 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('신호·매매 기록 내보내기(JSON): 신호 기록·설정 버전·매수 기록이 한 파일로 나감', ex && /^신호기록_.*\.json$/.test(ex.name) && ex.kind === 'signal-log' && ex.days === 1 && ex.lots && ex.vers, ex);
         await page.evaluate((id) => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'); st.lots = st.lots.filter((l) => l.id !== id); S.sigLog = { days: {} }; A.save(); A.ui.view = 'backtest'; A.render(); }, sg.lot);
       }
+      { // 1단계 자동 가상매매: 계좌 만들기 → 시작일 종가로 주문 → 과거 시작 계좌는 날마다 이어서 처리 · 비교 · 삭제
+        await page.evaluate(() => { const A = SM.app; A.ui.view = 'pnl'; A.render(); });
+        await page.waitForSelector('#paCard [data-act=paNewOpen]');
+        await page.click('#paCard [data-act=paNewOpen]'); await page.waitForSelector('.modal [name=paSid]');
+        const pre = await page.evaluate(() => document.querySelectorAll('.modal [name=paSid]:checked').length);
+        ok('가상 계좌 만들기 창: 전략 목록과 시작 자금·종목당 한도·슬리피지, 기본으로 전략 2개 체크', pre === 2 && !!(await page.$('.modal [name=cash]')) && !!(await page.$('.modal [name=slip]')), pre);
+        await page.evaluate(() => { [...document.querySelectorAll('.modal [name=paSid]')].forEach((b, k) => { b.checked = k === 0; }); });
+        await page.click('.modal button[type=submit]');
+        await page.waitForFunction(() => { const a = (SM.app.getState().paperAuto || { accts: [] }).accts[0]; return a && a.last && a.last === a.start; }, null, { timeout: 60000 });
+        const a0 = await page.evaluate(() => { const a = SM.app.getState().paperAuto.accts[0]; return { n: SM.app.getState().paperAuto.accts.length, start: a.start, eq: a.eq.length, ver: /^[0-9a-f]{8}$/.test(a.ver), cash: a.cash0, fills: a.fills.length }; });
+        ok('시작하면 계좌 1개가 생기고 시작일(최근 수집일) 하루만 처리(체결 없음, 설정 버전 고정)', a0.n === 1 && a0.eq === 1 && a0.ver && a0.cash === 10000000 && a0.fills === 0, a0);
+        const pr = await page.evaluate(async () => { const A = SM.app, S = A.getState(), sv = S.strategies.find((x) => x.cfg && x.cfg.entries && SM.exprLeaves(SM.exprOf(x.cfg.entries)).length), a0 = S.paperAuto.accts[0];
+          const past = SM.paNew({ sid: sv.id, name: sv.name + ' (과거 시작 시험)', cfg: sv.cfg, start: '2026-01-02', cash: 10000000, per: 2000000, slip: 0.2 }); S.paperAuto.accts.push(past); await A.paRun();
+          const p = S.paperAuto.accts[1]; return { last: p.last, end: a0.last, eq: p.eq.length, mono: p.eq.every((x, k) => !k || x[0] > p.eq[k - 1][0]), fills: p.fills.length, okF: p.fills.filter((f) => f.st === 'ok').every((f) => f.d > f.sd) }; });
+        ok('과거 시작 계좌: 처리 못 한 날을 순서대로 따라잡아 마지막 날까지 처리, 체결은 항상 신호 다음 거래일', pr.last === pr.end && pr.eq > 20 && pr.mono && pr.okF, pr);
+        const snap = await page.evaluate(async () => { const s1 = JSON.stringify(SM.app.getState().paperAuto); await SM.app.paRun(); return s1 === JSON.stringify(SM.app.getState().paperAuto); });
+        ok('다시 실행해도 이미 처리한 날은 바뀌지 않음', snap);
+        await page.waitForSelector('#paCard .paacct'); const ct = await page.textContent('#paCard');
+        ok('손익 화면 ‘자동 가상매매’ 카드: 평가금·수익률·처리 일수·다음 거래일 주문', /자동 가상매매/.test(ct) && /일 처리/.test(ct) && /다음 거래일 주문/.test(ct) && (await page.$$('#paCard .paacct')).length === 2, ct.slice(0, 300));
+        await page.click('#paCard [data-act=paCompare] >> nth=1');
+        await page.waitForFunction(() => /같은 기간 백테스트\(/.test(document.getElementById('paCard').textContent), null, { timeout: 60000 });
+        ok('같은 기간 백테스트와 비교: 백테스트 수익률과 가상 계좌 수익률을 나란히 보여 줌', /같은 기간 백테스트\(같은 자금·종목당 한도\): [+-][\d.]+%/.test(await page.textContent('#paCard')));
+        await page.click('#paCard [data-act=paDel] >> nth=1'); await page.waitForTimeout(150); await page.click('#paCard [data-act=paDel] >> nth=0'); await page.waitForTimeout(150);
+        ok('계좌 삭제(확인 후)', await page.evaluate(() => SM.app.getState().paperAuto.accts.length === 0));
+        await page.evaluate(() => { SM.app.ui.view = 'backtest'; SM.app.render(); });
+      }
       { // 시장 국면 조건(코스피·코스닥 지수): 조건 목록에 있고 지수가 있으면 실행됨
         const has = await page.evaluate(() => Object.entries(SM.COND_DEFS).filter(([, d]) => d.group === '시장 국면').map(([k]) => k));
         ok('조건 목록에 “시장 국면” 분류(지수 이동평균 위·아래, 지수 급락)가 있음', has.includes('mkt') && has.includes('mktDd'), has);

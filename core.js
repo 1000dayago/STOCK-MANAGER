@@ -103,6 +103,7 @@
     s.follows = (Array.isArray(obj.follows) ? obj.follows : []).filter((f) => f && typeof f === 'object' && typeof f.sid === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(String(f.start || ''))).slice(0, 3).map((f) => ({ id: String(f.id || uid()), sid: f.sid, start: f.start, capital: pos(f.capital, 10000000), maxStocks: Math.floor(pos(f.maxStocks, 10)), perStock: pos(f.perStock, 3000000), qty: pos(f.qty, 1000000), created: f.created || 0 }));
     s.noteIdx = obj.noteIdx && typeof obj.noteIdx === 'object' ? obj.noteIdx : {};
     s.cfgVers = {}; if (obj.cfgVers && typeof obj.cfgVers === 'object') for (const [k, v] of Object.entries(obj.cfgVers)) if (/^[0-9a-f]{8}$/.test(k) && v && typeof v === 'object' && v.cfg && typeof v.cfg === 'object') s.cfgVers[k] = { at: String(v.at || ''), cfg: v.cfg }; // 전략 설정 버전 사본
+    s.paperAuto = SM.paNormalize ? SM.paNormalize(obj.paperAuto) : (obj.paperAuto && Array.isArray(obj.paperAuto.accts) ? obj.paperAuto : { accts: [] }); // 자동 가상매매(1단계) 계좌
     s.sigLog = { days: {} }; if (obj.sigLog && obj.sigLog.days && typeof obj.sigLog.days === 'object') for (const [d, v] of Object.entries(obj.sigLog.days)) if (/^\d{4}-\d{2}-\d{2}$/.test(d) && v && typeof v === 'object') s.sigLog.days[d] = { at: Number(v.at) || 0, b: Array.isArray(v.b) ? v.b.filter(Array.isArray) : [], s: Array.isArray(v.s) ? v.s.filter(Array.isArray) : [] }; // 날마다의 신호 기록
     s.lastBackupAt = obj.lastBackupAt || 0;
     s.stocks = (obj.stocks || []).map((st) =>
