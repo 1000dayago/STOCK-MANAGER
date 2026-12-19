@@ -650,6 +650,7 @@
         const evs = S.events.filter((ev) => firstIdxOnOrAfter(b.d, ev.date) === i);
         if (evs.length) h += '<br>' + evs.map((ev) => `<span class="cr-who" style="--c:${EVENT_COLORS[ev.kind] || '#6b7280'}">${escHtml(ev.label || ev.kind)}</span> ${escHtml(ev.date)} <small>${escHtml(ev.title || '')}</small>`).join(' · ');
       }
+      { const k = h.indexOf('<br>'); if (k > 0) h = h.slice(0, k) + `<button type="button" class="cr-tog" data-act="chartReadTog" aria-label="수급·실적·비교 값 펼치기">${readEl.classList.contains('open') ? '접기 ▴' : '더보기 ▾'}</button><span class="cr-more">${h.slice(k)}</span>`; } // 모바일에서는 첫 줄만, 나머지는 ‘더보기’
       readEl.innerHTML = h;
     }
 

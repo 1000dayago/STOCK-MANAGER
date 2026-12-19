@@ -1210,6 +1210,11 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.click('[data-act=chartCmp][data-v=SECTOR]'); await page.click('[data-act=chartCmp][data-v=KOSPI]');
     { const nt = await page.textContent('#rsNote');
       ok('초과수익 숫자: 20·60·120일 코스피 대비 %p, β·β조정, 업종 대비', /초과수익/.test(nt) && /20일/.test(nt) && /60일/.test(nt) && /120일/.test(nt) && /β조정/.test(nt) && /업종 -?0\.0%p/.test(nt), nt);
+      { const vis = (q) => page.$eval(q, (e) => e.offsetParent !== null);
+        const v0 = await vis('#rsNote .rsd'), m0 = await vis('#chartRead .cr-more'); await page.click('#rsNote [data-act=chartRsTog]'); await page.click('#chartRead [data-act=chartReadTog]'); await page.waitForTimeout(80);
+        const v1 = await vis('#rsNote .rsd'), m1 = await vis('#chartRead .cr-more');
+        ok('모바일: 초과수익은 한 줄(β조정·업종은 더보기), 십자선 값은 첫 줄만(더보기로 펼침)', !v0 && !m0 && v1 && m1, [v0, m0, v1, m1]);
+        await page.click('#rsNote [data-act=chartRsTog]'); await page.click('#chartRead [data-act=chartReadTog]'); }
       const h0 = await page.$eval('canvas.stockchart', (c) => c.clientHeight); await page.click('[data-act=chartPanel][data-v=rs]'); await page.waitForTimeout(150); await page.mouse.move(bx.x + 260, bx.y + 120); await page.waitForTimeout(150);
       const rs = await page.evaluate(() => Object.keys(SM.app._chart().state.rsView || {})), rd = await page.textContent('#chartRead');
       ok('상대강도 패널: 켜면 차트에 패널이 생기고(코스피·업종) 십자선 값에 "상대강도 … 대비"', (await page.$eval('canvas.stockchart', (c) => c.clientHeight)) > h0 && rs.includes('KOSPI') && rs.includes('SECTOR') && /상대강도/.test(rd) && /업종 대비 -?\+?0\.0%/.test(rd) && (await page.evaluate(() => JSON.parse(localStorage.getItem('stockmgr.chartcfg')).rs === true)), [rs, rd.slice(-160)]);

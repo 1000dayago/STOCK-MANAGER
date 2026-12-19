@@ -54,7 +54,7 @@
         <button type="button" class="btn sm" data-act="chartFull" aria-label="전체 화면">${ic('expand') || ''}전체 화면</button>
       </div>
       ${st && st.id ? `<div class="chartstrat" id="chartStrat" data-cs="${esc(st.id)}"></div>` : ''}
-      <div class="chartread" id="chartRead" aria-live="polite"><span class="muted">차트를 불러오는 중…</span></div>
+      <div class="chartread${(() => { try { return localStorage.getItem('stockmgr.readOpen') ? ' open' : ''; } catch (e) { return ''; } })()}" id="chartRead" aria-live="polite"><span class="muted">차트를 불러오는 중…</span></div>
       <div id="earnNote"></div>
       <div class="rsnote" id="rsNote"></div>
       <div class="chartwrap" id="chartHost"></div>
@@ -235,9 +235,9 @@
     const x = !rsOff && chart && chart.excess ? chart.excess([20, 60, 120]) : null;
     if (!x || !x.rows.length || !x.rows.some((r) => r.mkt)) { el.innerHTML = ''; return; }
     const bn = rsBase === 'KOSDAQ' ? '코스닥' : '코스피', pp = (v) => (v == null ? '-' : `<b class="${v > 0 ? 'upc2' : v < 0 ? 'downc2' : ''}">${v > 0 ? '+' : ''}${v.toFixed(1)}%p</b>`);
-    const cells = x.rows.map((r) => `<span class="rsx" title="${r.n}거래일(${esc(r.from)}~${esc(x.asOf)}): 종목 ${(r.sr * 100).toFixed(1)}% · ${bn} ${r.mkt ? (r.mkt.ir * 100).toFixed(1) + '%' : '-'}${r.sec ? ' · 업종 ' + (r.sec.ir * 100).toFixed(1) + '%' : ''}"><small>${r.n}일</small> ${pp(r.mkt && r.mkt.ex)}${r.mkt && r.mkt.exB != null ? ` <small class="muted">β조정 ${pp(r.mkt.exB)}</small>` : ''}${r.sec ? ` <small class="muted">업종 ${pp(r.sec.ex)}</small>` : ''}</span>`).join('');
+    const cells = x.rows.map((r) => `<span class="rsx" title="${r.n}거래일(${esc(r.from)}~${esc(x.asOf)}): 종목 ${(r.sr * 100).toFixed(1)}% · ${bn} ${r.mkt ? (r.mkt.ir * 100).toFixed(1) + '%' : '-'}${r.sec ? ' · 업종 ' + (r.sec.ir * 100).toFixed(1) + '%' : ''}"><small>${r.n}일</small> ${pp(r.mkt && r.mkt.ex)}${r.mkt && r.mkt.exB != null ? ` <small class="muted rsd">β조정 ${pp(r.mkt.exB)}</small>` : ''}${r.sec ? ` <small class="muted rsd">업종 ${pp(r.sec.ex)}</small>` : ''}</span>`).join('');
     rsInfo = { bn, beta: x.beta, asOf: x.asOf };
-    el.innerHTML = `<span class="rsh">초과수익</span>${cells}<button type="button" class="rsq" data-act="chartRsHelp" aria-label="상대강도·초과수익 설명" title="설명 보기">ⓘ</button>`;
+    el.innerHTML = `<span class="rsh">초과<span class="rsl">수익</span></span>${cells}<button type="button" class="rstog" data-act="chartRsTog" aria-label="β조정·업종 대비 펼치기" title="β조정·업종 대비">${el.classList.contains('open') ? '▴' : '▾'}</button><button type="button" class="rsq" data-act="chartRsHelp" aria-label="상대강도·초과수익 설명" title="설명 보기">ⓘ</button>`;
   }
   /* ---------- 차트 설정(⚙): 선 색·굵기·종류·투명도 ---------- */
   const LINE_T = [['solid', '실선'], ['dash', '점선'], ['dot', '짧은 점선']], LINE_W = [1, 1.5, 2, 2.5, 3];
@@ -267,6 +267,8 @@
     chartCmp: (el) => { const k = el.dataset.v; prefs.cmp = Object.assign({}, prefs.cmp, { [k]: !(prefs.cmp && prefs.cmp[k]) }); savePrefs(); el.classList.toggle('on', prefs.cmp[k]); el.setAttribute('aria-pressed', String(prefs.cmp[k])); const o = curOpts(); if (chart && o) chart.setConfig(o); },
     chartStyle: () => chartStyleOpen(),
     chartRsHelp: () => rsHelpOpen(),
+    chartRsTog: (el) => { const n = document.getElementById('rsNote'); if (!n) return; const o = n.classList.toggle('open'); el.textContent = o ? '▴' : '▾'; }, // 모바일: β조정·업종 대비 펼치기
+    chartReadTog: (el) => { const r = document.getElementById('chartRead'); if (!r) return; const o = r.classList.toggle('open'); el.textContent = o ? '접기 ▴' : '더보기 ▾'; try { localStorage.setItem('stockmgr.readOpen', o ? '1' : ''); } catch (e) { /* 저장 불가 */ } }, // 모바일: 십자선 값 두 번째 줄부터
     chartStyleReset: () => { prefs.style = {}; savePrefs(); A.closeModal(); const o = curOpts(); if (chart && o) chart.setConfig(o); A.toast && A.toast('차트 선 모양을 기본값으로 되돌렸습니다'); },
     chartPanel: (el) => { // 수급·거래량·영업이익 패널 켜기/끄기(설정에 저장)
       const k = el.dataset.v;
