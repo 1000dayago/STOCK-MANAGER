@@ -38,6 +38,7 @@
     ['zin', '차트: 확대(봉 적게)', 'Equal', () => { const c = curChart(); if (!c) return false; c.zoomBy(1 / 1.25); }],
     ['zout', '차트: 축소(봉 많이)', 'Minus', () => { const c = curChart(); if (!c) return false; c.zoomBy(1.25); }],
     ['full', '차트: 전체 화면', 'KeyF', () => clickFirst('[data-act=chartFull]')],
+    ['sideFold', '차트 탭: 왼쪽 목록 접기·펴기', 'KeyL', () => (document.body.dataset.dtab === 'chart' && A.wideLayout && A.wideLayout() ? A.sideFoldToggle() : false)],
   ];
   const DEF = Object.fromEntries(ACTIONS.map((a) => [a[0], a[2]]));
   function loadKeys() { let o = {}; try { o = JSON.parse(localStorage.getItem(KEY_LS) || '{}') || {}; } catch (e) { o = {}; } return { on: o.on !== false, map: Object.assign({}, DEF, o.map || {}) }; }

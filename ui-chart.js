@@ -42,6 +42,7 @@
         <span class="chartname" id="chartName">${st && st.name ? `<b>${esc(st.name)}</b>${st.code ? `<small>${esc(st.code)}</small>` : ''}` : ''}</span>
         ${seg('chartTf', [['D', '일'], ['W', '주'], ['M', '월']], prefs.tf)}
         ${seg('chartMonths', MONTHS, prefs.months)}
+        <button type="button" class="btn sm sidefoldbtn" data-act="sideFold" aria-pressed="${document.body.classList.contains('sidefold')}" title="왼쪽 종목 목록을 접어 차트를 넓게(넓은 화면 · 단축키 L)">${document.body.classList.contains('sidefold') ? '▶ 목록' : '◀ 목록 접기'}</button>
         <button type="button" class="btn sm" data-act="chartZoomSel" id="zoomBtn" title="켠 뒤 차트를 드래그: 시작점에서 오른쪽으로 = 그 구간 확대, 왼쪽으로 = 원래 화면 (마우스는 우클릭 드래그·Shift+드래그도 가능)">구간 확대</button>
         <span class="panelbtns" role="group" aria-label="패널 켜기·끄기">
           <button type="button" class="btn sm${prefs.flow ? ' on' : ''}" data-act="chartPanel" data-v="flow" aria-pressed="${prefs.flow}" title="외국인·기관·개인 수급 패널 켜기/끄기">수급</button>
@@ -270,6 +271,7 @@
   Object.assign(A.handlers, {
     chartCmp: (el) => { const k = el.dataset.v; prefs.cmp = Object.assign({}, prefs.cmp, { [k]: !(prefs.cmp && prefs.cmp[k]) }); savePrefs(); el.classList.toggle('on', prefs.cmp[k]); el.setAttribute('aria-pressed', String(prefs.cmp[k])); const o = curOpts(); if (chart && o) chart.setConfig(o); },
     chartStyle: () => chartStyleOpen(),
+    sideFold: () => A.sideFoldToggle(),
     chartRsHelp: () => rsHelpOpen(),
     chartRsTog: (el) => { const n = document.getElementById('rsNote'); if (!n) return; const o = n.classList.toggle('open'); el.textContent = o ? '▴' : '▾'; }, // 모바일: β조정·업종 대비 펼치기
     chartReadTog: (el) => { const r = document.getElementById('chartRead'); if (!r) return; const o = r.classList.toggle('open'); el.textContent = o ? '접기 ▴' : '더보기 ▾'; try { localStorage.setItem('stockmgr.readOpen', o ? '1' : ''); } catch (e) { /* 저장 불가 */ } }, // 모바일: 십자선 값 두 번째 줄부터

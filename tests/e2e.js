@@ -1608,6 +1608,13 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.evaluate(() => { const A = SM.app, S = A.getState(); A.ui.stockTab = 'held'; A.ui.stockId = S.stocks[0].id; A.ui.dTab = 'trade'; A.render(); A.handlers.dTab({ dataset: { v: 'chart' } }); });
     await page.waitForFunction(() => SM.app._chart() && SM.app._chart().state.geom, null, { timeout: 8000 }); await page.waitForTimeout(300);
     ok('넓은 화면 차트 크게 보기: 차트가 화면 맨 위로, 가격 칸이 크게(>300px), 값은 차트 오른쪽 옆 칸', await page.evaluate(() => { const c = document.getElementById('chartCard').getBoundingClientRect(), h = document.getElementById('chartHost').getBoundingClientRect(), r = document.getElementById('chartRead').getBoundingClientRect(), g = SM.app._chart().state.geom; return Math.abs(c.top) < 30 && g.P[0].h > 300 && r.left >= h.right - 1 && r.top < h.top + 200; }));
+    { const w0 = await page.$eval('#chartHost', (e) => e.clientWidth); await page.click('[data-act=sideFold]'); await page.waitForTimeout(250);
+      const a = await page.evaluate(() => ({ hid: getComputedStyle(document.querySelector('main > .stkside')).display === 'none', w: document.getElementById('chartHost').clientWidth, cw: SM.app._chart().state.geom.W, saved: localStorage.getItem('stockmgr.sideFold'), lbl: document.querySelector('[data-act=sideFold]').textContent }));
+      ok('차트 탭 왼쪽 목록 접기: 목록이 숨고 차트가 넓어짐(기기에 기억)', a.hid && a.w > w0 + 300 && a.cw > w0 + 300 && a.saved === '1' && /목록/.test(a.lbl), [w0, a]);
+      await page.evaluate(() => SM.app.handlers.dTab({ dataset: { v: 'trade' } })); await page.waitForTimeout(200);
+      ok('다른 탭(매매·보유)에서는 목록이 다시 보임', await page.evaluate(() => getComputedStyle(document.querySelector('main > .stkside')).display !== 'none'));
+      await page.evaluate(() => SM.app.handlers.dTab({ dataset: { v: 'chart' } })); await page.waitForTimeout(300); await page.evaluate(() => { SM.app._keys().on = true; }); await page.mouse.click(5, 500); await page.keyboard.press('KeyL'); await page.waitForTimeout(200);
+      ok('단축키 L로 목록 펴기', await page.evaluate(() => getComputedStyle(document.querySelector('main > .stkside')).display !== 'none' && !document.body.classList.contains('sidefold'))); }
     ok('21) 오류 없음', errs.length === 0, errs); await ctx.close(); }
   await browser.close(); srv.close();
   console.log(`\n${pass} passed${fail ? ', ' + fail + ' failed' : ''}`);

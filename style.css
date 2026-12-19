@@ -2035,3 +2035,11 @@ label.px { white-space: nowrap; flex: none; }
   .chartside #earnNote:empty { display: none; }
   .chartcard.chart-full .chartgrid { grid-template-columns: minmax(0, 1fr) 320px; }
 }
+/* 차트 탭에서 왼쪽 목록 접기(넓은 화면만) */
+.sidefoldbtn { display: none; }
+@media (min-width: 1400px) {
+  body[data-dtab=chart] main:has(> .stkside) .sidefoldbtn { display: inline-flex; }
+  body.sidefold[data-dtab=chart][data-view=stocks] main:has(> .stkside) { grid-template-columns: minmax(0, 1fr); }
+  body.sidefold[data-dtab=chart][data-view=stocks] main > .stkside { display: none; }
+  body.sidefold[data-dtab=chart][data-view=stocks] main:has(> .stkside) > * { grid-column: 1; }
+}
