@@ -51,12 +51,24 @@ function kisClient(o, fetchFn) {
     const pages = await get('/uapi/domestic-stock/v1/trading/inquire-daily-ccld', o.mock ? 'VTTC8001R' : 'TTTC8001R', { CANO: ac.cano, ACNT_PRDT_CD: ac.prdt, INQR_STRT_DT: from.replace(/-/g, ''), INQR_END_DT: to.replace(/-/g, ''), SLL_BUY_DVSN_CD: '00', INQR_DVSN: '00', PDNO: '', CCLD_DVSN: '01', ORD_GNO_BRNO: '', ODNO: '', INQR_DVSN_3: '00', INQR_DVSN_1: '' });
     return parseFills(pages);
   }
-  return { token, get, balance, fills };
+  // 그날 낸 주문 전체(미체결·취소 포함) — 4단계 중복 주문 방지용
+  async function orders(date) {
+    const pages = await get('/uapi/domestic-stock/v1/trading/inquire-daily-ccld', o.mock ? 'VTTC8001R' : 'TTTC8001R', { CANO: ac.cano, ACNT_PRDT_CD: ac.prdt, INQR_STRT_DT: date.replace(/-/g, ''), INQR_END_DT: date.replace(/-/g, ''), SLL_BUY_DVSN_CD: '00', INQR_DVSN: '00', PDNO: '', CCLD_DVSN: '00', ORD_GNO_BRNO: '', ODNO: '', INQR_DVSN_3: '00', INQR_DVSN_1: '' });
+    return parseOrders(pages);
+  }
+  // 4단계 주문 모듈(tools/bot.js)이 같은 인증을 쓰도록 머리글만 내줌(이 파일 자체는 주문을 보내지 않음)
+  async function headers(tr) { if (!tok) await token(); return { 'content-type': 'application/json; charset=utf-8', authorization: 'Bearer ' + tok, appkey: o.appkey, appsecret: o.appsecret, tr_id: tr, custtype: 'P' }; }
+  return { token, get, balance, fills, orders, headers, base, mock: !!o.mock, acct: ac, fetch: f };
 }
 function parseBalance(pages) {
   const hold = [], o2 = (pages[pages.length - 1] && [].concat(pages[pages.length - 1].output2 || [])[0]) || {};
   for (const j of pages) for (const x of j.output1 || []) { const qty = n0(x.hldg_qty); if (qty > 0 && x.pdno) hold.push({ code: String(x.pdno).trim(), name: String(x.prdt_name || '').trim(), qty, avg: n0(x.pchs_avg_pric), px: n0(x.prpr) }); }
   return { hold, cash: { dnca: n0(o2.dnca_tot_amt), d2: n0(o2.prvs_rcdl_excc_amt), tot: n0(o2.tot_evlu_amt), buyAmt: n0(o2.pchs_amt_smtl_amt), evalAmt: n0(o2.evlu_amt_smtl_amt) } };
+}
+function parseOrders(pages) {
+  const out = [];
+  for (const j of pages) for (const x of j.output1 || []) { if (!x.pdno) continue; out.push({ d: ymd(x.ord_dt), odno: String(x.odno || ''), side: String(x.sll_buy_dvsn_cd) === '02' ? 'B' : 'S', code: String(x.pdno).trim(), ordQty: n0(x.ord_qty), qty: n0(x.tot_ccld_qty), px: n0(x.avg_prvs), cancel: String(x.cncl_yn || '') === 'Y', rej: n0(x.rjct_qty) }); }
+  return out;
 }
 function parseFills(pages) {
   const out = [];
@@ -98,5 +110,5 @@ async function main() {
     process.exitCode = 1;
   }
 }
-module.exports = { kisClient, parseBalance, parseFills, reconMessage, acctOf, ALLOW };
+module.exports = { kisClient, parseBalance, parseFills, parseOrders, reconMessage, acctOf, ALLOW, BASE, kstDate };
 if (require.main === module) main().catch(() => { console.log('오류'); process.exitCode = 1; });

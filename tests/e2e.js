@@ -600,6 +600,29 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
             await page.evaluate(() => { const S = SM.app.getState(); S.brokerIgn = []; SM.app.bkSetDoc(null); SM.app.save(); });
           }
         }
+        { // 4단계 모의 자동 주문 카드: 설정 저장(전략 설정 고정) → 계획 승인 → 정지 → 자동 정지 재개
+          await page.evaluate(() => { window.__ctl = []; SM.app.botWriteHook = async (o) => { window.__ctl.push(JSON.parse(JSON.stringify(o))); }; SM.app.botSetDocs(null, null); });
+          await page.waitForSelector('#botCard #botForm');
+          const t0 = await page.textContent('#botCard');
+          ok('손익 화면 ‘모의 자동 주문’ 카드: 승인형/완전 자동·전략·한도 입력·설정 방법', /승인형/.test(t0) && /완전 자동/.test(t0) && /하루 손실 한도/.test(t0) && /KIS_MOCK_APPKEY/.test(t0) && (await page.$$('#botCard [name=botSid]')).length > 0, t0.slice(0, 200));
+          await page.click('#botCard [name=botSid] >> nth=0'); await page.fill('#botCard [name=maxOrders]', '4'); await page.click('#botCard [data-act=botSave]'); await page.waitForTimeout(200);
+          const w1 = await page.evaluate(() => { const c = window.__ctl[window.__ctl.length - 1]; return c && { on: c.on, mode: c.mode, n: c.strats.length, ver: /^[0-9a-f]{8}$/.test(c.strats[0].ver), cfg: !!c.strats[0].cfg, mo: c.maxOrders, form: !!document.querySelector('#botForm') }; });
+          ok('저장하고 켜기 → 제어 문서에 켜짐·승인형·전략 설정 사본과 버전·한도가 저장되고 계획 화면으로', w1 && w1.on && w1.mode === 'approve' && w1.n === 1 && w1.ver && w1.cfg && w1.mo === 4 && !w1.form, w1);
+          await page.evaluate(() => { const c = window.__ctl[window.__ctl.length - 1]; SM.app.botSetDocs(c, { plan: { date: '2026-12-18', orders: [{ key: '2026-12-18|005930|S', side: 'S', code: '005930', name: '삼성전자', qty: 3, price: 0, close: 70000, why: '보유기간' }, { key: '2026-12-18|000660|B', side: 'B', code: '000660', name: 'SK하이닉스', qty: 2, price: 200500, close: 195000, why: 'vol' }], done: '' }, log: [{ d: '2026-12-17', side: 'B', code: '005380', name: '현대차', qty: 5, fillQty: 5, px: 101000, sigPx: 100000, st: 'filled' }], eq: [['2026-12-16', 1e7], ['2026-12-17', 1.01e7]], runAt: new Date().toISOString(), lastRun: 'plan' }); });
+          await page.waitForSelector('#botCard .botok'); const t1 = await page.textContent('#botCard');
+          ok('계획 표: 매도·매수·지정가·승인 대기, 주문 기록(신호 종가 대비 체결 차이), 모의 계좌 평가금', /승인 대기/.test(t1) && /지정가 200,500/.test(t1) && /시장가/.test(t1) && /\+1\.00%/.test(t1) && /10,100,000원/.test(t1), t1.slice(0, 300));
+          await page.click('#botCard .botok >> nth=1'); await page.click('#botCard [data-act=botApprove]'); await page.waitForTimeout(150);
+          const w2 = await page.evaluate(() => window.__ctl[window.__ctl.length - 1].approve);
+          ok('체크한 주문만 승인(기준일과 함께 저장)', w2 && w2.date === '2026-12-18' && w2.keys.length === 1 && w2.keys[0] === '2026-12-18|005930|S', w2);
+          ok('승인 후 상태: 승인 1건', /승인 1건/.test(await page.textContent('#botCard')));
+          await page.evaluate(() => { const c = window.__ctl[window.__ctl.length - 1]; SM.app.botSetDocs(c, { halt: { reason: '하루 손실 한도(-3%) 넘음', at: Date.now() - 1000 }, log: [], eq: [] }); });
+          await page.waitForSelector('#botCard [data-act=botResume]'); await page.click('#botCard [data-act=botResume]'); await page.waitForTimeout(150);
+          const w3 = await page.evaluate(() => ({ ack: window.__ctl[window.__ctl.length - 1].ack > 0, txt: /재개를 눌렀습니다/.test(document.getElementById('botCard').textContent) }));
+          ok('자동 정지 표시 → ‘재개’는 확인 시각(ack)을 저장', w3.ack && w3.txt, w3);
+          await page.click('#botCard [data-act=botStop]'); await page.waitForTimeout(150);
+          ok('⛔ 즉시 정지 → 꺼짐 저장, 설정 화면으로', await page.evaluate(() => window.__ctl[window.__ctl.length - 1].on === false && !!document.querySelector('#botForm')));
+          await page.evaluate(() => { SM.app.botWriteHook = null; SM.app.botSetDocs(null, null); });
+        }
         await page.evaluate(() => { SM.app.ui.view = 'backtest'; SM.app.render(); });
       }
       { // 시장 국면 조건(코스피·코스닥 지수): 조건 목록에 있고 지수가 있으면 실행됨

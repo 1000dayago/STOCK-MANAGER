@@ -1410,3 +1410,61 @@ t('버전 비교', () => {
   const m1 = B.reconMessage(rc, '2026-12-18', true), m2 = B.reconMessage(rc, '2026-12-18', true);
   assert.ok(/차이 2건/.test(m1.text) && /에&lt;이&gt;: 앱 1주 \/ 증권사 2주/.test(m1.text) && /기록 안 된 매수/.test(m1.text) && /모의/.test(m1.text)); assert.equal(m1.sig, m2.sig);
   console.log('✓', NAME); } catch (e) { console.log('✗', NAME, e.stack); process.exitCode = 1; } })();
+(async () => { const NAME = '4단계 모의 자동 주문: 계획(매도 먼저·한도)·체결 반영·안전 정지·실행(시간·승인·중복)·모의 전용'; try {
+  const BT = require('../tools/bot.js'), BR = require('../tools/broker.js');
+  const L = (t, o) => { const x = { type: t }; SM.COND_DEFS[t].params.forEach((q) => { x[q.k] = q.def; }); return Object.assign(x, o || {}); };
+  const days = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString().slice(0, 10)), D = days[29];
+  const mk = (vol, base) => { const d = { d: days.slice(), o: [], h: [], l: [], c: [], v: [] }; days.forEach((_, i) => { const c = (base || 10000) + i * 10; d.o.push(c); d.h.push(c); d.l.push(c); d.c.push(c); d.v.push(i === 29 ? vol : 1000000); }); return d; };
+  const univ = new Map([['A', mk(5000000)], ['B', mk(5000000, 20000)], ['C', mk(5000000, 30000)], ['H', mk(10)]]), names = new Map([['A', '에이'], ['B', '비'], ['C', '씨'], ['H', '보유']]);
+  const cfg = SM.blankCfg(); Object.assign(cfg, { qtyMode: 'amount', qty: 1000000, maxLots: 1 }); const e = [L('vol', { n: 2000000 })]; cfg.entries = { mode: 'AND', conds: e, expr: { op: 'AND', items: e } }; const x = [L('holdDays', { n: 3 })]; cfg.exits = { mode: 'OR', conds: x, expr: { op: 'OR', items: x } };
+  const ctl = BT.ctlOf({ on: true, mode: 'approve', strats: [{ sid: 's1', name: '전략', cfg }], per: 2000000, maxOrders: 3, maxDayAmt: 2500000, buyCap: 3 });
+  const bot = BT.newBot(); bot.pos.H = { name: '보유', sid: 's1', lots: [{ date: days[10], qty: 5, price: 10000 }] };
+  const pl = BT.makePlan(bot, ctl, univ, names, 10000000, {});
+  assert.equal(pl.date, D); assert.equal(pl.orders[0].side, 'S'); assert.equal(pl.orders[0].code, 'H'); assert.equal(pl.orders[0].price, 0);
+  const buys = pl.orders.filter((o) => o.side === 'B'); assert.equal(pl.orders.length, 3); // 건수 한도 3
+  const a = buys[0]; assert.equal(a.code, 'A'); assert.equal(a.qty, Math.floor(1000000 / 10290)); assert.equal(a.price, SM.roundTick(10290 * 1.03, 'down')); assert.equal(a.key, D + '|A|B');
+  assert.ok(buys.reduce((s, o) => s + o.qty * o.price, 0) <= 2500000); // 하루 총액 한도
+  assert.equal(BT.makePlan(bot, ctl, univ, names, 500000, {}).orders.filter((o) => o.side === 'B').reduce((s, o) => s + o.qty * o.price, 0) <= 500000, true); // 예수금 한도
+  // 체결 반영(여러 번 돌려도 같은 결과)
+  const b2 = BT.newBot(); b2.log.push({ d: '2026-02-02', key: 'k', side: 'B', code: 'A', name: '에이', qty: 10, price: 100, odno: '9', st: 'sent', fillQty: 0, sid: 's1' });
+  BT.applyOrders(b2, [{ d: '2026-02-02', odno: '9', qty: 4, px: 99 }]); BT.applyOrders(b2, [{ d: '2026-02-02', odno: '9', qty: 4, px: 99 }]);
+  assert.equal(b2.pos.A.lots.reduce((s, l) => s + l.qty, 0), 4); assert.equal(b2.log[0].st, 'partial');
+  BT.applyOrders(b2, [{ d: '2026-02-02', odno: '9', qty: 10, px: 99.5 }]); assert.equal(b2.pos.A.lots.reduce((s, l) => s + l.qty, 0), 10); assert.equal(b2.log[0].st, 'filled');
+  // 안전 점검: 잔고 다름 · 하루 손실 · 누적 낙폭
+  assert.ok(/잔고가 다름/.test(BT.safety(b2, ctl, { hold: [{ code: 'A', qty: 9 }], cash: { tot: 1e7 } }, '2026-02-03').reason));
+  const b3 = BT.newBot(); assert.equal(BT.safety(b3, ctl, { hold: [], cash: { tot: 1e7 } }, '2026-02-03'), null);
+  assert.ok(/하루 손실/.test(BT.safety(b3, ctl, { hold: [], cash: { tot: 9.6e6 } }, '2026-02-04').reason));
+  const b4 = BT.newBot(); b4.eq = [['2026-01-01', 1e7], ['2026-01-02', 9.3e6], ['2026-01-03', 9.1e6]]; assert.ok(/누적 낙폭/.test(BT.safety(b4, ctl, { hold: [], cash: { tot: 8.9e6 } }, '2026-01-04').reason));
+  // 실행: 가짜 모의 서버
+  const calls = [], res = (j) => ({ ok: true, status: 200, json: async () => j, headers: { get: () => '' } });
+  let exist = [];
+  const fake = async (url, o) => { calls.push({ url, tr: o.headers && o.headers.tr_id, body: o.body, method: o.method || 'GET' }); if (/tokenP/.test(url)) return res({ access_token: 'T' }); if (/inquire-daily-ccld/.test(url)) return res({ rt_cd: '0', output1: exist }); if (/order-cash/.test(url)) return res({ rt_cd: '0', output: { ODNO: String(calls.length) } }); return res({ rt_cd: '0', output1: [], output2: [{}] }); };
+  const kis = BR.kisClient({ appkey: 'k', appsecret: 's', account: '12345678-01', mock: true }, fake);
+  const at = (hm) => Date.UTC(2026, 1, 2, Math.floor(hm / 100) - 9, hm % 100); // 2026-02-02 월요일 KST
+  assert.ok(BT.timeOk(at(835)) && !BT.timeOk(at(901)) && !BT.timeOk(at(829)) && !BT.timeOk(Date.UTC(2026, 1, 1, -1, 35)));
+  const mkBot = () => { const b = BT.newBot(); b.plan = { date: D, orders: clone(pl.orders), done: '' }; return b; }, clone = (o) => JSON.parse(JSON.stringify(o));
+  let bb = mkBot(); let r = await BT.runExec({ ctl, bot: bb, kis, univ, now: at(905), wait: 0 }); assert.equal(r.sent, 0); assert.ok(/주문 시간/.test(bb.msg)); assert.equal(bb.plan.done, '');
+  r = await BT.runExec({ ctl, bot: bb, kis, univ, now: at(835), wait: 0 }); assert.equal(r.sent, 0); assert.equal(r.skipped, 3); // 승인형인데 승인 없음
+  bb = mkBot(); const ctlA = Object.assign({}, ctl, { approve: { date: D, keys: [pl.orders[0].key, buys[0].key] } }); calls.length = 0;
+  r = await BT.runExec({ ctl: ctlA, bot: bb, kis, univ, now: at(835), wait: 0 }); assert.equal(r.sent, 2); assert.equal(bb.plan.done, '2026-02-02');
+  const ords = calls.filter((c) => /order-cash/.test(c.url)); assert.equal(ords[0].tr, 'VTTC0011U'); assert.equal(JSON.parse(ords[0].body).ORD_DVSN, '01'); assert.equal(ords[1].tr, 'VTTC0012U'); assert.equal(JSON.parse(ords[1].body).ORD_UNPR, String(buys[0].price));
+  assert.ok(ords.every((c) => c.url.startsWith('https://openapivts.koreainvestment.com:29443/')));
+  r = await BT.runExec({ ctl: ctlA, bot: bb, kis, univ, now: at(840), wait: 0 }); assert.equal(r.sent, 0); assert.ok(/이미 실행/.test(bb.msg)); // 같은 계획 두 번 실행 안 함
+  bb = mkBot(); exist = [{ ord_dt: '20260202', odno: '77', sll_buy_dvsn_cd: '01', pdno: 'H', ord_qty: '5', tot_ccld_qty: '0' }]; calls.length = 0;
+  r = await BT.runExec({ ctl: Object.assign({}, ctl, { mode: 'auto' }), bot: bb, kis, univ, now: at(835), wait: 0 }); assert.equal(r.sent, 2); assert.ok(!calls.some((c) => /order-cash/.test(c.url) && JSON.parse(c.body).PDNO === 'H')); // 이미 낸 매도는 다시 안 냄
+  exist = [];
+  // 실전 계좌·허용 밖 거래 ID로는 주문 불가
+  const real = BR.kisClient({ appkey: 'k', appsecret: 's', account: '12345678-01' }, fake);
+  await assert.rejects(() => BT.sendOrder(real, buys[0]), /모의투자 주소/);
+  assert.ok(BT.ORDER_ALLOW.every((t) => /^VTTC/.test(t)));
+  const old = BT.ORDER_TR.B; BT.ORDER_TR.B = 'TTTC0012U'; await assert.rejects(() => BT.sendOrder(kis, buys[0]), /허용되지 않은/); BT.ORDER_TR.B = old;
+  // 계획: 같은 기준일 계획은 유지(승인 상태 보존), 정지 중엔 계획 안 만듦, 재개(ack) 후 다시 점검
+  const b5 = BT.newBot(); b5.plan = { date: D, orders: [], done: '', keep: 1 };
+  await BT.runPlan({ ctl, bot: b5, kis, univ, names, settings: {}, now: at(1930) }); assert.equal(b5.plan.keep, 1);
+  const b6 = BT.newBot(); b6.pos.Z = { name: 'z', sid: 's1', lots: [{ date: D, qty: 1, price: 1 }] };
+  const o6 = await BT.runPlan({ ctl, bot: b6, kis, univ, names, settings: {}, now: at(1930) }); assert.ok(o6.halted && b6.halt && !b6.plan);
+  delete b6.pos.Z; await BT.runPlan({ ctl, bot: b6, kis, univ, names, settings: {}, now: at(1931) }); assert.ok(b6.halt, '재개 전엔 정지 유지');
+  await BT.runPlan({ ctl: Object.assign({}, ctl, { ack: Date.now() + 1 }), bot: b6, kis, univ, names, settings: {}, now: at(1932) }); assert.ok(!b6.halt && b6.plan && b6.plan.date === D);
+  assert.equal(BT.credsOf({ KIS_APPKEY: 'x', KIS_ACCOUNT: '1' }), null); assert.ok(BT.credsOf({ KIS_APPKEY: 'x', KIS_ACCOUNT: '1', KIS_MOCK: '1' }).mock);
+  assert.ok(/승인형/.test(BT.planText(pl, 'approve')));
+  console.log('✓', NAME); } catch (e) { console.log('✗', NAME, e.stack); process.exitCode = 1; } })();

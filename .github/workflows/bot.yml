@@ -1,0 +1,49 @@
+name: 모의 자동 주문 (4단계)
+
+# 전날 저녁 ‘매수 신호 알림’이 만든 계획 중 실행할 주문을 장전 동시호가(08:30~08:58 KST)에 모의투자 계좌로 넣습니다.
+# 앱 손익 화면 ‘모의 자동 주문’에서 켜야 동작하며, 꺼져 있거나 정지 상태면 아무것도 하지 않습니다.
+# 예약 실행이 늦거나 빠질 수 있어 세 번 시도합니다(이미 넣은 주문은 다시 넣지 않음). 08:58 이후면 시가 체결 전제와 달라 건너뜁니다.
+# 직접 실행: Actions 탭 > "모의 자동 주문 (4단계)" > Run workflow
+on:
+  schedule:
+    - cron: '33 23 * * 0-4'
+    - cron: '41 23 * * 0-4'
+    - cron: '49 23 * * 0-4'
+  workflow_dispatch:
+    inputs:
+      ignore_time:
+        description: '시간 확인 건너뛰기(시험용, 장 시간 밖이면 증권사가 거부할 수 있음)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bot
+  cancel-in-progress: false
+
+jobs:
+  exec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 계획된 주문 실행
+        env:
+          KIS_MOCK_APPKEY: ${{ secrets.KIS_MOCK_APPKEY }}
+          KIS_MOCK_APPSECRET: ${{ secrets.KIS_MOCK_APPSECRET }}
+          KIS_MOCK_ACCOUNT: ${{ secrets.KIS_MOCK_ACCOUNT }}
+          KIS_APPKEY: ${{ secrets.KIS_APPKEY }}
+          KIS_APPSECRET: ${{ secrets.KIS_APPSECRET }}
+          KIS_ACCOUNT: ${{ secrets.KIS_ACCOUNT }}
+          KIS_MOCK: ${{ secrets.KIS_MOCK }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+          FB_UID: ${{ secrets.FB_UID }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+          BOT_IGNORE_TIME: ${{ github.event.inputs.ignore_time }}
+        run: node tools/bot.js exec

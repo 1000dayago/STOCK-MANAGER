@@ -164,5 +164,11 @@
     try { const snap = await S.fb.fs.getDoc(S.fb.fs.doc(S.fb.db, 'users', S.user.uid, 'app', name)); return snap.exists() ? JSON.parse(snap.data().json || 'null') : null; } catch (e) { return null; }
   }
   const readServer = () => readDocJson('server'), readBroker = () => readDocJson('broker');
-  SM.sync = { S, init, schedulePush, push, parseConfigText, saveCfg, clearCfg, loadCfg, signInGoogle, emailAuth, signOut, readServer, readBroker };
+  // 4단계: 앱이 쓰는 문서는 제어 문서(control) 하나뿐(서버 장부 bot·server·broker 는 읽기만)
+  async function writeDocJson(name, obj) {
+    if (name !== 'control') throw new Error('이 문서는 앱에서 쓸 수 없습니다');
+    if (!S.fb || !S.user) throw new Error('Firebase 로그인이 필요합니다');
+    await S.fb.fs.setDoc(S.fb.fs.doc(S.fb.db, 'users', S.user.uid, 'app', name), { json: JSON.stringify(obj), updatedAt: Date.now() });
+  }
+  SM.sync = { S, init, schedulePush, push, parseConfigText, saveCfg, clearCfg, loadCfg, signInGoogle, emailAuth, signOut, readServer, readBroker, readDocJson, writeDocJson };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -96,6 +96,22 @@ jobs:
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
           TG_CHAT: ${{ secrets.TG_CHAT }}
         run: node tools/broker.js
+      - name: '모의 자동 주문 계획 (4단계 · 앱에서 켠 경우만 · 시크릿 KIS_MOCK_APPKEY·KIS_MOCK_APPSECRET·KIS_MOCK_ACCOUNT)'
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          KIS_MOCK_APPKEY: ${{ secrets.KIS_MOCK_APPKEY }}
+          KIS_MOCK_APPSECRET: ${{ secrets.KIS_MOCK_APPSECRET }}
+          KIS_MOCK_ACCOUNT: ${{ secrets.KIS_MOCK_ACCOUNT }}
+          KIS_APPKEY: ${{ secrets.KIS_APPKEY }}
+          KIS_APPSECRET: ${{ secrets.KIS_APPSECRET }}
+          KIS_ACCOUNT: ${{ secrets.KIS_ACCOUNT }}
+          KIS_MOCK: ${{ secrets.KIS_MOCK }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+          FB_UID: ${{ secrets.FB_UID }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+        run: node tools/bot.js plan
 
   # 자료 수집이 실패하면 텔레그램으로 알려 줌(설정한 경우만). 내 자료는 읽지 않음
   collect-failed:
