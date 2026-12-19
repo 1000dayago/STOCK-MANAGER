@@ -158,9 +158,11 @@
   async function signOut() { if (S.fb) await S.fb.auth.signOut(S.fb.a); }
 
   // 2단계: 서버(GitHub Actions)가 남긴 신호·가상 계좌 문서(users/{uid}/app/server)를 읽기만 함. 로그인 전·없음 → null
-  async function readServer() {
+  // 3단계: 증권 계좌 조회 결과(users/{uid}/app/broker)도 같은 방식으로 읽기만 함
+  async function readDocJson(name) {
     if (!S.fb || !S.user) return null;
-    try { const snap = await S.fb.fs.getDoc(S.fb.fs.doc(S.fb.db, 'users', S.user.uid, 'app', 'server')); return snap.exists() ? JSON.parse(snap.data().json || 'null') : null; } catch (e) { return null; }
+    try { const snap = await S.fb.fs.getDoc(S.fb.fs.doc(S.fb.db, 'users', S.user.uid, 'app', name)); return snap.exists() ? JSON.parse(snap.data().json || 'null') : null; } catch (e) { return null; }
   }
-  SM.sync = { S, init, schedulePush, push, parseConfigText, saveCfg, clearCfg, loadCfg, signInGoogle, emailAuth, signOut, readServer };
+  const readServer = () => readDocJson('server'), readBroker = () => readDocJson('broker');
+  SM.sync = { S, init, schedulePush, push, parseConfigText, saveCfg, clearCfg, loadCfg, signInGoogle, emailAuth, signOut, readServer, readBroker };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

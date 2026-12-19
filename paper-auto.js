@@ -139,6 +139,43 @@
     if (opt.top > 0) res.buys = res.buys.slice(0, opt.top);
     return res;
   }
-  Object.assign(SM, { PA_MAX, paNew, paStep, paSummary, paEndDate, paNormalize, myPlan });
+  // 3단계 계좌 대사: 앱 기록(보유 순번 잔여) ↔ 증권사 잔고·체결. bk: {hold:[{code,name,qty,avg}], fills:[{d,side:'B'|'S',code,name,qty,px}]}
+  // 반환 {ok, rows:[{code,name,app:{qty,avg}|null,bk:{qty,avg}|null,kind:'ok'|'qty'|'onlyApp'|'onlyBk'|'avg'}], props:[{key,d,side,code,name,qty,px,stockId}], n}
+  // ok = 수량 차이·기록 안 된 체결이 하나도 없음(4단계 자동 주문의 ‘멈춤’ 판단 재료). 평단 차이(1% 넘게)는 참고로만 표시
+  function brokerRecon(state, bk, opt) {
+    opt = opt || {}; const st = state || {}, ign = new Set(st.brokerIgn || []), app = new Map();
+    const r6 = (v) => Math.round(v * 1e6) / 1e6;
+    for (const stock of st.stocks || []) {
+      const code = String(stock.code || '').trim(); if (!code || stock.market === 'US' || stock.temp) continue;
+      for (const l of stock.lots || []) { const rem = SM.lotRem(stock, l); if (!(rem > 0)) continue; const a = app.get(code) || { name: stock.name, qty: 0, cost: 0, id: stock.id }; a.qty = r6(a.qty + rem); a.cost += rem * l.price; app.set(code, a); }
+    }
+    const bh = new Map(); for (const h of (bk && bk.hold) || []) if (h && h.code && h.qty > 0) { const x = bh.get(h.code) || { name: h.name, qty: 0, cost: 0 }; x.qty += h.qty; x.cost += h.qty * (h.avg || 0); bh.set(h.code, x); }
+    const rows = [];
+    for (const code of new Set([...app.keys(), ...bh.keys()])) {
+      if (ign.has('acct|' + code)) continue;
+      const a = app.get(code), b = bh.get(code), ao = a ? { qty: a.qty, avg: a.qty ? a.cost / a.qty : 0 } : null, bo = b ? { qty: b.qty, avg: b.qty ? b.cost / b.qty : 0 } : null;
+      const kind = !a ? 'onlyBk' : !b ? 'onlyApp' : Math.abs(a.qty - b.qty) > 1e-6 ? 'qty' : bo.avg > 0 && Math.abs(ao.avg / bo.avg - 1) > 0.01 ? 'avg' : 'ok';
+      rows.push({ code, name: (a && a.name) || (b && b.name) || code, app: ao, bk: bo, kind, stockId: a ? a.id : '' });
+    }
+    const ord = { qty: 0, onlyBk: 1, onlyApp: 2, avg: 3, ok: 4 }; rows.sort((x, y) => ord[x.kind] - ord[y.kind] || (x.name < y.name ? -1 : 1));
+    // 기록 안 된 체결: (날짜·종목·매수/매도)별로 합쳐 앱 기록 수량과 비교
+    const g = new Map();
+    for (const f of (bk && bk.fills) || []) { if (!f || !f.code || !(f.qty > 0) || (opt.since && f.d < opt.since)) continue; const k = f.d + '|' + f.code + '|' + f.side, x = g.get(k) || { key: k, d: f.d, side: f.side, code: f.code, name: f.name, qty: 0, amt: 0 }; x.qty += f.qty; x.amt += f.qty * f.px; g.set(k, x); }
+    const props = [];
+    for (const x of g.values()) {
+      if (ign.has(x.key) || ign.has('acct|' + x.code)) continue;
+      let have = 0, sid = '';
+      for (const stock of st.stocks || []) {
+        if (String(stock.code || '').trim() !== x.code) continue; sid = sid || stock.id;
+        if (x.side === 'B') for (const l of stock.lots || []) { if (l.date === x.d) have += l.qty; }
+        else for (const sl of stock.sales || []) { if (sl.date === x.d) have += sl.qty; }
+      }
+      const miss = r6(x.qty - have); if (miss > 1e-6) props.push({ key: x.key, d: x.d, side: x.side, code: x.code, name: x.name, qty: miss, px: Math.round((x.amt / x.qty) * 100) / 100, stockId: sid });
+    }
+    props.sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0));
+    const bad = rows.filter((r) => r.kind === 'qty' || r.kind === 'onlyApp' || r.kind === 'onlyBk').length;
+    return { ok: !bad && !props.length, rows, props, n: bad + props.length };
+  }
+  Object.assign(SM, { PA_MAX, paNew, paStep, paSummary, paEndDate, paNormalize, myPlan, brokerRecon });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof window !== 'undefined' ? window : globalThis);

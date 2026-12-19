@@ -510,6 +510,26 @@ t('2단계 내 신호(myPlan)·알림 본문·서버 계좌 이어받기·서비
   assert.ok(createVerify('RSA-SHA256').update(hd + '.' + bd).verify(kp.publicKey, Buffer.from(sg, 'base64url')));
   const body = JSON.parse(Buffer.from(bd, 'base64url').toString()); assert.equal(body.scope, 'https://www.googleapis.com/auth/datastore'); assert.equal(body.exp - body.iat, 3600);
 });
+t('3단계 계좌 대사(brokerRecon): 수량 차이·앱에만·증권사에만·평단 차이·기록 안 된 체결·무시 목록', () => {
+  const st = SM.newState();
+  const a = SM.newStock({ name: '에이', code: 'A' }); a.lots = [{ id: 'a1', no: 1, date: '2026-12-01', qty: 10, price: 100 }]; a.sales = [];
+  const b = SM.newStock({ name: '비', code: 'B' }); b.lots = [{ id: 'b1', no: 1, date: '2026-12-01', qty: 5, price: 200 }, { id: 'b2', no: 2, date: '2026-12-10', qty: 3, price: 210 }]; b.sales = [];
+  const c = SM.newStock({ name: '씨', code: 'C' }); c.lots = [{ id: 'c1', no: 1, date: '2026-11-01', qty: 2, price: 50 }]; c.sales = [];
+  const w = SM.newStock({ name: '관심', code: 'W', watch: true }); w.lots = [];
+  st.stocks.push(a, b, c, w);
+  const bk = { hold: [{ code: 'A', name: '에이', qty: 10, avg: 103 }, { code: 'B', name: '비', qty: 10, avg: 205 }, { code: 'D', name: '디', qty: 1, avg: 9 }],
+    fills: [{ d: '2026-12-10', side: 'B', code: 'B', name: '비', qty: 3, px: 210 }, { d: '2026-12-11', side: 'B', code: 'B', name: '비', qty: 1, px: 199 }, { d: '2026-12-11', side: 'B', code: 'B', name: '비', qty: 1, px: 201 }, { d: '2026-12-12', side: 'S', code: 'C', name: '씨', qty: 2, px: 60 }, { d: '2026-11-01', side: 'B', code: 'C', name: '씨', qty: 2, px: 50 }] };
+  let R = SM.brokerRecon(st, bk, { since: '2026-12-05' });
+  const k = Object.fromEntries(R.rows.map((r) => [r.code, r.kind]));
+  assert.deepEqual(k, { A: 'avg', B: 'qty', C: 'onlyApp', D: 'onlyBk' });
+  assert.deepEqual(R.props.map((p) => [p.d, p.side, p.code, p.qty, p.px]), [['2026-12-12', 'S', 'C', 2, 60], ['2026-12-11', 'B', 'B', 2, 200]]); // 같은 날 체결은 합쳐 평균가, 이미 기록된 12-10 매수·since 이전은 제외
+  assert.equal(R.ok, false); assert.equal(R.n, 5);
+  st.brokerIgn = ['acct|C', '2026-12-11|B|B']; R = SM.brokerRecon(st, bk, { since: '2026-12-05' });
+  assert.ok(!R.rows.some((r) => r.code === 'C') && !R.props.length);
+  SM.addLot(b, { date: '2026-12-11', qty: 2, price: 200 }, SM.DEFAULT_SETTINGS()); st.brokerIgn = ['acct|C']; R = SM.brokerRecon(st, Object.assign({}, bk, { hold: bk.hold.filter((h) => h.code !== 'D') }), { since: '2026-12-05' });
+  assert.ok(['ok', 'avg'].includes(R.rows.find((r) => r.code === 'B').kind)); assert.ok(R.ok, JSON.stringify(R)); // 5+3+2 = 10주로 맞춰지면 일치
+  assert.equal(SM.normalizeState(JSON.parse(JSON.stringify(st))).brokerIgn.length, 1);
+});
 t('포트폴리오 백테스트: 자금·동시 보유 종목 수·종목당 한도로 순번을 건너뜀, 손익·MDD 계산', () => {
   const d = Array.from({ length: 10 }, (_, i) => `2025-01-${String(i + 1).padStart(2, '0')}`);
   const mkData = (c) => ({ d, o: c, h: c, l: c, c, v: c.map(() => 1) });
@@ -1361,3 +1381,32 @@ t('버전 비교', () => {
     console.log('✓ 기기 저장 + 최근 10일만 받기(지문 확인·전체 다시 받기·오프라인), 오늘 일봉 덧붙이기');
   } catch (e) { console.log('✗ 기기 저장·최근분', e.stack); process.exitCode = 1; }
 })();
+(async () => { const NAME = '3단계 KIS 조회 클라이언트: 토큰 → 잔고·체결 조회(쪽 넘김), 조회 외 호출 거부, 오류 메시지, 대사 알림 본문'; try {
+  const B = require('../tools/broker.js'), calls = [];
+  const res = (j, h) => ({ ok: true, status: 200, json: async () => j, headers: { get: (k) => (h || {})[k] || '' } });
+  const fake = async (url, o) => {
+    calls.push({ url, tr: o.headers && o.headers.tr_id, cont: o.headers && o.headers.tr_cont, method: o.method || 'GET' });
+    if (/tokenP$/.test(url)) return res({ access_token: 'T' });
+    if (/inquire-balance/.test(url)) return /CTX_AREA_NK100=K2/.test(url) ? res({ rt_cd: '0', output1: [{ pdno: '000002', prdt_name: '둘', hldg_qty: '3', pchs_avg_pric: '1500.5', prpr: '1600' }], output2: [{ dnca_tot_amt: '1000', prvs_rcdl_excc_amt: '900', tot_evlu_amt: '99,000' }] }) : res({ rt_cd: '0', ctx_area_nk100: 'K2', output1: [{ pdno: '000001', prdt_name: '하나', hldg_qty: '10', pchs_avg_pric: '100', prpr: '110' }, { pdno: '000009', hldg_qty: '0' }], output2: [{}] }, { tr_cont: 'M' });
+    if (/inquire-daily-ccld/.test(url)) return res({ rt_cd: '0', output1: [{ ord_dt: '20261218', ord_tmd: '090001', odno: '1', sll_buy_dvsn_cd: '02', pdno: '000001', prdt_name: '하나', tot_ccld_qty: '4', avg_prvs: '101' }, { ord_dt: '20261217', ord_tmd: '100000', sll_buy_dvsn_cd: '01', pdno: '000002', tot_ccld_qty: '0' }] });
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  const k = B.kisClient({ appkey: 'k', appsecret: 's', account: '12345678-01', mock: true }, fake);
+  const bal = await k.balance();
+  assert.deepEqual(bal.hold, [{ code: '000001', name: '하나', qty: 10, avg: 100, px: 110 }, { code: '000002', name: '둘', qty: 3, avg: 1500.5, px: 1600 }]);
+  assert.equal(bal.cash.d2, 900); assert.equal(bal.cash.tot, 99000);
+  assert.ok(calls.filter((c) => /inquire-balance/.test(c.url)).every((c) => c.tr === 'VTTC8434R')); assert.equal(calls.filter((c) => /inquire-balance/.test(c.url))[1].cont, 'N');
+  assert.ok(calls[0].url.startsWith('https://openapivts.koreainvestment.com:29443/oauth2/tokenP') && /CANO=12345678&ACNT_PRDT_CD=01/.test(calls[1].url));
+  const fl = await k.fills('2026-12-05', '2026-12-18'); assert.deepEqual(fl.map((f) => [f.d, f.side, f.code, f.qty, f.px]), [['2026-12-18', 'B', '000001', 4, 101]]);
+  assert.ok(/INQR_STRT_DT=20261205&INQR_END_DT=20261218/.test(calls[calls.length - 1].url) && calls[calls.length - 1].tr === 'VTTC8001R');
+  assert.equal(calls.filter((c) => c.method === 'POST').length, 1); // 토큰 발급 말고는 POST(주문 등) 없음
+  await assert.rejects(() => k.get('/uapi/domestic-stock/v1/trading/order-cash', 'VTTC0802U', {}), /허용되지 않은/);
+  await assert.rejects(() => k.get('/uapi/domestic-stock/v1/trading/inquire-balance', 'TTTC0802U', {}), /허용되지 않은/);
+  assert.ok(Object.values(B.ALLOW).flat().every((tr) => /R$/.test(tr))); // 조회(…R) 거래 ID만
+  const kr = B.kisClient({ appkey: 'k', appsecret: 's', account: '1234567801' }, async (url) => (/tokenP/.test(url) ? res({ access_token: 'T' }) : res({ rt_cd: '1', msg_cd: 'EGW00201', msg1: '초당 거래건수를 초과하였습니다.' })));
+  await assert.rejects(() => kr.balance(), /EGW00201.*초당/);
+  assert.throws(() => B.acctOf('123'), /계좌번호/);
+  const rc = { n: 2, rows: [{ kind: 'qty', code: 'A', name: '에<이>', app: { qty: 1 }, bk: { qty: 2 } }, { kind: 'ok', code: 'Z', name: 'z', app: { qty: 1 }, bk: { qty: 1 } }], props: [{ key: 'k', d: '2026-12-18', side: 'B', code: 'A', name: '에<이>', qty: 1, px: 100 }] };
+  const m1 = B.reconMessage(rc, '2026-12-18', true), m2 = B.reconMessage(rc, '2026-12-18', true);
+  assert.ok(/차이 2건/.test(m1.text) && /에&lt;이&gt;: 앱 1주 \/ 증권사 2주/.test(m1.text) && /기록 안 된 매수/.test(m1.text) && /모의/.test(m1.text)); assert.equal(m1.sig, m2.sig);
+  console.log('✓', NAME); } catch (e) { console.log('✗', NAME, e.stack); process.exitCode = 1; } })();

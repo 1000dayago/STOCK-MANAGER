@@ -83,6 +83,19 @@ jobs:
           TG_CHAT: ${{ secrets.TG_CHAT }}
           FORCE_NOTIFY: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
         run: node tools/notify.js
+      - name: '증권 계좌 조회·대사 (3단계 · 조회 전용 · 시크릿 KIS_APPKEY·KIS_APPSECRET·KIS_ACCOUNT를 만든 경우만)'
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          KIS_APPKEY: ${{ secrets.KIS_APPKEY }}
+          KIS_APPSECRET: ${{ secrets.KIS_APPSECRET }}
+          KIS_ACCOUNT: ${{ secrets.KIS_ACCOUNT }}
+          KIS_MOCK: ${{ secrets.KIS_MOCK }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+          FB_UID: ${{ secrets.FB_UID }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+        run: node tools/broker.js
 
   # 자료 수집이 실패하면 텔레그램으로 알려 줌(설정한 경우만). 내 자료는 읽지 않음
   collect-failed:

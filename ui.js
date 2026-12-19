@@ -734,23 +734,23 @@
   };
   function openSell(realSt, opt) {
     opt = opt || {};
-    const paper = !!opt.paper;
+    const paper = !!opt.paper, spf = opt.prefill || {};
     const st = paper ? SM.paperStock(realSt) : realSt;
     const sel = paper ? ui.paperSel : ui.selected;
     const us = st.market === 'US', cur = SM.curOf(st);
     const lots = st.lots.filter((l) => SM.lotRem(st, l) > 0).sort((a, b) => a.no - b.no);
     A.sell = { stockId: realSt.id, paper };
     openModal(`<h3>${paper ? '가상 매도' : '매도 계산'} · ${esc(st.name)}${paper ? ' <span class="tag paper">가상</span>' : ''}</h3>
-      <p class="hint">${paper ? '실제 계좌와 무관한 가상 매도입니다. 저장하면 가상 손익에 기록됩니다.' : '“매도 기록 저장”을 누르기 전까지는 아무것도 기록되지 않는 계산입니다.'}</p>
+      <p class="hint">${paper ? '실제 계좌와 무관한 가상 매도입니다. 저장하면 가상 손익에 기록됩니다.' : '“매도 기록 저장”을 누르기 전까지는 아무것도 기록되지 않는 계산입니다.'}</p>${opt.hint ? `<p class="hint warn">${esc(opt.hint)}</p>` : ''}
       <div class="grid2">
-        <label>매도일<input type="date" id="sDate" value="${todayStr()}"></label>
-        <label>매도가 (${cur})<input id="sPrice" value="${st.price || ''}" inputmode="decimal" placeholder="예상 매도가"></label>
+        <label>매도일<input type="date" id="sDate" value="${spf.date || todayStr()}"></label>
+        <label>매도가 (${cur})<input id="sPrice" value="${spf.price || st.price || ''}" inputmode="decimal" placeholder="예상 매도가"></label>
         ${us ? `<label>매도 환율 (원/$)<input id="sFx" value="${state.settings.fxNow}" inputmode="decimal"></label>` : ''}
         <label>매도 수수료<input id="sFee" inputmode="decimal" placeholder="비우면 자동"></label>
         <label>세금(거래세)<input id="sTax" inputmode="decimal" placeholder="비우면 자동"></label></div>
       <div class="holdline" id="sHold"></div>
       <div class="box"><b>N주를 한 번에 배분</b> <span class="muted">(그 뒤 개별 수량을 직접 고칠 수 있습니다)</span>
-        <div class="row gap wrap"><input id="sTotal" class="inp" inputmode="decimal" placeholder="총 매도 수량" data-autofocus style="max-width:130px"><input id="sAmt" class="inp" inputmode="decimal" placeholder="또는 금액(원/달러)" style="max-width:150px">
+        <div class="row gap wrap"><input id="sTotal" class="inp" inputmode="decimal" placeholder="총 매도 수량" data-autofocus style="max-width:130px" value="${spf.qty || ''}"><input id="sAmt" class="inp" inputmode="decimal" placeholder="또는 금액(원/달러)" style="max-width:150px">
         <select id="sStrat" class="inp"><option value="fifo">먼저 산 순번부터</option><option value="high">매수가 높은 순번부터</option><option value="low">매수가 낮은 순번부터</option><option value="pro">평단 비례(모든 순번에서 고르게)</option></select>
         <button class="btn" type="button" data-act="sellFill">자동 배분</button><button class="btn" type="button" data-act="sellAll">전량</button></div></div>
       <div class="tablewrap"><table class="sell"><thead><tr><th></th><th>순번</th><th>매수가</th><th>잔여</th><th>매도 수량</th><th>순번별 손익(원)</th><th>수익률</th></tr></thead><tbody>
@@ -764,6 +764,7 @@
       <div class="btns"><button class="btn primary" type="submit">${paper ? '가상 매도 저장' : '매도 기록 저장'}</button><button class="btn" type="button" data-act="closeModal">닫기</button></div>`,
       () => saveSale(realSt, paper), true);
     sellRefresh();
+    if (spf.qty && A.handlers.sellFill) A.handlers.sellFill(); /* 증권사 체결에서 가져온 수량은 먼저 산 순번부터 바로 배분 */
   }
   function sellRead(st) {
     const q = (id) => { const e = document.getElementById(id); return e ? e.value : ''; };
@@ -942,7 +943,7 @@
       <p class="hint warn">단순 추정입니다 (연간 해외주식 실현손익 합계 − 공제 ${fmtMoney(state.settings.us.deduction, 'KRW')}, 세율 ${state.settings.us.taxRate}%). 실제 신고는 증권사 자료와 세법 기준을 따르세요.</p></section>` : ''}
       ${stockTotalsHtml(f)}${tradeListHtml(f)}
       <section class="card"><h2>평가 손익 <small class="muted">보유 중</small></h2>${unrlRows ? `<div class="slist">${unrlRows}</div><div class="totline"><span>합계 <small class="muted">(현재가 입력된 종목)</small></span><b>${money(unrlTot, 'KRW')}</b></div>` : '<p class="muted">보유 중인 종목이 없습니다.</p>'}
-      <p class="hint">평가손익은 아직 확정되지 않은 값이며 매도 수수료·세금은 반영되지 않았습니다. 실현손익과 합치지 않고 따로 보는 것을 권합니다.</p></section>${ledgerHtml()}${qualityHtml()}${A.paHtml ? A.paHtml() : ''}${A.sigLogHtml ? A.sigLogHtml() : ''}`;
+      <p class="hint">평가손익은 아직 확정되지 않은 값이며 매도 수수료·세금은 반영되지 않았습니다. 실현손익과 합치지 않고 따로 보는 것을 권합니다.</p></section>${ledgerHtml()}${qualityHtml()}${A.bkHtml ? A.bkHtml() : ''}${A.paHtml ? A.paHtml() : ''}${A.sigLogHtml ? A.sigLogHtml() : ''}`;
   };
   A.afterRender.pnl = function () {
     if (A.fillLedgerBt) A.fillLedgerBt();

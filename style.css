@@ -2098,3 +2098,11 @@ body.pxopen .pxtog { transform: rotate(180deg); }
 #notifyCard .nsteps { padding-left: 20px; margin: 8px 0; }
 #notifyCard .nsteps li { margin: 6px 0; line-height: 1.6; }
 #notifyCard code { font-size: .86em; padding: 1px 4px; border-radius: 4px; background: var(--chip, rgba(127,127,127,.15)); word-break: break-all; }
+/* 3단계 계좌 대사 카드 */
+#bkCard table.bktab { table-layout: auto; width: max-content; min-width: 100%; }
+#bkCard .bkprops { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+#bkCard .bkprop { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 8px; border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 8px; }
+#bkCard .bkprop .grow { flex: 1; }
+#bkCard .nsteps { padding-left: 20px; margin: 8px 0; }
+#bkCard .nsteps li { margin: 6px 0; line-height: 1.6; }
+#bkCard code { font-size: .86em; padding: 1px 4px; border-radius: 4px; background: var(--chip, rgba(127,127,127,.15)); word-break: break-all; }

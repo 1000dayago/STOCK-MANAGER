@@ -575,6 +575,31 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('같은 기간 백테스트와 비교: 백테스트 수익률과 가상 계좌 수익률을 나란히 보여 줌', /같은 기간 백테스트\(같은 자금·종목당 한도\): [+-][\d.]+%/.test(await page.textContent('#paCard')));
         await page.click('#paCard [data-act=paDel] >> nth=1'); await page.waitForTimeout(150); await page.click('#paCard [data-act=paDel] >> nth=0'); await page.waitForTimeout(150);
         ok('계좌 삭제(확인 후)', await page.evaluate(() => SM.app.getState().paperAuto.accts.length === 0));
+        { // 3단계 계좌 대사: 서버 조회 결과(주입) ↔ 앱 기록 비교 · 기록 안 된 매수 → 매수 창 미리 채움 → 저장하면 일치 · 무시 · 다른 계좌 종목
+          const prep = await page.evaluate(() => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => !x.watch && !x.temp && x.code && x.market !== 'US' && x.lots.some((l) => SM.lotRem(x, l) > 0)); if (!st) return null;
+            const q = st.lots.reduce((a, l) => a + SM.lotRem(st, l), 0), avg = st.lots.reduce((a, l) => a + SM.lotRem(st, l) * l.price, 0) / q, others = S.stocks.filter((x) => x !== st && !x.watch && !x.temp && x.code && x.market !== 'US' && x.lots.some((l) => SM.lotRem(x, l) > 0));
+            A.bkSetDoc({ v: 1, runAt: new Date().toISOString(), asOf: '2026-12-18', mock: true, cash: { d2: 1234567, tot: 9999999 }, hold: [{ code: st.code, name: st.name, qty: q + 2, avg }, { code: '999990', name: '증권사만', qty: 1, avg: 1000 }], fills: [{ d: '2026-12-18', side: 'B', code: st.code, name: st.name, qty: 2, px: 1000 }, { d: '2026-12-17', side: 'B', code: '999990', name: '증권사만', qty: 1, px: 1000 }], status: 'ok' });
+            return { code: st.code, q, others: others.map((x) => x.code) }; });
+          if (!prep) ok('계좌 대사 시험용 보유 종목', false);
+          else {
+            await page.waitForSelector('#bkCard .bkprop'); const t1 = await page.textContent('#bkCard');
+            ok('손익 화면 ‘계좌 대사’ 카드: 차이 건수·모의·주문 가능 금액·수량 다름·증권사에만·기록 안 된 체결', /차이 \d+건/.test(t1) && /모의투자/.test(t1) && /1,234,567원/.test(t1) && /수량 다름/.test(t1) && /증권사에만 있음/.test(t1) && (await page.$$('#bkCard .bkprop')).length === 2, t1.slice(0, 300));
+            await page.click(`#bkCard [data-act=bkRecord][data-key="2026-12-18|${prep.code}|B"]`); await page.waitForSelector('.modal [name=qty]');
+            const pf = await page.evaluate(() => ({ d: document.querySelector('.modal [name=date]').value, q: document.querySelector('.modal [name=qty]').value, p: document.querySelector('.modal [name=price]').value, h: /증권사 체결 기록/.test(document.querySelector('.modal').textContent) }));
+            ok('‘기록’ → 매수 창에 체결일·수량·체결가가 미리 채워짐', pf.d === '2026-12-18' && pf.q === '2' && pf.p.replace(/,/g, '') === '1000' && pf.h, pf);
+            await page.click('.modal button[type=submit]'); await page.waitForTimeout(400);
+            if (await page.$('#edRoot')) { await page.click('#edRoot [data-ed=close]'); await page.waitForTimeout(200); } /* 매수 사유 창이 열리면 닫음 */
+            const r2 = await page.evaluate((code) => { const A = SM.app; if (A.ui.view !== 'pnl') { A.ui.view = 'pnl'; A.render(); } const R = A.bkRecon(); return { row: (R.rows.find((r) => r.code === code) || {}).kind, props: R.props.map((p) => p.code) }; }, prep.code);
+            ok('저장하면 그 종목은 수량 일치·제안에서 사라짐', ['ok', 'avg'].includes(r2.row) && !r2.props.includes(prep.code), r2);
+            await page.waitForSelector('#bkCard [data-act=bkIgnore]'); await page.click('#bkCard [data-act=bkIgnore]'); await page.waitForTimeout(100);
+            const r3 = await page.evaluate(() => ({ ign: SM.app.getState().brokerIgn.slice(), props: SM.app.bkRecon().props.length }));
+            ok('‘무시’ → 그 체결은 제안에서 빠지고 기록에 남음(동기화)', r3.props === 0 && r3.ign.includes('2026-12-17|999990|B'), r3);
+            if (prep.others.length) { await page.click(`#bkCard [data-act=bkOtherAcct][data-code="${prep.others[0]}"]`).catch(() => {}); }
+            const r4 = await page.evaluate((c) => !c || !SM.app.bkRecon().rows.some((r) => r.code === c), prep.others[0]);
+            ok('‘다른 계좌 종목’ → 대사에서 제외(다른 증권사 보유분)', r4);
+            await page.evaluate(() => { const S = SM.app.getState(); S.brokerIgn = []; SM.app.bkSetDoc(null); SM.app.save(); });
+          }
+        }
         await page.evaluate(() => { SM.app.ui.view = 'backtest'; SM.app.render(); });
       }
       { // 시장 국면 조건(코스피·코스닥 지수): 조건 목록에 있고 지수가 있으면 실행됨

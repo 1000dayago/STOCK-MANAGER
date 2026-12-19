@@ -128,5 +128,5 @@ async function main() {
     process.exitCode = 1;
   }
 }
-module.exports = { messageOf, jwtOf, runOnce, loadUniverse };
+module.exports = { messageOf, jwtOf, runOnce, loadUniverse, tokenOf, readDoc, writeDoc, sendTg, esc, won };
 if (require.main === module) main().catch((e) => { console.log('오류: ' + e.message); process.exitCode = 1; });
