@@ -32,6 +32,8 @@
   A.chartParseMa = parseMa;
 
   let chart = null, mountedFor = null, loadSeq = 0;
+  const OPTS_KEY = 'stockmgr.chartOpts';
+  const optsOpen = () => { try { return localStorage.getItem(OPTS_KEY) === '1'; } catch (e) { return false; } };
 
   A.chartSection = (st, afterCanvas) => {
     const open = ui.sec.chart !== undefined ? ui.sec.chart : true;
@@ -42,19 +44,28 @@
         <span class="chartname" id="chartName">${st && st.name ? `<b>${esc(st.name)}</b>${st.code ? `<small>${esc(st.code)}</small>` : ''}` : ''}</span>
         ${seg('chartTf', [['D', '일'], ['W', '주'], ['M', '월']], prefs.tf)}
         ${seg('chartMonths', MONTHS, prefs.months)}
-        <button type="button" class="btn sm sidefoldbtn" data-act="sideFold" aria-pressed="${document.body.classList.contains('sidefold')}" title="왼쪽 종목 목록을 접어 차트를 넓게(넓은 화면 · 단축키 L)">${document.body.classList.contains('sidefold') ? '▶ 목록' : '◀ 목록 접기'}</button>
-        <button type="button" class="btn sm" data-act="chartZoomSel" id="zoomBtn" title="켠 뒤 차트를 드래그: 시작점에서 오른쪽으로 = 그 구간 확대, 왼쪽으로 = 원래 화면 (마우스는 우클릭 드래그·Shift+드래그도 가능)">구간 확대</button>
-        <span class="panelbtns" role="group" aria-label="패널 켜기·끄기">
+        <button type="button" class="btn sm ibtn2${optsOpen() ? ' on' : ''}" data-act="chartOptsTog" id="chartOptsBtn" aria-expanded="${optsOpen()}" aria-controls="chartOpts" title="차트 옵션: 패널·비교 지수·구간 확대·지표·선 모양">⚙<span class="cbl"> 옵션</span></button>
+        <button type="button" class="btn sm" data-act="chartFull" aria-label="전체 화면" title="전체 화면(F)">${ic('expand') || '⤢'}<span class="cbl">전체 화면</span></button>
+      </div>
+      <div class="chartopts" id="chartOpts" ${optsOpen() ? '' : 'hidden'}>
+        <div class="corow"><span class="colab">패널</span><span class="panelbtns" role="group" aria-label="패널 켜기·끄기">
           <button type="button" class="btn sm${prefs.flow ? ' on' : ''}" data-act="chartPanel" data-v="flow" aria-pressed="${prefs.flow}" title="외국인·기관·개인 수급 패널 켜기/끄기">수급</button>
           <button type="button" class="btn sm${prefs.vol ? ' on' : ''}" data-act="chartPanel" data-v="vol" aria-pressed="${prefs.vol}" title="거래량 패널 켜기/끄기">거래량</button>
           <button type="button" class="btn sm${prefs.rs ? ' on' : ''}" data-act="chartPanel" data-v="rs" id="rsBtn" aria-pressed="${!!prefs.rs}" title="지수 대비 패널: 종목 수익률 − 지수 수익률(%p). 0 위 빨강 = 지수보다 좋음, 아래 파랑 = 나쁨">지수 대비</button><button type="button" class="btn sm" data-act="chartRsPick" id="rsPickBtn" hidden title="지수 대비 패널의 비교 기준: 소속 시장 지수 ↔ 업종">기준: 지수</button>
           <button type="button" class="btn sm${prefs.earnView !== 'off' ? ' on' : ''}" data-act="chartPanel" data-v="earn" id="earnBtn" aria-pressed="${prefs.earnView !== 'off'}" title="영업이익·증감 패널 켜기/끄기(DART로 수집된 종목만)" hidden>영업이익</button>
-        </span>
-        <span class="panelbtns cmpbtns" id="cmpBtns" role="group" aria-label="비교 지수 겹쳐 보기">${CMP.map(([k, t, tip]) => `<button type="button" class="btn sm${prefs.cmp && prefs.cmp[k] ? ' on' : ''}" data-act="chartCmp" data-v="${k}" aria-pressed="${!!(prefs.cmp && prefs.cmp[k])}" title="${tip}">${t}</button>`).join('')}</span>
-        <button type="button" class="btn sm ibtn2" data-act="chartStyle" title="차트 설정: 선 색·굵기·종류·투명도" aria-label="차트 설정">⚙</button>
-        <button type="button" class="btn sm" data-act="chartFull" aria-label="전체 화면">${ic('expand') || ''}전체 화면</button>
+        </span></div>
+        <div class="corow"><span class="colab">비교</span><span class="panelbtns cmpbtns" id="cmpBtns" role="group" aria-label="비교 지수 겹쳐 보기">${CMP.map(([k, t, tip]) => `<button type="button" class="btn sm${prefs.cmp && prefs.cmp[k] ? ' on' : ''}" data-act="chartCmp" data-v="${k}" aria-pressed="${!!(prefs.cmp && prefs.cmp[k])}" title="${tip}">${t}</button>`).join('')}</span></div>
+        <div class="corow"><span class="colab">보기</span><button type="button" class="btn sm" data-act="chartZoomSel" id="zoomBtn" title="켠 뒤 차트를 드래그: 시작점에서 오른쪽으로 = 그 구간 확대, 왼쪽으로 = 원래 화면 (마우스는 우클릭 드래그·Shift+드래그도 가능)">구간 확대</button>
+        <button type="button" class="btn sm sidefoldbtn" data-act="sideFold" aria-pressed="${document.body.classList.contains('sidefold')}" title="왼쪽 종목 목록을 접어 차트를 넓게(넓은 화면 · 단축키 L)">${document.body.classList.contains('sidefold') ? '▶ 목록' : '◀ 목록 접기'}</button>
+        <button type="button" class="btn sm" data-act="chartStyle" title="차트 설정: 선 색·굵기·종류·투명도">선 색·굵기</button></div>
+        <details class="coind"><summary>지표 (볼린저·이동평균·이슈 표시)</summary><div class="chartopts-b">
+          <label class="chk"><input type="checkbox" data-chartopt="bbOn" ${prefs.bbOn ? 'checked' : ''}> 볼린저밴드</label>
+          <div class="grid2"><label>볼린저 기간<input class="inp" data-chartopt="bbN" value="${prefs.bbN}" inputmode="numeric"></label><label>볼린저 배수<input class="inp" data-chartopt="bbK" value="${prefs.bbK}" inputmode="decimal"></label></div>
+          <label>이동평균 기간 <small class="muted">(쉼표로 구분, 최대 6개)</small><input class="inp" data-nocomma data-chartopt="ma" value="${esc(prefs.ma.join(', '))}" inputmode="numeric" placeholder="예: 5, 20, 60, 120, 200"></label>
+          <div class="row gap wrap"><label class="chk"><input type="checkbox" data-chartopt="events" ${prefs.events ? 'checked' : ''}> 이슈 표시(증자·감자 등)</label><label class="chk"><input type="checkbox" data-chartopt="earnStep" ${prefs.earnStep ? 'checked' : ''}> 영업이익 선을 계단형으로(다음 공시 전까지 직전 값 유지)</label></div>
+        </div></details>
+        <p class="corow comuted">${A.qtip('설정은 이 기기에만 저장됩니다. 주·월봉에서는 이동평균·볼린저가 주·월 단위로 계산됩니다. 구간 확대: 켠 뒤 차트를 드래그해 시작점에서 오른쪽으로 = 그 구간 확대, 왼쪽으로 = 원래 화면.')} <small class="muted">설정 안내</small></p>
       </div>
-      ${st && st.id ? `<div class="chartstrat" id="chartStrat" data-cs="${esc(st.id)}"></div>` : ''}
       <div class="chartgrid">
         <aside class="chartside" aria-label="차트 값">
       <div class="chartread${(() => { try { return localStorage.getItem('stockmgr.readOpen') ? ' open' : ''; } catch (e) { return ''; } })()}" id="chartRead" aria-live="polite"><span class="muted">차트를 불러오는 중…</span></div>
@@ -62,17 +73,10 @@
       <div class="rsnote" id="rsNote"></div>
         </aside>
         <div class="chartmain"><div class="chartwrap" id="chartHost"></div>
+      ${st && st.id ? `<div class="chartstrat" id="chartStrat" data-cs="${esc(st.id)}"></div>` : ''}
       ${afterCanvas || ''}</div>
       </div>
       <div class="chartmsg" id="chartMsg"></div>
-      <details class="chartopts"><summary>지표 · 패널 설정</summary>
-        <div class="chartopts-b">
-          <label class="chk"><input type="checkbox" data-chartopt="bbOn" ${prefs.bbOn ? 'checked' : ''}> 볼린저밴드</label>
-          <div class="grid2"><label>볼린저 기간<input class="inp" data-chartopt="bbN" value="${prefs.bbN}" inputmode="numeric"></label><label>볼린저 배수<input class="inp" data-chartopt="bbK" value="${prefs.bbK}" inputmode="decimal"></label></div>
-          <label>이동평균 기간 <small class="muted">(쉼표로 구분, 최대 6개)</small><input class="inp" data-nocomma data-chartopt="ma" value="${esc(prefs.ma.join(', '))}" inputmode="numeric" placeholder="예: 5, 20, 60, 120, 200"></label>
-          <div class="row gap wrap"><label class="chk"><input type="checkbox" data-chartopt="events" ${prefs.events ? 'checked' : ''}> 이슈 표시(증자·감자 등)</label><label class="chk"><input type="checkbox" data-chartopt="earnStep" ${prefs.earnStep ? 'checked' : ''}> 영업이익 선을 계단형으로(다음 공시 전까지 직전 값 유지)</label></div>
-          <p class="hint">설정은 이 기기에만 저장됩니다. 주·월봉에서는 이동평균·볼린저가 주·월 단위로 계산됩니다.</p>
-        </div></details>
     </div></details>`;
   };
 
@@ -123,7 +127,8 @@
       : k === 'uniErr' ? `영업이익: DART에서 받지 못했습니다(${esc(earnWhy.err || '')}). ETF·리츠·금융지주 일부는 분기 영업이익이 없습니다.`
       : k === 'fail' ? `영업이익: 아직 받지 않았거나 수집에 실패했습니다${earnWhy.err ? `(${esc(earnWhy.err)})` : ''}. 재무는 6일에 한 번 받습니다.`
       : '영업이익: 자동 수집 대상이 아닌 종목이라 자료가 없습니다.' + add;
-    return `<p class="hint warn keep earnnote">${ic('info') || ''}${t}</p>`;
+    const short = k === 'kr' ? '영업이익: 국내 종목만' : k === 'uniWait' ? '영업이익 수집 대기 중' : k === 'uniErr' ? '영업이익을 받지 못함' : k === 'fail' ? '영업이익 아직 없음' : '영업이익 자료 없음';
+    return `<p class="earnnote">${A.qtip(t, 'warn', '영업이익 안내 보기')} <small>${short}</small></p>`; /* 긴 안내는 ! 안에 */
   };
   function renderEarnUi() { // 영업이익(증감 포함) 버튼 표시와 차트 패널을 켜기/끄기 상태에 맞춤
     const eb = document.getElementById('earnBtn'), on = prefs.earnView !== 'off';
@@ -275,6 +280,11 @@
   Object.assign(A.handlers, {
     chartCmp: (el) => { const k = el.dataset.v; prefs.cmp = Object.assign({}, prefs.cmp, { [k]: !(prefs.cmp && prefs.cmp[k]) }); savePrefs(); el.classList.toggle('on', prefs.cmp[k]); el.setAttribute('aria-pressed', String(prefs.cmp[k])); const o = curOpts(); if (chart && o) chart.setConfig(o); },
     chartStyle: () => chartStyleOpen(),
+    chartOptsTog: () => { /* ⚙ 옵션 펼치기(이 기기에 기억) */
+      const box = document.getElementById('chartOpts'), b = document.getElementById('chartOptsBtn'); if (!box) return;
+      const on = box.hidden; box.hidden = !on; if (b) { b.classList.toggle('on', on); b.setAttribute('aria-expanded', String(on)); }
+      try { localStorage.setItem(OPTS_KEY, on ? '1' : ''); } catch (e) { /* 저장 불가 */ }
+    },
     sideFold: () => A.sideFoldToggle(),
     chartRsHelp: () => rsHelpOpen(),
     chartRsPick: () => { prefs.rsPick = prefs.rsPick === 'SECTOR' ? 'IDX' : 'SECTOR'; savePrefs(); if (chart) chart.setConfig({ rsPick: prefs.rsPick }); rsPickSync(); },

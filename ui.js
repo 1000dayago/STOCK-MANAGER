@@ -81,6 +81,10 @@
   }
   function closeModal() { document.getElementById('modal-root').innerHTML = ''; modalSubmit = null; A.sell = null; A.lotPrev = null; if (pendingRemote) { const r = pendingRemote; setTimeout(() => { if (pendingRemote === r && !document.querySelector('#modal-root .overlay')) { applyRemote(r); render(); } }, 0); } } // 입력 창을 닫으면 미뤄 둔 다른 창 변경 반영
   Object.assign(A, { toast, openModal, closeModal });
+  // ? / ! 아이콘: 누르면 설명이 말풍선으로 뜸(다시 누르거나 바깥을 누르면 닫힘). kind 'warn' → ! (주의). html 은 호출하는 쪽에서 이스케이프
+  A.qtip = (html, kind, label) => `<span class="qtip${kind === 'warn' ? ' qwarn' : ''}"><button type="button" class="qbtn" data-act="qtip" aria-expanded="false" aria-label="${esc(label || (kind === 'warn' ? '주의 보기' : '설명 보기'))}">${kind === 'warn' ? '!' : '?'}</button><span class="qbody" role="tooltip" hidden>${html}</span></span>`;
+  function qtipCloseAll(except) { document.querySelectorAll('.qtip .qbody:not([hidden])').forEach((b) => { if (b.parentNode !== except) { b.hidden = true; const q = b.parentNode.querySelector('.qbtn'); if (q) q.setAttribute('aria-expanded', 'false'); } }); }
+  A.qtipCloseAll = qtipCloseAll;
   function ask(title, label, def, cb) {
     openModal(`<h3>${esc(title)}</h3><label>${esc(label)}<input name="v" value="${esc(def)}" inputmode="decimal"></label><div class="btns"><button class="btn primary" type="submit">확인</button><button class="btn" type="button" data-act="closeModal">취소</button></div>`, (fd) => cb(fd.get('v')));
   }
@@ -1056,6 +1060,12 @@ service cloud.firestore {
   /* ---------- 이벤트 ---------- */
   const H = A.handlers;
   Object.assign(H, {
+    qtip: (el, e) => { /* ? / ! 말풍선 열고 닫기. 화면 밖으로 나가면 안쪽으로 밀어 넣음 */
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      const q = el.parentNode, b = q && q.querySelector('.qbody'); if (!b) return;
+      const on = b.hidden; qtipCloseAll(q); b.hidden = !on; el.setAttribute('aria-expanded', String(on)); b.style.marginLeft = '';
+      if (on) { const r = b.getBoundingClientRect(), W = document.documentElement.clientWidth, pad = 8; if (r.right > W - pad) b.style.marginLeft = (W - pad - r.right) + 'px'; else if (r.left < pad) b.style.marginLeft = (pad - r.left) + 'px'; }
+    },
     nav: (el) => { ui.view = el.dataset.v; if (ui.view === 'stocks') ui.heldOpen = true; render(); window.scrollTo(0, 0); }, // 종목 화면에 들어오면 보유 목록은 펼친 채로
     sideToggle: () => { ui.sideRail = !ui.sideRail; try { localStorage.setItem('stockmgr.sideRail', ui.sideRail ? '1' : '0'); } catch (e) { /* ignore */ } render(); },
     goSettings: (el) => { ui.view = 'settings'; if (el && el.dataset && el.dataset.tab) ui.setTab = el.dataset.tab; render(); window.scrollTo(0, 0); },
@@ -1319,6 +1329,7 @@ service cloud.firestore {
   }, true);
   document.addEventListener('click', (e) => {
     document.querySelectorAll('details.menu[open]').forEach((d) => { if (!d.contains(e.target) || e.target.closest('.menu-body button')) d.open = false; });
+    if (!(e.target.closest && e.target.closest('.qtip'))) qtipCloseAll(null);
     const el = e.target.closest('[data-act]');
     if (!el) return;
     if (el.tagName === 'A') e.preventDefault();

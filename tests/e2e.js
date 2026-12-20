@@ -50,6 +50,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
 
   async function open(w = 420, h = 900, opt = {}) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: 'block' }), page = await ctx.newPage(), errs = [];
+    await ctx.addInitScript(() => { try { if (localStorage.getItem('stockmgr.chartOpts') == null) localStorage.setItem('stockmgr.chartOpts', '1'); } catch (e) { /* 무시 */ } }); /* 차트 ⚙ 옵션을 펼친 상태로 시험(패널 버튼 클릭) */
     page.on('pageerror', (e) => errs.push('PAGEERR ' + e.message));
     page.on('console', (m) => { if (m.type() === 'error' && !/firebase|gstatic|net::ERR|404|Failed to load resource/i.test(m.text())) errs.push('CONSOLE ' + m.text()); });
     const dlg = { mode: 'accept', msgs: [] }; // 확인창: 문구를 기록하고 mode 에 따라 수락/취소
@@ -156,6 +157,18 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
       const ct = await page.textContent('#view, main, body'); ok('결과에 사이클 분석(소요일·최대 투입금)이 표시됨', /사이클 분석/.test(ct) && /최대 투입금/.test(ct) && (await page.$$eval('table.cyc tr.cycrow', (e) => e.length)) >= 1, ct.slice(ct.indexOf('사이클 분석'), ct.indexOf('사이클 분석') + 200));
       await page.waitForSelector('#chartHost canvas.stockchart', { timeout: 10000 }); await page.waitForTimeout(500);
       ok('시뮬레이션 결과에도 종목 차트(이동평균·수급·거래량 설정, 일/주/월 전환)가 있음', (await page.$('#chartCard [data-act=chartTf]')) !== null && (await page.$('#chartCard .chartopts')) !== null && (await page.$$eval('#chartHost canvas', (e) => e.length)) === 1 && (await page.$('#btCandle')) === null);
+      { // 차트 카드 정리: 버튼 줄 한 줄(일/주/월·기간·⚙·전체 화면) → ⚙ 옵션(패널·비교·구간 확대·지표) → 바로 차트. ? 말풍선은 누르면 열리고 바깥을 누르면 닫힘
+        const lay = await page.evaluate(() => { const bar = document.querySelector('#chartCard .chartbar'), opts = document.getElementById('chartOpts'), host = document.getElementById('chartHost');
+          return { barBtns: [...bar.querySelectorAll('[data-act]')].map((b) => b.dataset.act).filter((v, i, a) => a.indexOf(v) === i).join(','), inOpts: ['chartPanel', 'chartCmp', 'chartZoomSel', 'chartStyle'].every((k) => opts.querySelector(`[data-act=${k}]`)) && !!opts.querySelector('[data-chartopt=ma]'),
+            order: !!(bar.compareDocumentPosition(host) & 4) && !!(opts.compareDocumentPosition(host) & 4), noOldOpts: !document.querySelector('#chartCard details.chartopts') }; });
+        ok('차트 카드: 버튼 줄은 일/주/월·기간·⚙·전체 화면만, 패널·비교 지수·구간 확대·선 모양·지표는 ⚙ 옵션 안, 그 바로 아래 차트', lay.barBtns === 'chartTf,chartMonths,chartOptsTog,chartFull' && lay.inOpts && lay.order && lay.noOldOpts, lay);
+        await page.click('#chartOptsBtn'); const t1 = await page.evaluate(() => ({ hid: document.getElementById('chartOpts').hidden, ls: localStorage.getItem('stockmgr.chartOpts') }));
+        await page.click('#chartOptsBtn'); const t2 = await page.evaluate(() => ({ hid: document.getElementById('chartOpts').hidden, ls: localStorage.getItem('stockmgr.chartOpts') }));
+        ok('⚙ 옵션 접기·펼치기(이 기기에 기억)', t1.hid === true && t1.ls === '' && t2.hid === false && t2.ls === '1', [t1, t2]);
+        await page.click('#chartOpts .qbtn'); const q1 = await page.evaluate(() => { const b = document.querySelector('#chartOpts .qbody'); const r = b.getBoundingClientRect(); return { open: !b.hidden, txt: /이 기기에만/.test(b.textContent), inView: r.left >= 0 && r.right <= document.documentElement.clientWidth }; });
+        await page.evaluate(() => document.body.click()); const q2 = await page.evaluate(() => document.querySelector('#chartOpts .qbody').hidden);
+        ok('? 누르면 설명 말풍선(화면 안), 바깥을 누르면 닫힘', q1.open && q1.txt && q1.inView && q2, [q1, q2]);
+      }
       ok('사이클 목록은 간략(사이클·매수·투입금·손익·누적 손익 5열)하고 세부는 모두 기본 숨김', (await page.$$eval('table.cyc > thead th', (e) => e.map((x) => x.textContent).join())) === '사이클,매수,투입금,손익,누적 손익' && (await page.$$eval('tr.cycdet', (e) => e.length > 0 && e.every((x) => x.hidden))));
       { const col = await page.evaluate(() => { const rgb = (el) => getComputedStyle(el).color.match(/\d+/g).map(Number), pick = (sel) => { const e = document.querySelector(sel); return e ? rgb(e) : null; }; return { posProfit: pick('tr.cycrow td:nth-child(4) .v.pos'), negProfit: pick('tr.cycrow td:nth-child(4) .v.neg'), posCum: pick('tr.cycrow .cumc.pos'), negCum: pick('tr.cycrow .cumc.neg') }; });
         const red = (c) => c && c[0] > c[2] + 40, blue = (c) => c && c[2] > c[0] + 40;
@@ -1386,7 +1399,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.click('[data-act=chartStyle]'); await page.waitForSelector('.modal .csrow'); await page.click('.modal [data-act=chartStyleReset]'); await page.waitForTimeout(100);
     ok('⚙ 기본값으로: 선 모양 설정을 지움', await page.evaluate(() => !Object.keys(JSON.parse(localStorage.getItem('stockmgr.chartcfg') || '{}').style || {}).length));
       await page.evaluate((y) => scrollTo(0, y), sy); await page.waitForTimeout(100); }
-    await page.evaluate(() => { document.querySelector('.chartopts').open = true; }); const h3 = await page.$eval('canvas.stockchart', (c) => c.clientHeight);
+    await page.evaluate(() => { document.querySelector('.chartopts .coind').open = true; }); const h3 = await page.$eval('canvas.stockchart', (c) => c.clientHeight);
     await page.click('[data-act=chartPanel][data-v=flow]'); await page.waitForTimeout(120); ok('수급 패널 끄면 차트가 낮아짐', (await page.$eval('canvas.stockchart', (c) => c.clientHeight)) < h3); await page.click('[data-act=chartPanel][data-v=flow]');
     await page.click('[data-act=chartFull]'); ok('전체 화면 모드', await page.$eval('#chartCard', (e) => e.classList.contains('chart-full'))); await page.keyboard.press('Escape'); await page.waitForTimeout(100); ok('Esc로 전체 화면 닫힘', !(await page.$eval('#chartCard', (e) => e.classList.contains('chart-full'))));
     ok('5) 오류 없음', errs.length === 0, errs); await ctx.close(); }
@@ -1446,7 +1459,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('꺼 둔 설정이 새로고침 뒤에도 유지(세 패널 모두 꺼짐)', !(await pOn('flow')) && !(await pOn('vol')) && !(await pOn('earn')) && (await hgt()) === hNoFlow, await hgt());
     for (const v of ['flow', 'vol', 'earn']) await page.click(`[data-act=chartPanel][data-v=${v}]`); await page.waitForTimeout(200);
     ok('다시 켜면 원래 높이로 복귀', (await hgt()) === hWith && (await pOn('flow')) && (await pOn('vol')) && (await pOn('earn')), await hgt());
-    await page.evaluate(() => { document.querySelector('.chartopts').open = true; }); await page.check('[data-chartopt=earnStep]'); await page.waitForTimeout(150); ok('계단형 선택(설정에 저장)', (await page.evaluate(() => SM.app._chartPrefs().earnStep)) === true); await page.uncheck('[data-chartopt=earnStep]');
+    await page.evaluate(() => { document.querySelector('.chartopts .coind').open = true; }); await page.check('[data-chartopt=earnStep]'); await page.waitForTimeout(150); ok('계단형 선택(설정에 저장)', (await page.evaluate(() => SM.app._chartPrefs().earnStep)) === true); await page.uncheck('[data-chartopt=earnStep]');
     ok('5c) 오류 없음', errs.length === 0, errs); await ctx.close(); }
   { const { ctx, page } = await open(); await page.route('**/data/status.json*', (r) => r.fulfill({ json: { updatedAt: new Date().toISOString(), keys: {}, stocks: { '003490': { prices: { ok: true, last: F.last, close: F.close }, flow: { ok: true, last: F.last } } } } })); // 재무(DART) 미수집
     await addStocks(page); await page.evaluate(() => { SM.app.collectInit(true); const A = SM.app; A.ui.view = 'stocks'; A.ui.stockTab = 'held'; A.ui.dTab = 'chart'; A.ui.stockId = A.getState().stocks[0].id; A.render(); });

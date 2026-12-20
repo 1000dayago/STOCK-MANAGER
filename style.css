@@ -743,7 +743,36 @@ label > .segsel { margin-top: 2px; }
 .chartwrap { position: relative; width: 100%; overflow: hidden; border-radius: 6px; }
 .chartwrap canvas.stockchart { display: block; width: 100%; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .chartmsg { margin: 6px 0; }
-.chartopts { margin: 8px 0; } .chartopts > summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 6px 0; }
+/* 차트 옵션(⚙): 버튼 줄 바로 아래 펼침 */
+.chartopts { margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); display: flex; flex-direction: column; gap: 8px; }
+.chartopts[hidden] { display: none; }
+.chartopts .corow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
+.chartopts .colab { min-width: 34px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.chartopts .panelbtns { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.chartopts .panelbtns .btn { margin-left: 0; opacity: .6; }
+.chartopts .panelbtns .btn.on { opacity: 1; background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 700; }
+.chartopts .panelbtns [hidden] { display: none; }
+.chartopts .coind > summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 2px 0; }
+.chartopts .comuted { color: var(--muted); }
+#chartOptsBtn.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.chartbar #chartOptsBtn + .btn { margin-left: 0; }
+@media (max-width: 420px) { .chartbar .cbl { display: none; } }
+#chartCard > .sec-b { container-type: inline-size; } /* 카드 폭 기준으로 버튼 줄 줄이기(옆 목록이 있어 카드가 좁을 때도 한 줄) */
+@container (max-width: 760px) { #chartCard:not(.chart-full) .chartbar [data-act=chartFull] .cbl, #chartCard .chartbar #chartOptsBtn .cbl { display: none; } }
+/* ? / ! 말풍선 */
+.qtip { position: relative; display: inline-flex; vertical-align: middle; }
+.qbtn { width: 22px; height: 22px; min-height: 22px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--muted); font: inherit; font-size: 12px; font-weight: 800; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.qbtn::before { content: ''; position: absolute; inset: -10px; } /* 손가락으로 누르기 쉽게(보이는 크기는 그대로) */
+.qbtn[aria-expanded=true] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.qwarn .qbtn { color: var(--warn); border-color: var(--warn); }
+.qwarn .qbtn[aria-expanded=true] { background: var(--warn); color: #fff; }
+.qbody { position: absolute; z-index: 40; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(300px, 86vw); padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg, inherit); box-shadow: 0 6px 20px rgba(0,0,0,.18); font-size: 12.5px; font-weight: 400; line-height: 1.55; text-align: left; white-space: normal; }
+.qbody[hidden] { display: none; }
+.chartleg, .earnnote, .noqs { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.chartleg small, .earnnote small, .noqs small { color: var(--muted); }
+.noqs small, .earnnote small { color: var(--warn); }
+.chartmain .chartstrat { margin-top: 8px; }
+
 .chartopts-b { padding: 6px 0 0; }
 .chartguide { margin-top: 4px; }
 /* 전체 화면 */
@@ -1473,6 +1502,11 @@ table.cmp .pos, .cards4 .pos { color: var(--up); } table.cmp .neg { color: var(-
   body #chartCard .sec-b { margin-left: 0; margin-right: 0; padding-left: 2px; padding-right: 2px; }
   body #chartCard > summary { padding-left: 10px; padding-right: 10px; }
   body #chartCard .chartbar, body #chartCard .chartinfo { margin-left: 6px; margin-right: 6px; }
+  body #chartCard .chartopts, body #chartCard .chartstrat, body #chartCard #earnNote, body #chartCard .simnext, body #chartCard .rp-statebox { margin-left: 6px; margin-right: 6px; }
+  /* 버튼 줄: [일·주·월] [⚙] [⤢] 한 줄 + 기간 줄(꽉 차게) */
+  #chartCard .chartbar .chartseg:has([data-act=chartMonths]) { order: 9; width: 100%; }
+  #chartCard .chartbar .chartseg:has([data-act=chartMonths]) button { flex: 1; padding-left: 4px; padding-right: 4px; }
+  #chartCard:not(.chart-full) .chartbar [data-act=chartFull] .cbl { display: none; }
 }
 .follow .fol { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
 .follow .folh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
@@ -2023,6 +2057,7 @@ label.px { white-space: nowrap; flex: none; }
 /* 차트 크게 보기: 넓은 화면은 차트 왼쪽(크게) · 값은 오른쪽 옆 칸, 좁은 화면은 값이 차트 위(기존 그대로) */
 .chartgrid { display: flex; flex-direction: column; }
 .chartside { display: contents; }
+.chartgrid > .chartmain { order: 1; } .chartside > #earnNote, .chartside > .rsnote { order: 2; } /* 좁은 화면: 값 읽기 → 차트 → 영업이익·초과수익 메모 */
 @media (min-width: 1400px) {
   .chartgrid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; align-items: start; }
   .chartside { display: flex; flex-direction: column; gap: 8px; grid-column: 2; grid-row: 1; position: sticky; top: 10px; max-height: calc(100vh - 20px); overflow-y: auto; scrollbar-width: thin; }
