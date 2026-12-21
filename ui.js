@@ -201,7 +201,8 @@
   // 넓은 화면 차트 탭: 왼쪽 목록 접기(이 기기에 기억). 다시 그리지 않고 body 클래스만 바꿔 차트는 크기만 따라감
   const sideFoldGet = () => { try { return localStorage.getItem('stockmgr.sideFold') === '1'; } catch (e) { return false; } };
   document.body.classList.toggle('sidefold', sideFoldGet());
-  A.sideFoldToggle = () => { const on = !document.body.classList.contains('sidefold'); document.body.classList.toggle('sidefold', on); try { localStorage.setItem('stockmgr.sideFold', on ? '1' : ''); } catch (e) { /* 저장 불가 */ } document.querySelectorAll('[data-act=sideFold]').forEach((b) => { b.textContent = on ? '▶ 목록' : '◀ 목록 접기'; b.setAttribute('aria-pressed', String(on)); }); if (A._chart && A._chart()) setTimeout(() => A._chart() && A._chart().redraw(), 30); return true; };
+  A.sideFoldLabel = (on) => (on ? '▶<span class="cbl"> 목록 펴기</span>' : '◀<span class="cbl"> 목록 접기</span>'); /* 차트 도구줄 맨 왼쪽(PC 넓은 화면 · 차트 탭에서만 보임) */
+  A.sideFoldToggle = () => { const on = !document.body.classList.contains('sidefold'); document.body.classList.toggle('sidefold', on); try { localStorage.setItem('stockmgr.sideFold', on ? '1' : ''); } catch (e) { /* 저장 불가 */ } document.querySelectorAll('[data-act=sideFold]').forEach((b) => { b.innerHTML = A.sideFoldLabel(on); b.setAttribute('aria-pressed', String(on)); }); if (A._chart && A._chart()) setTimeout(() => A._chart() && A._chart().redraw(), 30); return true; };
   let soonT = 0; A.renderSoon = () => { clearTimeout(soonT); soonT = setTimeout(render, 150); }; // 비동기 작업이 연달아 끝날 때 한 번만 그림
 
   /* ---------- 매매 사유(노트) 연결 ---------- */

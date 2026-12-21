@@ -40,6 +40,7 @@
     const seg = (attr, items, cur) => `<div class="seg2 chartseg" role="group">${items.map(([v, l]) => `<button type="button" class="${String(cur) === String(v) ? 'on' : ''}" data-act="${attr}" data-v="${v}">${l}</button>`).join('')}</div>`;
     return `<details class="card sec chartcard" id="chartCard" data-sec="chart" ${open ? 'open' : ''}><summary><span class="st">차트 <small class="muted">가격 · 수급</small></span><span class="chev"></span></summary><div class="sec-b">
       <div class="chartbar">
+        <button type="button" class="btn sm sidefoldbtn" data-act="sideFold" aria-pressed="${document.body.classList.contains('sidefold')}" title="왼쪽 종목 목록을 접어 차트를 넓게(넓은 화면 · 단축키 L)">${A.sideFoldLabel(document.body.classList.contains('sidefold'))}</button>
         <small class="livetag muted" id="liveTag"></small>
         <span class="chartname" id="chartName">${st && st.name ? `<b>${esc(st.name)}</b>${st.code ? `<small>${esc(st.code)}</small>` : ''}` : ''}</span>
         ${seg('chartTf', [['D', '일'], ['W', '주'], ['M', '월']], prefs.tf)}
@@ -56,7 +57,6 @@
         </span></div>
         <div class="corow"><span class="colab">비교</span><span class="panelbtns cmpbtns" id="cmpBtns" role="group" aria-label="비교 지수 겹쳐 보기">${CMP.map(([k, t, tip]) => `<button type="button" class="btn sm${prefs.cmp && prefs.cmp[k] ? ' on' : ''}" data-act="chartCmp" data-v="${k}" aria-pressed="${!!(prefs.cmp && prefs.cmp[k])}" title="${tip}">${t}</button>`).join('')}</span></div>
         <div class="corow"><span class="colab">보기</span><button type="button" class="btn sm" data-act="chartZoomSel" id="zoomBtn" title="켠 뒤 차트를 드래그: 시작점에서 오른쪽으로 = 그 구간 확대, 왼쪽으로 = 원래 화면 (마우스는 우클릭 드래그·Shift+드래그도 가능)">구간 확대</button>
-        <button type="button" class="btn sm sidefoldbtn" data-act="sideFold" aria-pressed="${document.body.classList.contains('sidefold')}" title="왼쪽 종목 목록을 접어 차트를 넓게(넓은 화면 · 단축키 L)">${document.body.classList.contains('sidefold') ? '▶ 목록' : '◀ 목록 접기'}</button>
         <button type="button" class="btn sm" data-act="chartStyle" title="차트 설정: 선 색·굵기·종류·투명도">선 색·굵기</button></div>
         <details class="coind"><summary>지표 (볼린저·이동평균·이슈 표시)</summary><div class="chartopts-b">
           <label class="chk"><input type="checkbox" data-chartopt="bbOn" ${prefs.bbOn ? 'checked' : ''}> 볼린저밴드</label>
