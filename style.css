@@ -2190,3 +2190,7 @@ body.pxopen .pxtog { transform: rotate(180deg); }
 .pastock .pctab { width: 100%; }
 .pastock .pcname { max-width: 110px; white-space: normal; }
 @media (max-width: 560px) { .pastock .pctab td, .pastock .pctab th { padding: 5px 5px; font-size: .92em; } }
+/* ?·! 정리 확대: 경고 말풍선은 ! · 손가락으로 누르기 쉽게 */
+.qmpop.warn::before { content: '!'; background: var(--tone-rose); }
+.qm { position: relative; }
+.qm::after { content: ''; position: absolute; inset: -10px; }

@@ -20,6 +20,15 @@
       p.appendChild(document.createTextNode(first + ' '));
       const b = document.createElement('button'); b.type = 'button'; b.className = 'qm'; b.setAttribute('data-act', 'qm'); b.setAttribute('aria-label', '자세한 설명 보기'); b.setAttribute('data-t', full); b.textContent = '?'; p.appendChild(b);
     });
+    /* 확대(v1.193): 남겨 두던 긴 안내(.keep)·긴 설명 문단(p.muted)은 첫 문장 + ?, 긴 경고(.warn)는 첫 문장 + ! 로. 데이터 줄(.regime)·.nocq 는 그대로 */
+    scope.querySelectorAll('p.hint.keep:not(.hq):not(.warn):not(.regime):not(.nocq), div.hint.keep:not(.hq):not(.warn):not(.regime):not(.nocq), p.muted:not(.hq):not(.nocq):not(.hint), p.hint.warn:not(.hq):not(.fold):not(.regime):not(.nocq)').forEach((p) => {
+      if (p.closest('details,#modal-root,.qbody,.qmpop') || p.querySelector('button,a,input,select,textarea,details,table,ul,ol,canvas')) return;
+      const warn = p.classList.contains('warn'), full = p.textContent.replace(/\s+/g, ' ').trim(); if (full.length < (warn ? 80 : p.classList.contains('hint') ? 80 : 90)) return;
+      const first = firstSentence(full); if (first.length >= full.length - 6) return;
+      const ico = p.querySelector('svg'); p.classList.add('hq'); p.textContent = ''; if (ico) { p.appendChild(ico); p.appendChild(document.createTextNode(' ')); }
+      p.appendChild(document.createTextNode(first + ' '));
+      const b = document.createElement('button'); b.type = 'button'; b.className = warn ? 'qm warn' : 'qm'; b.setAttribute('data-act', 'qm'); b.setAttribute('aria-label', warn ? '주의 내용 자세히 보기' : '자세한 설명 보기'); b.setAttribute('data-t', full); b.textContent = warn ? '!' : '?'; p.appendChild(b);
+    });
     A.simplify(scope);
     scope.querySelectorAll('.card:not([data-tone])').forEach((c) => { const h = c.querySelector(':scope > h2, :scope > h3, :scope > .row > h2, :scope > .sec-h h2, :scope > .row > h3, :scope > summary .st'); if (!h) return; const t = h.textContent; const m = TONES.find(([re]) => re.test(t)); if (m) c.setAttribute('data-tone', m[1]); });
   };
@@ -48,13 +57,13 @@
   };
   A.handlers.cfold = (el) => { const c = el.closest('section.card'); if (!c) return; const f = !c.classList.contains('folded'); c.classList.toggle('folded', f); el.setAttribute('aria-expanded', String(!f)); const m = foldMem(); m[el.dataset.k] = f ? 1 : 0; foldSave(m); };
   /* 나중에 채워지는 카드(홈 오늘 할 일·가격 사다리 등)에도 적용 */
-  if (typeof document !== 'undefined' && document.body) { let t = 0; new MutationObserver(() => { if (t) return; t = requestAnimationFrame(() => { t = 0; const m = document.querySelector('main'); if (m) A.simplify(m); }); }).observe(document.body, { childList: true, subtree: true }); }
+  if (typeof document !== 'undefined' && document.body) { let t = 0; new MutationObserver(() => { if (t) return; t = requestAnimationFrame(() => { t = 0; const m = document.querySelector('main'); if (m) A.compactHints(m); }); }).observe(document.body, { childList: true, subtree: true }); }
   // ? 눌렀을 때 뜨는 설명 말풍선(한 번에 하나, 바깥을 누르면 닫힘)
   function closePop() { const e = document.getElementById('qmpop'); if (e) e.remove(); }
   A.handlers.qm = (el, ev) => {
     if (ev) ev.stopPropagation(); const had = document.getElementById('qmpop'); const same = had && had.dataset.for === (el.dataset.t || '').slice(0, 40); closePop(); if (same) return;
     const pop = document.createElement('div'); pop.id = 'qmpop'; pop.className = 'qmpop'; pop.setAttribute('role', 'tooltip'); pop.dataset.for = (el.dataset.t || '').slice(0, 40);
-    pop.textContent = el.dataset.t || ''; document.body.appendChild(pop);
+    pop.textContent = el.dataset.t || ''; if (el.classList.contains('warn')) pop.classList.add('warn'); document.body.appendChild(pop);
     const r = el.getBoundingClientRect(), w = Math.min(320, window.innerWidth - 24); pop.style.width = w + 'px';
     let left = Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2)); pop.style.left = left + 'px';
     const below = r.bottom + 8, h = pop.offsetHeight; pop.style.top = (below + h < window.innerHeight - 70 ? below : Math.max(8, r.top - h - 8)) + 'px';

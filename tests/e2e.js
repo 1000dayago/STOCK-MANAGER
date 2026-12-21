@@ -866,6 +866,18 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('긴 힌트는 한 줄과 ? 버튼으로 압축됨', qm !== null && (await page.evaluate(() => document.querySelector('p.hint.hq .qm').dataset.t.length)) > 70);
         if (qm) { await page.click('p.hint.hq .qm'); await page.waitForSelector('#qmpop');
           ok('? 를 누르면 전체 설명 말풍선이 뜨고, 다시 누르면 닫힘', (await page.textContent('#qmpop')).length > 70 && (await (async () => { await page.click('p.hint.hq .qm'); await page.waitForTimeout(100); return (await page.$('#qmpop')) === null; })())); }
+        { // ?·! 정리 확대: 긴 .keep 안내·긴 설명 문단은 첫 문장 + ?, 긴 경고는 첫 문장 + ! (데이터 줄 .regime 은 그대로)
+          const r = await page.evaluate(() => { const m = document.querySelector('main'), sec = document.createElement('section'); sec.className = 'card'; sec.id = 'qtest';
+            const L = '두 번째 문장은 자세한 설명이라 접혀야 합니다. 세 번째 문장도 같은 자세한 설명이며 길이를 채우기 위한 문장입니다. 네 번째 문장까지 넣어서 기준 길이를 충분히 넘깁니다.';
+            sec.innerHTML = `<h2>시험</h2><p class="hint keep" id="qk">첫 문장은 보입니다. ${L}</p><p class="hint warn keep" id="qw">주의할 첫 문장입니다. ${L}</p><p class="muted" id="qmu">설명 첫 문장입니다. ${L}</p><p class="hint keep regime" id="qr">시장: 코스피 120일선 아래 · 코스닥 120일선 아래 · 시장 필터를 쓰는 전략 23개 중 0개 가동 — 지금은 이 전략들이 쉬는 시장이라 후보가 적습니다</p>`;
+            m.appendChild(sec); SM.app.compactHints(sec); const g = (id) => document.getElementById(id);
+            return { k: g('qk').textContent, kq: (g('qk').querySelector('.qm') || {}).textContent, w: g('qw').textContent, wq: g('qw').querySelector('.qm.warn') ? '!' : '', mu: g('qmu').textContent, r: g('qr').textContent }; });
+          ok('긴 .keep 안내·설명 문단은 첫 문장만 보이고 ?, 긴 경고는 첫 문장 + ! 로 접힘', /^첫 문장은 보입니다\..* \?$/.test(r.k) && !/세 번째/.test(r.k) && r.kq === '?' && /^주의할 첫 문장입니다\..* !$/.test(r.w) && !/세 번째/.test(r.w) && r.wq === '!' && /^설명 첫 문장입니다\..* \?$/.test(r.mu) && !/세 번째/.test(r.mu), r);
+          ok('시장 국면 같은 데이터 줄은 접지 않음', /후보가 적습니다$/.test(r.r), r.r);
+          await page.click('#qw .qm'); await page.waitForSelector('#qmpop');
+          ok('! 를 누르면 경고 말풍선(전체 내용)이 뜸', await page.evaluate(() => { const p = document.getElementById('qmpop'); return p.classList.contains('warn') && /세 번째 문장/.test(p.textContent); }));
+          await page.evaluate(() => { document.getElementById('qmpop') && document.getElementById('qmpop').remove(); document.getElementById('qtest').remove(); });
+        }
         await page.evaluate(() => { SM.app.ui.bt.simTab = 'bt'; SM.app.render(); });
       }
       { // 결과 기준 표시(종목·전략·기간·체결·슬리피지)와, 실행 뒤 설정이 바뀌면 이전 결과 경고
