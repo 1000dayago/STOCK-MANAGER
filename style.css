@@ -2196,3 +2196,17 @@ body.pxopen .pxtog { transform: rotate(180deg); }
 .qm::after { content: ''; position: absolute; inset: -10px; }
 /* PC 목록 접기 버튼: 차트 도구줄 맨 왼쪽(v1.194, ⚙ 안에서 다시 꺼냄) */
 .chartbar .sidefoldbtn { order: -1; font-weight: 700; }
+
+/* v1.195 휴대폰 깨짐 수정 */
+.sretm { display: none; }
+[data-act=stockTab][data-go] { white-space: nowrap; }
+@media (max-width: 600px) {
+  .grid2 > label:has(> .segsel), .grid2 > label:has(> select[data-seg]) { grid-column: 1 / -1; } /* 버튼형 선택은 한 줄 전체(글자가 세로로 쪼개지지 않게) */
+  .sh-right .menu-body { right: auto; left: 0; } /* ⋯ 메뉴가 화면 왼쪽 밖으로 나가지 않게 */
+  .lrow { grid-template-columns: 28px minmax(36px, max-content) 1fr auto; }
+  .lno { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
+  table.sell th:nth-child(7), table.sell td.sret { display: none; }
+  table.sell .sretm { display: inline; }
+  table.sell .sq { width: 70px !important; }
+  table.sell th, table.sell td { padding-left: 4px; padding-right: 4px; }
+}

@@ -53,11 +53,19 @@
   A.isHiddenStrat = isHidden; A.visibleStrats = () => strategies().filter((x) => !isHidden(x));
   /* 내 전략: 직접 고른 목록이 있으면 그것, 없으면 자동(가상 계좌 · 내 종목에 연결 · 매수 기록에 쓰인 전략). 홈 배지·오늘 할 일 매수 후보의 기준 */
   const okStrat = (q) => q && q.cfg && q.folder !== SM.CAUTION_FOLDER && (q.cfg.market || 'KR') === 'KR';
+  /* 검증 전략: 처음 보는 310종목 검증에서 연환산 40% 이상 · 이익 종목 60% 이상 · 앞 70%와 뒤 30% 구간 모두 25% 이상인 기본 전략(물타기 제외).
+     내 전략이 하나도 없을 때 후보·배지를 이것으로 셉니다(손절 없는 물타기·비용 민감 전략이 후보를 채우지 않게) */
+  const coreOk = (q) => { if (!okStrat(q) || isHidden(q)) return false; const id = String(q.id || '').replace(/^seed-/, ''), o = (SM.EX_OOS || {})[id]; return !!o && !/^mg-/.test(id) && o[0] >= 40 && o[1] >= 60 && o[3] >= 25 && o[4] >= 25; };
+  A.coreStrats = () => new Set(strategies().filter(coreOk).map((q) => q.id));
   A.myStrats = () => {
     const S = A.getState(), ok = new Set(strategies().filter(okStrat).map((q) => q.id)), man = S.settings.myStrats;
-    if (Array.isArray(man)) return { ids: new Set(man.filter((id) => ok.has(id))), manual: true };
-    const u = usedStratIds(); try { (A.paAccts ? A.paAccts() : []).forEach((a) => a && a.sid && u.add(a.sid)); } catch (e) { /* 가상 계좌 없이 */ }
-    return { ids: new Set([...u].filter((id) => ok.has(id))), manual: false };
+    let ids, manual = false;
+    if (Array.isArray(man)) { ids = new Set(man.filter((id) => ok.has(id))); manual = true; } else {
+      const u = usedStratIds(); try { (A.paAccts ? A.paAccts() : []).forEach((a) => a && a.sid && u.add(a.sid)); } catch (e) { /* 가상 계좌 없이 */ }
+      ids = new Set([...u].filter((id) => ok.has(id)));
+    }
+    if (!ids.size) return { ids: A.coreStrats(), manual: false, core: true };
+    return { ids, manual, core: false };
   };
   A.candScope = () => (A.getState().settings.candScope === 'all' ? 'all' : 'mine');
 
@@ -1134,7 +1142,7 @@
     if (!r) return head('') + `<p class="muted">${todo.busy ? '수집된 시세로 신호를 계산하는 중…' : '자동 수집 데이터가 없거나 아직 읽지 못했습니다.'}</p>`;
     const sells = r.sells || [], buys = (r.sheet && r.sheet.buys) || [];
     const age = r.date ? SM.daysBetween(r.date, todayStr()) : 0;
-    let h = head(esc(r.date) + ' 종가 기준' + (r.scope === 'mine' ? ` · 내 전략 ${r.myN}개` : ' · 전체 전략')) + `<div class="tsum"><button type="button" class="tnum sell" data-act="stockTab" data-v="rec" data-go="1"><span>매도 후보</span><b>${sells.length}</b></button><button type="button" class="tnum buy" data-act="stockTab" data-v="rec" data-go="1"><span>매수 후보</span><b>${A.buysLeft(r)}</b>${A.buysLeft(r) < buys.length ? `<small>산 것 ${buys.length - A.buysLeft(r)} 제외</small>` : ''}</button></div>`;
+    let h = head(esc(r.date) + ' 종가 기준' + (r.scope === 'mine' ? ` · ${r.myCore ? '검증 전략' : '내 전략'} ${r.myN}개` : ' · 전체 전략')) + `<div class="tsum"><button type="button" class="tnum sell" data-act="stockTab" data-v="rec" data-go="1"><span>매도 후보</span><b>${sells.length}</b></button><button type="button" class="tnum buy" data-act="stockTab" data-v="rec" data-go="1"><span>매수 후보</span><b>${A.buysLeft(r)}</b>${A.buysLeft(r) < buys.length ? `<small>산 것 ${buys.length - A.buysLeft(r)} 제외</small>` : ''}</button></div>`;
     if (age > 4) h += `<p class="hint warn keep">${ic('alert')} 시세가 ${age}일 전(${esc(r.date)})까지만 수집되어 있습니다.</p>`;
     const ns = Math.min(sells.length, buys.length ? 2 : 3), nb = Math.min(buys.length, 3 - ns);
     const rows = sells.slice(0, ns).map((x) => `<button type="button" class="trow sell" data-act="goStock" data-id="${esc(x.id)}"><i>매도</i><b>${esc(x.name)}</b><span>${fmtNum(x.qty, 0)}주</span><em class="${x.close >= x.avg ? 'rise' : 'fall'}">${((x.close / x.avg - 1) * 100).toFixed(1)}%</em></button>`)
@@ -1183,14 +1191,14 @@
   /* 주문표: ‘내 전략’ 범위면 내 전략 신호만(넓은 종목 후보 포함), 내 전략이 하나도 없으면 전체로 */
   const sheetOf = (S, r) => {
     const held = new Set(S.stocks.filter((x) => !x.watch && SM.stockSummary(x, S.settings).qty > 0).map((x) => String(x.code || '').trim())), my = A.myStrats(), raw = r.rawBuys || [];
-    r.scope = A.candScope() === 'mine' && my.ids.size ? 'mine' : 'all'; r.myN = my.ids.size; r.myManual = my.manual; r.allN = new Set(raw.map((b) => b.code)).size;
+    r.scope = A.candScope() === 'mine' && my.ids.size ? 'mine' : 'all'; r.myN = my.ids.size; r.myManual = my.manual; r.myCore = !!my.core; r.allN = new Set(raw.map((b) => b.code)).size;
     const src = r.scope === 'mine' ? raw.filter((b) => my.ids.has(b.sid)) : raw; r.mineN = new Set(raw.filter((b) => my.ids.has(b.sid)).map((b) => b.code)).size;
     return SM.buildOrderSheet(src, { budget: S.settings.todoBudget, per: S.settings.todoPer, invested: SM.portfolio(S).costKRW, held });
   };
   const scopeBar = (r) => {
-    const sc = A.candScope(), none = !r.myN, chip = (v, t) => `<button type="button" class="chip ${sc === v ? 'on' : 'off'}" data-act="candScope" data-v="${v}">${t}</button>`;
-    const tip = A.qtip ? A.qtip(`<b>내 전략</b>: ${r.myManual ? '직접 고른 전략' : '가상 계좌·내 종목에 연결·매수 기록에 쓰인 전략(자동)'} ${r.myN}개의 매수 신호만 셉니다. 홈 탭 배지 숫자도 이 기준입니다.<br><b>전체</b>: 기본 제공 전략 모두 + 넓은 종목(시가총액 상위) 후보.<br>매도 후보는 범위와 관계없이 내 보유 종목만 나옵니다.`, 'q', '후보 범위 안내') : '';
-    return `<div class="scoperow"><div class="chips" role="group" aria-label="매수 후보 범위">${chip('mine', `내 전략 ${r.myN}개 <b>${r.mineN}</b>`)}${chip('all', `전체 <b>${r.allN}</b>`)}</div><button type="button" class="btn sm" data-act="myStratPick">내 전략 고르기</button>${tip}</div>${sc === 'mine' && none ? '<p class="hint warn keep">내 전략이 아직 없어 전체 후보를 보여 줍니다. ‘내 전략 고르기’로 고르거나 가상 계좌를 만들면 그 전략만 셉니다.</p>' : ''}`;
+    const sc = A.candScope(), core = !!r.myCore, chip = (v, t) => `<button type="button" class="chip ${sc === v ? 'on' : 'off'}" data-act="candScope" data-v="${v}">${t}</button>`;
+    const tip = A.qtip ? A.qtip(`<b>${core ? '검증 전략' : '내 전략'}</b>: ${core ? '내 전략이 아직 없어, 처음 보는 310종목 검증에서 성적이 고르게 좋았던 기본 전략(연환산 40% 이상·이익 종목 60% 이상·앞뒤 구간 모두 25% 이상, 물타기·비용 민감 전략 제외)' : r.myManual ? '직접 고른 전략' : '가상 계좌·내 종목에 연결·매수 기록에 쓰인 전략(자동)'} ${r.myN}개의 매수 신호만 셉니다. 홈 탭 배지 숫자도 이 기준입니다.<br><b>전체</b>: 기본 제공 전략 모두 + 넓은 종목(시가총액 상위) 후보.<br>매도 후보는 범위와 관계없이 내 보유 종목만 나옵니다.`, 'q', '후보 범위 안내') : '';
+    return `<div class="scoperow"><div class="chips" role="group" aria-label="매수 후보 범위">${chip('mine', `${core ? '검증 전략' : '내 전략'} ${r.myN}개 <b>${r.mineN}</b>`)}${chip('all', `전체 <b>${r.allN}</b>`)}</div><button type="button" class="btn sm" data-act="myStratPick">내 전략 고르기</button>${tip}</div>${sc === 'mine' && core ? '<p class="hint keep">내 전략이 아직 없어 <b>검증 전략</b> 후보만 보여 줍니다(물타기·비용 민감 전략 제외). ‘내 전략 고르기’로 고르거나 가상 계좌를 만들면 그 전략만 셉니다.</p>' : ''}`;
   };
   A.fillTodo = async (force) => {
     const el = document.getElementById('todoCard'); // 홈이 아닌 화면(종목 보드)에서도 계산만 하도록 요소가 없어도 진행
@@ -1533,7 +1541,7 @@
         <div class="stratlist palist mspick">${list.map((q) => `<label class="chk"><input type="checkbox" name="myStrat" value="${esc(q.id)}" ${my.ids.has(q.id) ? 'checked' : ''}> <span>${esc(shortName(q))}${auto.has(q.id) ? ' <small class="muted">자동</small>' : ''}</span></label>`).join('') || '<p class="muted">저장된 전략이 없습니다.</p>'}</div>
         <div class="btns"><button type="button" class="btn primary" data-act="myStratSave">저장</button><button type="button" class="btn" data-act="myStratAuto">자동으로 되돌리기</button><button type="button" class="btn" data-act="closeModal">취소</button></div>`);
     },
-    myStratSave: () => { const S = A.getState(), ids = [...document.querySelectorAll('input[name=myStrat]:checked')].map((x) => x.value); S.settings.myStrats = ids; A.save(); A.closeModal(); A.fillTodo(false); toast(ids.length ? `내 전략 ${ids.length}개로 정했습니다` : '내 전략을 비웠습니다(전체 후보를 보여 줍니다)'); },
+    myStratSave: () => { const S = A.getState(), ids = [...document.querySelectorAll('input[name=myStrat]:checked')].map((x) => x.value); S.settings.myStrats = ids; A.save(); A.closeModal(); A.fillTodo(false); toast(ids.length ? `내 전략 ${ids.length}개로 정했습니다` : '내 전략을 비웠습니다(검증 전략 후보를 보여 줍니다)'); },
     myStratAuto: () => { const S = A.getState(); S.settings.myStrats = null; A.save(); A.closeModal(); A.fillTodo(false); toast('내 전략을 자동으로 잡습니다'); },
     candMore: () => { cnd.more = !cnd.more; A.paintCand(); },
     candView: (el) => { cnd.view = el.dataset.v === 'strat' ? 'strat' : 'stock'; A.paintCand(); },

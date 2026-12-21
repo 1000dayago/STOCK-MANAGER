@@ -416,6 +416,8 @@ t('오늘 할 일 주문표: 겹침순 정렬, 총 한도·종목당 한도 반�
   r = SM.buildOrderSheet(buys, { budget: 1000000, per: 200000, invested: 400000, held: new Set() }); // 남은 60만 원, 종목당 20만 원
   assert.equal(r.buys[0].qty, 20); assert.equal(r.buys[0].cut, '종목당 한도'); assert.equal(r.buys[1].qty, 4); assert.equal(r.buys[2].qty, 10); assert.equal(r.remaining, 600000 - 200000 - 200000 - 200000 + 0 === 0 ? 0 : r.remaining);
   r = SM.buildOrderSheet(buys, { budget: 450000, per: 0, invested: 400000 }); assert.equal(r.buys.length, 1); assert.equal(r.buys[0].qty, 5); assert.equal(r.skipped.length, 2);
+  { const n = SM.normalizeState({ settings: { candScope: 'all', myStrats: ['a', 3, 'b'], manualPaper: true } }).settings, d = SM.normalizeState({}).settings; // 후보 범위·내 전략·수동 가상 매매가 다시 불러와도 남음(v1.195)
+    assert.equal(n.candScope, 'all'); assert.deepEqual(n.myStrats, ['a', 'b']); assert.equal(n.manualPaper, true); assert.equal(d.candScope, 'mine'); assert.equal(d.myStrats, null); assert.equal(d.manualPaper, false); }
   assert.equal(SM.normalizeState({ settings: { todoBudget: '3000000', todoPer: -5 } }).settings.todoBudget, 3000000); assert.equal(SM.normalizeState({}).settings.todoPer, 0);
 });
 t('전략별 실제 성과 장부: 순번의 전략 기준 집계, 승률·손익비, 매도 사유, 보유 중 평가', () => {

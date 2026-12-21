@@ -767,7 +767,7 @@
         <div class="row gap wrap"><input id="sTotal" class="inp" inputmode="decimal" placeholder="총 매도 수량" data-autofocus style="max-width:130px" value="${spf.qty || ''}"><input id="sAmt" class="inp" inputmode="decimal" placeholder="또는 금액(원/달러)" style="max-width:150px">
         <select id="sStrat" class="inp"><option value="fifo">먼저 산 순번부터</option><option value="high">매수가 높은 순번부터</option><option value="low">매수가 낮은 순번부터</option><option value="pro">평단 비례(모든 순번에서 고르게)</option></select>
         <button class="btn" type="button" data-act="sellFill">자동 배분</button><button class="btn" type="button" data-act="sellAll">전량</button></div></div>
-      <div class="tablewrap"><table class="sell"><thead><tr><th></th><th>순번</th><th>매수가</th><th>잔여</th><th>매도 수량</th><th>순번별 손익(원)</th><th>수익률</th></tr></thead><tbody>
+      <div class="tablewrap"><table class="sell"><thead><tr><th></th><th>순번</th><th>매수가</th><th>잔여</th><th>매도 수량</th><th>손익(원)</th><th>수익률</th></tr></thead><tbody>
       ${lots.map((l) => `<tr class="sellrow" data-lot="${l.id}"><td><input type="checkbox" class="schk" ${sel.has(l.id) ? 'checked' : ''}></td><td><b>${l.no}번</b></td><td>${fmtMoney(l.price, cur)}</td><td>${fmtNum(SM.lotRem(st, l), 4).replace(/\.?0+$/, '')}</td>
       <td><input class="sq inp" inputmode="decimal" value="${sel.has(l.id) ? SM.lotRem(st, l) : ''}" style="width:90px"></td><td class="spnl">-</td><td class="sret">-</td></tr>`).join('')}
       </tbody></table></div>
@@ -812,7 +812,7 @@
     const c = SM.computeSale(st, lines, p, sset);
     c.lines.forEach((l) => {
       const tr = document.querySelector(`.sellrow[data-lot="${l.lotId}"]`);
-      tr.querySelector('.spnl').innerHTML = money(l.pnlKRW, 'KRW');
+      tr.querySelector('.spnl').innerHTML = money(l.pnlKRW, 'KRW') + `<small class="sretm"><br>${pct(l.retKRW)}</small>`; /* 좁은 화면은 수익률 열을 숨기고 손익 아래에 */
       tr.querySelector('.sret').innerHTML = pct(l.retKRW);
     });
     const rem = SM.remainingAfter(st, lines);

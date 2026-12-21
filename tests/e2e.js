@@ -67,6 +67,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
       await page.route('**/data/events/003490.json*', (r) => r.fulfill({ json: { v: 1, updatedAt: '2026-11-27T00:00:00Z', items: [{ date: '2026-03-10', kind: '유', label: '유상증자', title: '주요사항보고서(유상증자결정)' }, { date: '2026-06-15', kind: '감', label: '감자', title: '주요사항보고서(감자결정) <b>x</b>' }, { date: '2026-06-15', kind: 'CB', label: 'CB·BW', title: '주요사항보고서(전환사채권발행결정)' }] } }));
     }
     await page.goto(base); await page.waitForSelector('.empty');
+    await page.evaluate(() => { SM.app.getState().settings.candScope = 'all'; }); /* 예전 시험들은 ‘전체’ 후보 기준(가짜 전략 id). 내 전략·검증 전략 범위는 따로 시험 */
     return { ctx, page, errs, dlg };
   }
   const go = (page, view, extra) => page.evaluate(([v, e]) => { const A = SM.app; A.ui.view = v; if (e) Object.assign(A.ui, e); A.render(); }, [view, extra || null]);
@@ -1226,7 +1227,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         });
         ok('매도 후보 평가: 전략 기록이 없는 매수분도 전략이 여럿이어도 포함되고(전략 가: 기록 10주+미기록 5주), 기록이 다른 전략의 매수분은 빠짐(전략 나: 미기록 5주만)', r.a === '10,5u' && r.b === '5u' && r.oldB === 0, r);
         await page.waitForFunction(() => !SM.app.todo.busy, null, { timeout: 120000 }); // 앞의 계산이 끝난 뒤 가짜 결과를 넣음
-        await page.evaluate(() => { const A = SM.app; A.todo.res = { date: '2026-12-02', sells: [{ id: A.getState().stocks.find((x) => x.code === '222222').id, sid: 'sa', loose: true, name: '신호시험', sname: '전략 가', text: '시험 매도', qty: 15, close: 900, avg: 1030 }], rawBuys: [{ code: '222222', name: '신호시험', close: 900, sid: 'sa', sname: '전략 가', qtyShown: 3 }], sheet: { buys: [], skipped: [], remaining: null }, blockedN: 0, uniN: 0 }; A.todo.at = Date.now(); A.todo.view = 'sheet'; A.ui.view = 'stocks'; A.ui.stockTab = 'rec'; A.render(); });
+        await page.evaluate(() => { const A = SM.app; A.getState().settings.candScope = 'all'; /* 이 시험들은 전체 범위 기준 */ A.todo.res = { date: '2026-12-02', sells: [{ id: A.getState().stocks.find((x) => x.code === '222222').id, sid: 'sa', loose: true, name: '신호시험', sname: '전략 가', text: '시험 매도', qty: 15, close: 900, avg: 1030 }], rawBuys: [{ code: '222222', name: '신호시험', close: 900, sid: 'sa', sname: '전략 가', qtyShown: 3 }], sheet: { buys: [], skipped: [], remaining: null }, blockedN: 0, uniN: 0 }; A.todo.at = Date.now(); A.todo.view = 'sheet'; A.ui.view = 'stocks'; A.ui.stockTab = 'rec'; A.render(); });
         await page.waitForSelector('#todoCard .sitem');
         const tt = await page.textContent('#todoCard');
         ok('오늘 할 일: 보유 종목의 매수 후보에 ‘추가 매수’ 표시, 같은 종목의 매도 줄에 ‘매수 신호도 있음’, 매수 줄에 ‘매도 신호도 있음’, 전략 기록 없는 매수분 포함 안내', /추가 매수/.test(tt) && /매수\(추가\) 신호도 있음/.test(tt) && /매도 신호도 있음/.test(tt) && /전략 기록이 없는 매수분 포함/.test(tt), tt.slice(0, 400));
@@ -1247,12 +1248,19 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
             const nav = () => document.querySelector('.nav-bottom [data-act=nav][data-v=home]').getAttribute('data-badge2');
             const mine = { codes: A.todo.res.sheet.buys.map((b) => b.code).join(), badge: nav(), bar: (document.querySelector('#todoCard .scoperow') || {}).textContent || '' };
             S.settings.candScope = 'all'; A.save(); await A.fillTodo(false); const all = { codes: A.todo.res.sheet.buys.map((b) => b.code).sort().join(), badge: nav() };
-            S.settings.candScope = 'mine'; S.settings.myStrats = []; A.save(); await A.fillTodo(false); const none = { n: A.todo.res.sheet.buys.length, warn: /내 전략이 아직 없어/.test(document.querySelector('#todoCard').textContent) };
-            S.settings.myStrats = null; delete S.settings.candScope; A.save(); A.todo.res = r0; return { mine, all, none };
+            const core = [...A.coreStrats()]; A.todo.res.rawBuys = A.todo.res.rawBuys.concat(core.length ? [mk('944444', core[0])] : []); A.todo.at = Date.now();
+            S.settings.candScope = 'mine'; S.settings.myStrats = []; A.save(); await A.fillTodo(false); const none = { want: A.todo.res.rawBuys.filter((b) => core.includes(b.sid)).map((b) => b.code).join(), nCore: core.length, mg: core.some((x) => /mg-|ll-|sw-/.test(x)), codes: A.todo.res.sheet.buys.map((b) => b.code).join(), core: A.todo.res.myCore, warn: /검증 전략/.test(document.querySelector('#todoCard').textContent) && !/전체 후보를 보여/.test(document.querySelector('#todoCard').textContent) };
+            S.settings.myStrats = null; S.settings.candScope = 'all'; A.save(); A.todo.res = r0; return { mine, all, none };
           });
           ok('내 전략 범위: 고른 전략의 매수 신호만 주문표·홈 배지에 들어감(1종목), 범위 줄에 ‘내 전략 1개’', q.mine.codes === '911111' && q.mine.badge === '1' && /내 전략 1개/.test(q.mine.bar) && /전체/.test(q.mine.bar), q.mine);
           ok('전체 범위로 바꾸면 모든 전략 후보(3종목)·배지 3', q.all.codes === '911111,922222,933333' && q.all.badge === '3', q.all);
-          ok('내 전략이 하나도 없으면 전체로 보여 주고 안내 문구', q.none.n === 3 && q.none.warn, q.none);
+          ok('내 전략이 하나도 없으면 검증 전략(물타기·비용 민감 제외) 후보만 보여 주고 안내 문구', q.none.nCore > 3 && !q.none.mg && q.none.core === true && q.none.codes === q.none.want && /944444/.test(q.none.codes) && q.none.warn, q.none);
+        }
+        { // 휴대폰 깨짐 수정(v1.195): 설정의 버튼형 선택은 한 줄 전체, 버튼 글자가 세로로 쪼개지지 않음
+          const vs0 = page.viewportSize(); await page.setViewportSize({ width: 390, height: 900 });
+          const g = await page.evaluate(async () => { const A = SM.app; A.ui.view = 'settings'; A.ui.setTab = 'basic'; A.render(); await new Promise((r) => setTimeout(r, 200)); return [...document.querySelectorAll('.grid2 > label > .segsel button')].map((b) => Math.round(b.getBoundingClientRect().height)).filter((h) => h > 0); });
+          ok('휴대폰 설정: 수익 색상·링크 열기 방식 버튼이 한 줄 높이(48px 이하)', g.length >= 5 && g.every((h) => h <= 48), g);
+          await page.setViewportSize(vs0); await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); });
         }
         await page.evaluate(() => SM.app.setBadge(2, 5));
         ok('홈 탭 배지: 매도 수(오른쪽)·매수 후보 수(왼쪽)가 따로 표시됨', await page.evaluate(() => { const b = document.querySelector('.nav-bottom [data-act=nav][data-v=home]'); return b.getAttribute('data-badge') === '2' && b.getAttribute('data-badge2') === '5'; }));
@@ -1734,7 +1742,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
   /* 19) 후보 비교: 항목별 순위 배지 · 점수 기록 · 점수 성적표 */
   { const { ctx, page, errs } = await open(412, 915);
     await page.route('**/data/prices/*.csv*', (r) => r.fulfill({ body: F.px, contentType: 'text/csv' })); await page.route('**/data/flow/*.csv*', (r) => r.fulfill({ body: F.fl, contentType: 'text/csv' })); await page.route('**/data/fin/*.json*', (r) => r.fulfill({ json: F.fin }));
-    { const one = { prices: { ok: true, source: 'naver', last: F.last, close: F.close, from: '2025-06-01', count: 360 }, flow: { ok: true, last: F.last, from: '2025-06-01', count: 360 }, fin: { ok: true, quarters: 8, last: '2026-12' } }; await page.route('**/data/status.json*', (r) => r.fulfill({ json: { updatedAt: new Date().toISOString(), keys: {}, stocks: { '003490': one, '005930': one, '062040': one } } })); await page.route('**/data/watchlist.json*', (r) => r.fulfill({ json: { years: 3, stocks: [{ code: '003490', name: '대한항공' }, { code: '005930', name: '삼성전자' }, { code: '062040', name: '산일전기' }] } })); await page.reload(); await page.waitForSelector('.empty'); }
+    { const one = { prices: { ok: true, source: 'naver', last: F.last, close: F.close, from: '2025-06-01', count: 360 }, flow: { ok: true, last: F.last, from: '2025-06-01', count: 360 }, fin: { ok: true, quarters: 8, last: '2026-12' } }; await page.route('**/data/status.json*', (r) => r.fulfill({ json: { updatedAt: new Date().toISOString(), keys: {}, stocks: { '003490': one, '005930': one, '062040': one } } })); await page.route('**/data/watchlist.json*', (r) => r.fulfill({ json: { years: 3, stocks: [{ code: '003490', name: '대한항공' }, { code: '005930', name: '삼성전자' }, { code: '062040', name: '산일전기' }] } })); await page.reload(); await page.waitForSelector('.empty'); await page.evaluate(() => { SM.app.getState().settings.candScope = 'all'; }); }
     await addStocks(page); await page.waitForTimeout(1500);
     await page.evaluate((last) => { const A = SM.app, sv = (A.getState().strategies || [])[0], mk = (code, name) => ({ code, name, qty: 3, amt: 75000, close: 25000, hits: ['예시'], sids: sv ? [sv.id] : [], held: false });
       try { localStorage.setItem('sm.scoreLog2', JSON.stringify({ v: 1, days: { '2026-06-01': [['003490', 72, 10, 9, 12, 8, 0, 14, 10, 8, 0], ['005930', 41, 0, 3, 4, 0, 0, 4, 2, 3, -10]] } })); } catch (e) { /* 무시 */ }
@@ -1750,7 +1758,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
   /* 20) 보유 전체 평가손익 · 보유 점수/순위 · 접힌 목록 ‘모두 보기’ · 추천 목록 점수순 */
   { const { ctx, page, errs } = await open(412, 915);
     await page.route('**/data/prices/*.csv*', (r) => r.fulfill({ body: F.px, contentType: 'text/csv' })); await page.route('**/data/flow/*.csv*', (r) => r.fulfill({ body: F.fl, contentType: 'text/csv' })); await page.route('**/data/fin/*.json*', (r) => r.fulfill({ json: F.fin }));
-    { const one = { prices: { ok: true, source: 'naver', last: F.last, close: F.close, from: '2025-06-01', count: 360 }, flow: { ok: true, last: F.last, from: '2025-06-01', count: 360 }, fin: { ok: true, quarters: 8, last: '2026-12' } }; await page.route('**/data/status.json*', (r) => r.fulfill({ json: { updatedAt: new Date().toISOString(), keys: {}, stocks: { '003490': one, '005930': one, '062040': one } } })); await page.route('**/data/watchlist.json*', (r) => r.fulfill({ json: { years: 3, stocks: [{ code: '003490', name: '대한항공' }, { code: '005930', name: '삼성전자' }, { code: '062040', name: '산일전기' }] } })); await page.reload(); await page.waitForSelector('.empty'); }
+    { const one = { prices: { ok: true, source: 'naver', last: F.last, close: F.close, from: '2025-06-01', count: 360 }, flow: { ok: true, last: F.last, from: '2025-06-01', count: 360 }, fin: { ok: true, quarters: 8, last: '2026-12' } }; await page.route('**/data/status.json*', (r) => r.fulfill({ json: { updatedAt: new Date().toISOString(), keys: {}, stocks: { '003490': one, '005930': one, '062040': one } } })); await page.route('**/data/watchlist.json*', (r) => r.fulfill({ json: { years: 3, stocks: [{ code: '003490', name: '대한항공' }, { code: '005930', name: '삼성전자' }, { code: '062040', name: '산일전기' }] } })); await page.reload(); await page.waitForSelector('.empty'); await page.evaluate(() => { SM.app.getState().settings.candScope = 'all'; }); }
     await addStocks(page);
     await page.evaluate((last) => { const A = SM.app, S = A.getState(), set = S.settings; for (const [n, c] of [['삼성전자', '005930'], ['산일전기', '062040']]) { const k = SM.newStock({ name: n, code: c, market: 'KR' }); SM.addLot(k, { date: '2026-10-01', qty: 5, price: 20000, fee: 0 }, set); S.stocks.push(k); } S.stocks.forEach((x, i) => SM.setPrice(x, [27000, 21500, 18800][i])); A.save();
       const sv = (S.strategies || [])[0], mk = (code, name) => ({ code, name, qty: 3, amt: 75000, close: 25000, hits: ['예시'], sids: sv ? [sv.id] : [], held: false }), st = S.stocks.find((x) => x.code === '003490');
