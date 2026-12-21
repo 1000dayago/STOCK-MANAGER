@@ -2173,3 +2173,8 @@ body.pxopen .pxtog { transform: rotate(180deg); }
 .stkback .sbnav { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .stkback .sbnav .btn { min-width: 40px; justify-content: center; font-size: 1.05em; }
 .stkback .sbpos { min-width: 3.6em; text-align: center; font-size: .85em; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* 매수 후보 범위(내 전략 / 전체) */
+.scoperow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.scoperow .chips { margin: 0; }
+.scoperow .chip b { margin-left: 3px; }
+.mspick { max-height: 55vh; overflow: auto; }
