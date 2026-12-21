@@ -47,7 +47,7 @@
           <span class="wp">${st.price ? `<b>${fmtNum(st.price, cur === 'USD' ? 2 : 0)}</b> <small class="${age > 3 ? 'stale' : 'muted'}">${age > 365 ? '' : age === 0 ? '오늘' : age + '일 전'}</small>` : '<span class="muted">현재가 -</span>'}${g ? `<span class="wtm"> · 목표 ${fmtNum(g.target, cur === 'USD' ? 2 : 0)}</span>` : ''}</span>
           <span class="wt">${g ? `<span class="muted">목표</span> ${fmtNum(g.target, cur === 'USD' ? 2 : 0)}` : ''}</span>
           <span class="wv">${paperChip(st)}</span></div>`;
-      }).join('')}</div>` : `<div class="empty-note"><p>아직 관심 종목이 없습니다. 사고 싶은 종목을 등록하고 목표 매수가와 메모를 남겨 보세요. 가상 매수·매도로 결과도 시험할 수 있습니다.</p><button class="btn primary sm" data-act="addStock">${ic('plus')}첫 관심 종목 추가</button></div>`}</section>`;
+      }).join('')}</div>` : `<div class="empty-note"><p>아직 관심 종목이 없습니다. 사고 싶은 종목을 등록하고 목표 매수가와 메모를 남겨 보세요. 전략 검증은 손익 › 자동 가상 계좌가 매일 합니다.</p><button class="btn primary sm" data-act="addStock">${ic('plus')}첫 관심 종목 추가</button></div>`}</section>`;
   };
 
   // 관심 종목 상세의 요약 카드
@@ -56,7 +56,7 @@
     const stats = SM.paperStats(st, S().settings), plan = SM.planPreview(st, S().settings);
     return `<div class="cards">
       <div class="stat"><span>목표 매수가</span><b><input class="inp tgt" data-change="target" value="${st.target || ''}" inputmode="decimal" placeholder="입력"></b><small>${gapChip(st)}</small></div>
-      <div class="stat wide2"><span>가상 손익</span><b>${stats.empty ? '<span class="muted">가상 기록 없음</span>' : money(stats.total, cur) + ' <small>' + (stats.ret != null ? pct(stats.ret) : '') + '</small>'}</b><small>${stats.empty ? '아래 “가상 매매”에서 가상 매수를 입력해 보세요' : `실현 ${fmtMoney(stats.realized, cur)} · 평가 ${stats.priced ? fmtMoney(stats.unrealized, cur) : '현재가 입력 필요'}`}</small></div>
+      ${(() => { const au = (() => { const L = A.paForCode ? A.paForCode(st.code) : [], q = L.reduce((s, x) => s + x.q, 0), c = L.reduce((s, x) => s + x.cost, 0), r = L.reduce((s, x) => s + x.real, 0); if (!L.length) return ''; const ur = q && st.price ? (q * st.price) / c - 1 : null; return `<div class="stat wide2"><span>가상 계좌 <small class="muted">${L.length}개 계좌</small></span><b>${q ? fmtNum(q) + '주' + (ur != null ? ' <small>' + pct(ur) + '</small>' : '') : '<span class="muted">청산</span>'}</b><small>실현 ${fmtMoney(r, 'KRW')}</small></div>`; })(); return au && (stats.empty || !A.manualPaperOn()) ? au : stats.empty ? '' : `<div class="stat wide2"><span>가상 손익</span><b>${stats.empty ? '<span class="muted">가상 기록 없음</span>' : money(stats.total, cur) + ' <small>' + (stats.ret != null ? pct(stats.ret) : '') + '</small>'}</b><small>${stats.empty ? '아래 “가상 매매”에서 가상 매수를 입력해 보세요' : `실현 ${fmtMoney(stats.realized, cur)} · 평가 ${stats.priced ? fmtMoney(stats.unrealized, cur) : '현재가 입력 필요'}`}</small></div>`; })()}
       <div class="stat"><span>분할 계획 평단</span><b>${plan.steps.length ? fmtMoney(plan.final.avg, cur) : '<span class="muted">-</span>'}</b><small>${plan.steps.length ? `${plan.steps.length}단계 · ${fmtNum(plan.final.qty)}주` : '계획 없음'}</small></div>
     </div>`;
   };

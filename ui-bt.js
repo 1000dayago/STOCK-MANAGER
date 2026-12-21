@@ -2435,9 +2435,10 @@
   };
 
   A.renderers.backtest = function () {
+    if (bt.simTab === 'paper') bt.simTab = 'bt'; // 가상 매매는 손익 › 자동 가상 계좌로 하나로(예전 수동 기록은 그 안 ‘수동 가상 매매’)
     const tb = (v, t) => `<button class="${(bt.simTab || 'bt') === v ? 'on' : ''}" data-act="simTab" data-v="${v}">${t}</button>`;
     const more = !!bt.simMore || ['sig', 'paper'].includes(bt.simTab); // 자주 쓰지 않는 ‘날짜별 신호·가상 매매’는 ‘기타’ 뒤에 접어 둠(기능·기록은 그대로)
-    const tabs = `<div class="grpseg-wrap"><div class="seg2 grpseg">${tb('bt', '백테스트')}${tb('follow', '따라하기')}${tb('score', '성적표')}${tb('sig', '날짜별 신호')}${tb('paper', '가상 매매')}</div></div>`; void more;
+    const tabs = `<div class="grpseg-wrap"><div class="seg2 grpseg">${tb('bt', '백테스트')}${tb('follow', '따라하기')}${tb('score', '성적표')}${tb('sig', '날짜별 신호')}</div></div>`; void more;
     return tabs + (bt.simTab === 'paper' ? A.paperOverview() : bt.simTab === 'sig' ? sgView() : bt.simTab === 'follow' ? '<div id="followCard"></div>' : bt.simTab === 'score' ? '<div id="scoreCard">' + scoreHtml() + '</div>' : A.renderers.btMain());
   };
   /* ---------- 신호 성적표: 기록을 시작한 날부터 ‘전략이 내일 사라고 한 종목’을 5·10·20거래일 뒤 채점한 결과(GitHub Actions가 매일 갱신)와 과거 기준선 비교 ---------- */
@@ -2652,7 +2653,7 @@
   // 최근 20거래일 평균 거래대금(원). 거래량이 없으면 null — 후보의 매수 금액이 하루 거래대금의 몇 %인지 경고하는 데 씀
   const avgValueOf = (d) => { if (!d || !d.v) return null; const n = d.c.length; let t = 0, k = 0; for (let i = Math.max(0, n - 20); i < n; i++) { if (d.v[i] != null) { t += d.c[i] * d.v[i]; k++; } } return k ? Math.round(t / k) : null; };
   /* ---------- 설정 › 전략: 전략 설정 화면(옛 시뮬레이션)으로 가는 입구 + 전략 목록 정리(숨김) ---------- */
-  const SIM_ENTRIES = [['bt', 'lab', '전략 편집 · 백테스트', '조건을 바꿔 과거 성과를 보고 전략으로 저장'], ['paper', 'bars', '가상 매매', '돈 없이 전략대로 사고팔아 보며 연습'], ['follow', 'stocks', '따라하기', '전략대로 했다면 지금 무엇을 들고 있을지'], ['score', 'check', '신호 성적표', '저장된 신호를 시간이 지난 뒤 채점'], ['sig', 'calendar', '날짜별 신호', '특정 날짜에 어떤 신호가 났는지']];
+  const SIM_ENTRIES = [['bt', 'lab', '전략 편집 · 백테스트', '조건을 바꿔 과거 성과를 보고 전략으로 저장'], ['follow', 'stocks', '따라하기', '전략대로 했다면 지금 무엇을 들고 있을지'], ['score', 'check', '신호 성적표', '저장된 신호를 시간이 지난 뒤 채점'], ['sig', 'calendar', '날짜별 신호', '특정 날짜에 어떤 신호가 났는지']];
   const recommendHide = () => { // 추천: 비용에 약한 전략(주의 폴더) + 새 데이터에서 과거보다 승률이 10%p 넘게 낮은 전략(30건 이상)
     const out = new Set(), r = sc.res; for (const sv of strategies()) { if (sv.folder === SM.CAUTION_FOLDER) out.add(sv.id); const id = String(sv.id).replace(/^seed-/, ''), x = r && r.strategies && r.strategies[id] && r.strategies[id].h10, base = (SM.EX_FWD || {})[id]; if (x && x.n >= 30 && base && base.h10 && x.win < base.h10[1] - 0.1) out.add(sv.id); }
     return out;

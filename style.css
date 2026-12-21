@@ -2178,3 +2178,15 @@ body.pxopen .pxtog { transform: rotate(180deg); }
 .scoperow .chips { margin: 0; }
 .scoperow .chip b { margin-left: 3px; }
 .mspick { max-height: 55vh; overflow: auto; }
+/* 종목 화면의 자동 가상 계좌 기록 */
+.pastock .pctab td, .pastock .pctab th { padding: 6px 8px; }
+.pastock .pcrow { cursor: pointer; }
+.pafl { display: grid; gap: 4px; margin-top: 8px; font-size: .9em; }
+.pafr { display: grid; grid-template-columns: 4.6em 2.6em 1fr auto auto; gap: 8px; align-items: baseline; }
+.pafr small { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pafr .upc { color: var(--rise, #d6453d); } .pafr .downc { color: var(--fall, #2f6fd6); }
+.manualpa { margin-top: 10px; }
+@media (max-width: 560px) { .pafr { grid-template-columns: 4.2em 2.4em 1fr auto; } .pafr small { display: none; } }
+.pastock .pctab { width: 100%; }
+.pastock .pcname { max-width: 110px; white-space: normal; }
+@media (max-width: 560px) { .pastock .pctab td, .pastock .pctab th { padding: 5px 5px; font-size: .92em; } }

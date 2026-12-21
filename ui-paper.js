@@ -195,11 +195,40 @@
     const c = [...document.querySelectorAll('#paCard .paacct')].find((x) => x.dataset.pa === el.dataset.id); if (!c) return;
     c.scrollIntoView({ behavior: 'smooth', block: 'start' }); c.classList.remove('paflash'); void c.offsetWidth; c.classList.add('paflash');
   };
+  /* ---------- 가상 매매 하나로: 종목 화면에서는 자동 가상 계좌의 이 종목 기록을 보여 줌 ---------- */
+  A.manualPaperOn = () => !!(A.getState().settings || {}).manualPaper;
+  A.hasManualPaper = (st) => !!(st && st.paper && ((st.paper.lots || []).length || (st.paper.sales || []).length));
+  A.paForCode = (code) => {
+    code = String(code || '').trim(); if (!code) return [];
+    return accts().map((a) => { const p = a.pos && a.pos[code], fills = (a.fills || []).filter((f) => f.code === code && f.st === 'ok'); if (!p && !fills.length) return null;
+      const q = p ? (p.lots || []).reduce((s, l) => s + l.qty, 0) : 0, cost = p ? (p.lots || []).reduce((s, l) => s + l.qty * l.price + (l.fee || 0), 0) : 0, real = fills.reduce((s, f) => s + (f.pnl || 0), 0);
+      return { a, q, cost, avg: q ? cost / q : 0, real, fills }; }).filter(Boolean);
+  };
+  A.paStockHtml = (st) => {
+    if (!st || st.market !== 'KR') return '';
+    const L = A.paForCode(st.code), n = accts().length; if (!L.length) return n ? '' : '';
+    const px = Number(st.price) || 0;
+    const rows = L.map((x) => { const ur = x.q && px ? (x.q * px) / x.cost - 1 : null; return `<tr class="pcrow" data-act="paGoAcct" data-id="${esc(x.a.id)}"><td class="pcname" data-label="계좌" title="${esc(x.a.name)}">${esc(nick(x.a.name))}</td><td data-label="보유">${x.q ? `${fmt(x.q)}주<br><small class="muted">평단 ${fmt(x.avg)}</small>` : '<span class="muted">청산</span>'}</td><td data-label="평가" class="${cls(ur)}">${ur == null ? '-' : pc(ur)}</td><td data-label="실현" class="${cls(x.real || null)}">${x.real ? (x.real > 0 ? '+' : '') + fmt(x.real) : '-'}</td></tr>`; }).join('');
+    const fl = [].concat(...L.map((x) => x.fills.map((f) => ({ f, a: x.a })))).sort((p, q) => (p.f.d < q.f.d ? 1 : -1)).slice(0, 6);
+    return `<section class="card pastock" id="paStock"><h2>🤖 가상 계좌 기록 <small class="muted">자동 가상매매가 이 종목에서 한 매매</small></h2>
+      <div class="pstw"><div class="tablewrap"><table class="pctab"><thead><tr><th>계좌</th><th>보유</th><th>평가</th><th>실현</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+      ${fl.length ? `<div class="pafl">${fl.map(({ f, a }) => `<div class="pafr"><span class="muted">${esc(String(f.d).slice(2).replace(/-/g, '.'))}</span><b class="${f.side === 'B' ? 'upc' : 'downc'}">${f.side === 'B' ? '매수' : '매도'}</b><span>${fmt(f.qty)}주 @${fmt(f.px)}</span>${f.side === 'S' && f.pnl != null ? `<span class="${cls(f.pnl)}">${f.pnl > 0 ? '+' : ''}${fmt(f.pnl)}</span>` : '<span></span>'}<small class="muted">${esc(nick(a.name))}</small></div>`).join('')}</div>` : ''}
+      <p class="hint keep">줄을 누르면 손익 › 가상 계좌의 그 계좌로 갑니다. 평가는 이 종목 현재가 기준(수수료 포함 평단 대비).</p></section>`;
+  };
+  A.handlers.paGoAcct = (el) => { const id = el.dataset.id; A.ui.view = 'pnl'; A.render(); setTimeout(() => A.handlers.paJump({ dataset: { id } }), 60); };
+  A.changeHandlers.manualPaperTog = (el) => { const S = A.getState(); S.settings.manualPaper = !!el.checked; A.save(); toast(el.checked ? '종목 화면에 수동 가상 매매를 보입니다' : '수동 가상 매매를 숨겼습니다(기록은 그대로)'); };
+  const manualBox = () => {
+    const S = A.getState(), ms = S.stocks.filter(A.hasManualPaper), on = A.manualPaperOn();
+    return `<details class="perfbox manualpa"><summary>수동 가상 매매 <small class="muted">예전 방식 · ${ms.length ? ms.length + '종목 기록' : '기록 없음'}</small></summary>
+      <p class="hint keep">가상 매매는 위 <b>자동 가상 계좌</b>로 하나로 모았습니다(사람 손 없이 매일 같은 규칙 → 실전 점검표 근거). 직접 입력하던 종목별 가상 매수·매도는 결과를 알고 넣을 수 있어 검증 근거로 약해서 기본으로 숨겼습니다. 기록은 지우지 않았고, 기록이 있는 종목에서는 그대로 보입니다.</p>
+      <label class="chk"><input type="checkbox" data-change="manualPaperTog" ${on ? 'checked' : ''}> 모든 종목 화면에 수동 ‘가상 매수’ 버튼 보이기</label>
+      ${ms.length && A.paperOverview ? A.paperOverview() : ''}</details>`;
+  };
   A.paHtml = () => {
     const list = accts(), head = `<div class="row between"><h2>🤖 자동 가상매매 <small class="muted">1단계 · 실전 검증 · 설정 고정 · 고치지 않는 기록</small></h2>${list.length < SM.PA_MAX ? '<button type="button" class="btn sm" data-act="paNewOpen">+ 가상 계좌</button>' : ''}</div>`;
     const st = busy ? '<p class="muted">수집된 시세로 이어서 처리하는 중…</p>' : err ? `<p class="hint warn keep">${esc(err)}</p>` : '';
     const body = list.length ? cmpTable(list) + list.map(acctHtml).join('') : '<p class="muted">전략을 고르면 <b>지금부터</b> 사람 손 없이 매일 신호대로 가상 매수·매도를 기록합니다. 종가로 신호 → 다음 거래일 시가 체결(슬리피지·수수료·세금, 상한가 시작·거래정지는 못 함, 거래량 1%까지). 결과는 다시 계산하지 않아 백테스트처럼 과거에 맞출 수 없습니다.</p>';
-    return `<section class="card" id="paCard">${head}${st}${body}<p class="hint keep">앱을 열거나 추천 신호를 계산할 때 처리 못 한 날을 순서대로 따라잡습니다. 대상 = 자동 수집 종목. 아직 반영 안 됨: 장중 돌파(당일 체결) 규칙, 액면분할.</p></section>`;
+    return `<section class="card" id="paCard">${head}${st}${body}<p class="hint keep">앱을 열거나 추천 신호를 계산할 때 처리 못 한 날을 순서대로 따라잡습니다. 대상 = 자동 수집 종목. 아직 반영 안 됨: 장중 돌파(당일 체결) 규칙, 액면분할.</p>${manualBox()}</section>`;
   };
   const paint = () => { const el = document.getElementById('paCard'); if (el) el.outerHTML = A.paHtml(); };
   A.paPaint = paint;

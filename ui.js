@@ -436,14 +436,14 @@
     const DT = st.temp ? [['chart', '전략 차트'], ['info', '투자정보']] : [['trade', st.watch ? '매매 계획' : '매매·보유'], ['chart', '전략 차트'], ['info', '투자정보']];
     let dt = ui.dTab; if (!DT.some((x) => x[0] === dt)) dt = st.temp || st.watch ? 'chart' : 'trade';
     const sm0 = st.temp ? null : SM.stockSummary(st, state.settings);
-    const dockH = `<div class="dock" role="toolbar" aria-label="빠른 기록">${st.temp ? `<button class="btn" data-act="tempWatch">${ic('plus')}관심에 넣기</button><button class="btn primary" data-act="tempBuy">${ic('plus')}보유 매수 기록</button>` : st.watch ? `<button class="btn paperbtn" data-act="paperBuy">${ic('plus')}가상 매수</button><button class="btn primary" data-act="addLot">${ic('plus')}실제 매수 기록</button>` : `<button class="btn primary buy" data-act="addLot">${ic('plus')}매수</button><button class="btn sell" data-act="openSell" ${sm0 && sm0.qty > 0 ? '' : 'disabled'}>매도</button>`}</div>`;
+    const dockH = `<div class="dock" role="toolbar" aria-label="빠른 기록">${st.temp ? `<button class="btn" data-act="tempWatch">${ic('plus')}관심에 넣기</button><button class="btn primary" data-act="tempBuy">${ic('plus')}보유 매수 기록</button>` : st.watch ? `${A.manualPaperOn() || A.hasManualPaper(st) ? `<button class="btn paperbtn" data-act="paperBuy">${ic('plus')}가상 매수</button>` : ''}<button class="btn primary" data-act="addLot">${ic('plus')}실제 매수 기록</button>` : `<button class="btn primary buy" data-act="addLot">${ic('plus')}매수</button><button class="btn sell" data-act="openSell" ${sm0 && sm0.qty > 0 ? '' : 'disabled'}>매도</button>`}</div>`;
     h += `<div class="dbar"><div class="dtabs" role="tablist" aria-label="종목 보기">${DT.map(([k, l]) => `<button type="button" role="tab" class="${dt === k ? 'on' : ''}" aria-selected="${dt === k}" data-act="dTab" data-v="${k}">${l}</button>`).join('')}</div>${dockH}</div>`; // PC에서는 탭 옆에 매수·매도 버튼, 휴대폰에서는 아래 고정
     if (!st.temp) T.trade += `<section class="card ladder" data-ladder="${st.id}"><h2>가격 사다리 <small class="muted">어디서 사고 어디서 팔지</small></h2><p class="muted">계산하는 중…</p></section>`;
     const cycleCard = `<section class="card cyclecard" data-cycle="${st.id}" ${(A.stratsFor ? A.stratsFor(st) : (st.strats || []).filter((q) => q.cfg)).length ? '' : 'hidden'}><h2>사이클 <small class="muted">전략이 시작해서 끝내는 한 덩어리</small></h2><p class="muted">계산하는 중…</p></section>`;
     const fitCard = A.fitHtml && st.market === 'KR' ? A.fitHtml(st) : '';
 
     if (st.watch) {
-      T.trade += `<section class="card promo"><div class="row between wrap"><div><b>관심 종목입니다</b><div class="hint keep">아래 <b>가상 매수</b>로 먼저 연습해 보고, 실제로 사면 <b>실제 매수 기록</b>을 누르세요(보유 종목으로 이동).</div></div></div></section>`;
+      T.trade += `<section class="card promo"><div class="row between wrap"><div><b>관심 종목입니다</b><div class="hint keep">실제로 사면 아래 <b>실제 매수 기록</b>을 누르세요(보유 종목으로 이동). 전략 연습·검증은 <b>손익 › 자동 가상 계좌</b>가 매일 대신 합니다(이 종목에서 거래하면 여기 기록이 보임).</div></div></div></section>`;
       T.chart += (A.chartSection ? A.chartSection(st) : '') + fitCard + cycleCard; // 관심 종목: 차트 + 전략 찾기
     } else {
     /* 매수 순번 목록 (작은 리스트) */
@@ -491,7 +491,8 @@
     /* 배당 */
     if (!st.temp && !(st.watch && !(st.dividends || []).length)) T.trade += section('div', '배당 <small class="muted">수령 기록</small>', (st.dividends || []).length, divBody(st, cur, us), false);
 
-    if (!st.temp) { const ps = section('paper', '가상 매매 <small class="muted">실제 계좌와 무관한 시험</small>', st.paper.lots.length + st.paper.sales.length, A.paperBody ? A.paperBody(st) : '', !!st.watch); if (st.watch) T.trade = ps + T.trade; else T.trade += ps; } // 관심 종목은 가상 매매가 맨 위(연습 먼저)
+    if (!st.temp) { const pa = A.paStockHtml ? A.paStockHtml(st) : ''; if (st.watch) T.trade = pa + T.trade; else T.trade += pa; } // 가상 매매는 자동 가상 계좌 하나로: 이 종목 기록
+    if (!st.temp && (A.manualPaperOn() || A.hasManualPaper(st))) { const ps = section('paper', `수동 가상 매매 <small class="muted">${A.manualPaperOn() ? '직접 입력하는 시험' : '예전 기록'}</small>`, st.paper.lots.length + st.paper.sales.length, A.paperBody ? A.paperBody(st) : '', A.manualPaperOn() && !!st.watch); if (st.watch && A.manualPaperOn()) T.trade = ps + T.trade; else T.trade += ps; }
     if (!st.temp) T.trade += section('plan', '분할 매수 계획 <small class="muted">가격별 단계</small>', (st.plan || []).filter((p) => !p.done).length, A.planBody ? A.planBody(st) : '', !!st.watch);
 
     /* 이 종목에 적용한 전략: 어떤 전략으로 샀는지(매도 신호가 나왔을 때 확인) */

@@ -1187,10 +1187,10 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('설정 › 도구에서 평단가 계산기가 열리고 계산 입력칸이 그대로 있음(제목 ‘계산기’)', /계산기/.test(await page.textContent('h1.ptitle')) && (await page.$$('[data-calc]')).length > 3);
         await page.evaluate(() => { const A = SM.app; A.ui.view = 'settings'; A.ui.setTab = 'strat'; A.render(); });
         const ent = await page.evaluate(() => [...document.querySelectorAll('[data-act=openSim]')].map((b) => b.dataset.v).join());
-        ok('설정 › 전략: 전략 편집·가상 매매·따라하기·성적표·날짜별 신호 입구가 있음', ent === 'bt,paper,follow,score,sig', ent);
-        await page.click('[data-act=openSim][data-v=paper]'); await page.waitForSelector('.backbar');
+        ok('설정 › 전략: 전략 편집·따라하기·성적표·날짜별 신호 입구가 있음(가상 매매는 손익 › 자동 가상 계좌로 하나로)', ent === 'bt,follow,score,sig', ent);
+        await page.click('[data-act=openSim][data-v=sig]'); await page.waitForSelector('.backbar');
         const t1 = await page.evaluate(() => ({ tabs: [...document.querySelectorAll('.grpseg [data-act=simTab]')].map((b) => b.textContent.trim()).join(), on: (document.querySelector('.grpseg [data-act=simTab].on') || {}).dataset.v, nav: (document.querySelector('.nav-bottom .on') || {}).dataset.v }));
-        ok('입구를 누르면 그 탭(가상 매매)으로 열리고, 탭 5개가 모두 보이며 아래 메뉴는 ‘설정’이 켜져 있음', t1.tabs === '백테스트,따라하기,성적표,날짜별 신호,가상 매매' && t1.on === 'paper' && t1.nav === 'settings', t1);
+        ok('입구를 누르면 그 탭(날짜별 신호)으로 열리고, 탭 4개가 모두 보이며 아래 메뉴는 ‘설정’이 켜져 있음', t1.tabs === '백테스트,따라하기,성적표,날짜별 신호' && t1.on === 'sig' && t1.nav === 'settings', t1);
         await page.click('.backbar [data-act=goSettings]'); ok('‘‹ 설정 › 전략’을 누르면 설정의 전략 탭으로 돌아옴', await page.evaluate(() => SM.app.ui.view === 'settings' && SM.app.ui.setTab === 'strat'));
         { // 불필요 전략 숨김: 지우지 않고 목록·후보에서만 뺌. 내 기록에 쓰인 전략은 잠금
           const h0 = await page.evaluate(() => { const A = SM.app, S = A.getState(), st = SM.newStock({ name: '잠금시험', code: '444444', market: 'KR' }); SM.addLot(st, { date: '2026-11-01', qty: 1, price: 1000, fx: 1, strat: { id: 'seed-k-bb', name: '볼린저' } }, S.settings); S.stocks.push(st); A.save(); A.render(); return S.strategies.length; });
@@ -1535,8 +1535,11 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.click('.dtabs [data-v=info]'); ok('투자정보 탭: 공시·뉴스·재무와 메모가 있음', (await page.$('details[data-sec=auto]')) !== null && (await page.$('details[data-sec=memo]')) !== null && (await page.$('[data-ladder]')) === null);
     // 관심 종목: 가상 매수가 맨 위 + 아래 버튼, 가격은 최근 종가로 채워짐
     const wid = await page.evaluate(() => { const A = SM.app, S = A.getState(), w = SM.newStock({ name: '가상시험', code: '555555', market: 'KR', watch: true }); w.price = 12340; S.stocks.push(w); A.save(); A.ui.stockTab = 'watch'; A.ui.stockId = w.id; A.ui.dTab = 'trade'; A.render(); return w.id; });
-    const w1 = await page.evaluate(() => ({ dock: [...document.querySelectorAll('.dock button')].map((b) => b.dataset.act).join(), first: (document.querySelector('.dpane > *') || {}).dataset.sec }));
-    ok('관심 종목: 아래 버튼이 ‘가상 매수 · 실제 매수 기록’, 매매 탭 맨 위가 가상 매매', w1.dock === 'paperBuy,addLot' && w1.first === 'paper', w1);
+    const w0 = await page.evaluate(() => ({ dock: [...document.querySelectorAll('.dock button')].map((b) => b.dataset.act).join(), sec: !!document.querySelector('details[data-sec=paper]'), card: [...document.querySelectorAll('.stockhead .stat span')].map((x) => x.textContent).join('|') }));
+    ok('가상 매매 하나로: 관심 종목 기본 아래 버튼은 ‘실제 매수 기록’ 하나, 수동 가상 매매 칸·‘가상 기록 없음’ 칸이 없음', w0.dock === 'addLot' && !w0.sec && !/가상/.test(w0.card), w0);
+    await page.evaluate(() => { const A = SM.app; A.getState().settings.manualPaper = true; A.save(); A.render(); });
+    const w1 = await page.evaluate(() => ({ dock: [...document.querySelectorAll('.dock button')].map((b) => b.dataset.act).join(), sec: !!document.querySelector('details[data-sec=paper]') }));
+    ok('손익 › 수동 가상 매매에서 켜면 ‘가상 매수 · 실제 매수 기록’ 버튼과 수동 가상 매매 칸이 다시 보임', w1.dock === 'paperBuy,addLot' && w1.sec, w1);
     await page.click('.dock [data-act=paperBuy]'); await page.waitForSelector('#mform [name=qty]');
     ok('가상 매수 창: 매수가가 최근 종가로 채워져 있어 수량만 넣으면 됨', (await page.inputValue('#mform [name=price]')).replace(/,/g, '') === '12340');
     await page.fill('#mform [name=qty]', '3'); await page.click('#mform button[type=submit]'); await page.waitForTimeout(300);
@@ -1544,6 +1547,19 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.click('[data-act=paperSell]'); await page.waitForSelector('#sPrice');
     ok('가상 매도 창: 매도가도 최근 종가로 채워짐', /12,?340/.test(await page.evaluate(() => (document.getElementById('sPrice') || {}).value || '')));
     await page.evaluate(() => SM.app.closeModal());
+    await page.evaluate(() => { const A = SM.app; A.getState().settings.manualPaper = false; A.save(); A.render(); });
+    ok('끄더라도 수동 기록이 있는 종목은 ‘예전 기록’으로 계속 보임(지우지 않음)', await page.evaluate(() => { const d = document.querySelector('details[data-sec=paper]'); return !!d && /예전 기록/.test(d.textContent) && !!document.querySelector('.dock [data-act=paperBuy]'); }));
+    { // 자동 가상 계좌가 이 종목에서 한 매매를 종목 화면에 보여 줌
+      const r = await page.evaluate(() => { const A = SM.app, S = A.getState(), w = S.stocks.find((x) => x.code === '555555'), sv = S.strategies.find((x) => x.cfg);
+        const a = SM.paNew({ id: 'pastk1', sid: sv.id, name: '시험 계좌', cfg: sv.cfg, start: '2026-01-02', cash: 1e7, per: 2e6 });
+        a.pos = { '555555': { name: '가상시험', lots: [{ date: '2026-12-03', qty: 10, price: 10000, fee: 15 }] } }; a.fills = [{ d: '2026-12-03', sd: '2026-12-02', code: '555555', name: '가상시험', side: 'B', st: 'ok', qty: 10, px: 10000, fee: 15 }, { d: '2026-12-01', code: '555555', name: '가상시험', side: 'S', st: 'ok', qty: 5, px: 11000, pnl: 4200 }];
+        A.paAccts().push(a); A.render(); const c = document.getElementById('paStock'); return { has: !!c, txt: c ? c.textContent : '', card: [...document.querySelectorAll('.stockhead .stat span')].map((x) => x.textContent).join('|') }; });
+      ok('종목 화면에 ‘가상 계좌 기록’: 계좌별 보유·평가·실현과 최근 매수·매도', r.has && /시험 계좌/.test(r.txt) && /10주/.test(r.txt) && /\+23\.4%/.test(r.txt) && /4,200/.test(r.txt) && /매수/.test(r.txt) && /매도/.test(r.txt), r.txt.slice(0, 300));
+      ok('관심 종목 요약 카드에도 ‘가상 계좌’ 칸', /가상 계좌/.test(r.card), r.card);
+      await page.click('#paStock .pcrow'); await page.waitForSelector('#paCard .manualpa');
+      ok('줄을 누르면 손익 › 자동 가상 계좌로 이동하고, 그 아래 ‘수동 가상 매매(예전 방식)’ 접기에 기존 수동 기록이 모임', await page.evaluate(() => SM.app.ui.view === 'pnl' && /1종목 기록/.test(document.querySelector('#paCard .manualpa summary').textContent) && /가상 매매 현황/.test(document.querySelector('#paCard .manualpa').innerHTML)));
+      await page.evaluate(() => { const L = SM.app.paAccts(), i = L.findIndex((x) => x.id === 'pastk1'); if (i >= 0) L.splice(i, 1); });
+    }
     ok('8) 오류 없음(휴대폰)', errs.length === 0, errs); await ctx.close(); }
   { const { ctx, page, errs } = await open(1440, 900); const id = await addStocks(page); await go(page, 'stocks', { stockTab: 'held', stockId: id, dTab: 'chart' }); await page.waitForSelector('canvas.stockchart', { timeout: 10000 });
     const r = await page.evaluate(() => { const d = document.querySelector('.dock'), t = document.querySelector('.dtabs'), c = document.getElementById('chartCard').getBoundingClientRect(), db = d.getBoundingClientRect(); return { pos: getComputedStyle(d).position, inBar: !!d.closest('.dbar'), sameRow: Math.abs(db.top - t.getBoundingClientRect().top) < 20, overChart: db.bottom > c.top && db.top < c.bottom }; });
