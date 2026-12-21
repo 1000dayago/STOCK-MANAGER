@@ -30,9 +30,10 @@
   };
 
   /* ---------- 관심 종목 목록 (종목 화면 '관심' 탭) ---------- */
+  A.watchOrder = (G) => { const sorters = { gap: (a, b) => gapKey(a) - gapKey(b), new: (a, b) => (b.watchAt || 0) - (a.watchAt || 0), name: (a, b) => a.name.localeCompare(b.name, 'ko') }; return ui.watchSort === 'manual' ? SM.orderedList(S(), 'watch').filter((e) => !e.sep && G.includes(e.st)).map((e) => e.st) : G.slice().sort(sorters[ui.watchSort] || sorters.gap); }; // 접힌 관심 목록의 이전·다음 순서(목록과 같게)
   A.watchList = (G) => {
     const sorters = { gap: (a, b) => gapKey(a) - gapKey(b), new: (a, b) => (b.watchAt || 0) - (a.watchAt || 0), name: (a, b) => a.name.localeCompare(b.name, 'ko') };
-    const manual = ui.watchSort === 'manual', rows = manual ? SM.orderedList(S(), 'watch') : G.slice().sort(sorters[ui.watchSort] || sorters.gap).map((st) => ({ sep: false, st }));
+    const manual = ui.watchSort === 'manual', rows = manual ? SM.orderedList(S(), 'watch').filter((e) => e.sep || G.includes(e.st)) : G.slice().sort(sorters[ui.watchSort] || sorters.gap).map((st) => ({ sep: false, st }));
     return `<section class="card wl"><div class="sec-h"><h2>관심 종목 <span class="count">${G.length}</span></h2><div class="sec-tools">
       <select class="inp sm" data-change="watchSort" aria-label="정렬">${opts([['manual', '내가 정한 순서'], ['gap', '목표가에 가까운 순'], ['new', '최근 추가순'], ['name', '이름순']], ui.watchSort)}</select>
       <button class="btn sm" data-act="ordEdit" data-kind="watch" title="순서를 바꾸고 그룹 이름(자동차·2차전지 등)을 넣습니다">⇅ 순서·그룹</button>
@@ -151,7 +152,7 @@
   /* ---------- 핸들러 ---------- */
   const H = A.handlers, C = A.changeHandlers;
   Object.assign(H, {
-    goWatch: (el, e) => { if (e && e.target.closest('input,select,button')) return; ui.stockTab = 'watch'; ui.stockId = el.dataset.id; ui.view = 'stocks'; A.render(); window.scrollTo(0, 0); },
+    goWatch: (el, e) => { if (e && e.target.closest('input,select,button')) return; ui.stockTab = 'watch'; ui.stockId = el.dataset.id; ui.watchOpen = false; ui.view = 'stocks'; A.render(); A.focusDetail(); },
     goWatchTab: () => { ui.stockTab = 'watch'; ui.view = 'stocks'; const f = S().stocks.find((x) => x.watch); ui.stockId = f ? f.id : null; A.render(); window.scrollTo(0, 0); },
     paperBuy: () => { const st = curStock(); if (!st) return; const ids = (st.strats || []).filter((q) => q.cfg).map((q) => 'r:' + q.id); A.lotForm(st, null, { paper: true, stratSels: ids.length === 1 ? ids : [], prefill: { price: st.price || '', qty: '' }, hint: st.price ? `최근 종가(${SM.fmtNum(st.price, 0)})로 채웠습니다. 가상 매수이므로 실제 계좌에는 아무 영향이 없습니다.` : '' }); },
     paperEdit: (el) => { const st = curStock(); A.lotForm(st, st.paper.lots.find((l) => l.id === el.dataset.id), { paper: true }); },

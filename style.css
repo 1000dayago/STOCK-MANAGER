@@ -2166,3 +2166,10 @@ body.pxopen .pxtog { transform: rotate(180deg); }
 #paCard .gna { color: var(--muted); }
 #paCard .gotab small { white-space: normal; }
 #paCard .gotab td:nth-child(2) { min-width: 170px; max-width: 260px; white-space: normal; }
+/* 좁은 화면 종목 상세: 목록 대신 ‘‹ 목록 · 이전/다음’ 줄 */
+.stkback { display: flex; align-items: center; gap: 8px; margin: 8px 0 10px; }
+.stkback .btn { min-height: 38px; }
+.stkback .sbl { font-weight: 600; }
+.stkback .sbnav { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.stkback .sbnav .btn { min-width: 40px; justify-content: center; font-size: 1.05em; }
+.stkback .sbpos { min-width: 3.6em; text-align: center; font-size: .85em; color: var(--muted); font-variant-numeric: tabular-nums; }

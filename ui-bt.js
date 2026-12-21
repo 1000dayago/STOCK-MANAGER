@@ -2502,10 +2502,10 @@
     let st = S.stocks.find((x) => x.market === 'KR' && String(x.code || '').trim() === code);
     if (st) { ui.temp = null; ui.stockTab = st.watch ? 'watch' : 'held'; ui.stockId = st.id; }
     else { st = SM.newStock({ name: nm, code, market: 'KR', watch: true }); st.temp = true; ui.temp = st; ui.stockId = st.id; ui.stockTab = 'temp'; const c = repo.cache[code]; if (c && c.data) { st.price = c.data.c[c.data.c.length - 1]; st.priceDate = c.data.d[c.data.d.length - 1]; } }
-    ui.dTab = 'chart'; ui.heldOpen = false; ui.selected && ui.selected.clear && ui.selected.clear();
+    ui.dTab = 'chart'; ui.heldOpen = false; ui.watchOpen = false; ui.selected && ui.selected.clear && ui.selected.clear();
     const sids = (o.sids || []).filter((x) => strategies().some((q) => q.id === x && q.cfg));
     if (sids.length) { const own = new Set((st.strats || []).filter((q) => q.cfg).map((q) => q.id)); ui.chartPrev = ui.chartPrev || {}; ui.chartPrev[st.id] = [...new Set([...(ui.chartPrev[st.id] || []), ...sids.filter((x) => !own.has(x))])].slice(-4); A.ui.chartStrat[st.id] = sids.slice(0, 4); }
-    ui.view = 'stocks'; A.render(); window.scrollTo(0, 0);
+    ui.view = 'stocks'; A.render(); A.focusDetail();
     if (st.temp && !st.price) { try { const ds = await A.stockDataset(st); if (ds && ds.data && ui.temp === st) { st.price = ds.data.c[ds.data.c.length - 1]; st.priceDate = ds.data.d[ds.data.d.length - 1]; const p = document.querySelector('.stockhead.temp .tprice'); if (p) p.innerHTML = `<b>${fmtNum(st.price, 0)}</b><small class="muted"> 원 · ${esc(st.priceDate)} 종가</small>`; } else if (ui.temp === st) { const p = document.querySelector('.stockhead.temp .tprice'); if (p) p.innerHTML = '<small class="fall">수집되지 않은 종목이라 차트·전략 계산이 안 됩니다</small>'; } } catch (e) { /* 머리 가격 없이 */ } }
   };
 

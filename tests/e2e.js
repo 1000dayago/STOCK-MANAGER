@@ -1723,9 +1723,17 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.setViewportSize({ width: 412, height: 915 });
     await page.click('[data-act=heldSort][data-v=ret]');
     ok('보유 수익률순: 평가손익률 높은 순(삼성전자 +7.5% → 대한항공 → 산일전기 -6%)', await page.evaluate(() => [...document.querySelectorAll('.hheld .hrow .hn b')].map((b) => b.textContent).join(',') === '삼성전자,대한항공,산일전기'));
-    await page.click('.hheld .hrow:nth-child(2)'); await page.waitForSelector('.hmore');
-    ok('종목을 고르면 접히고 ‘모두 보기’ 줄이 생김', await page.evaluate(() => document.querySelectorAll('.hheld .hrow').length === 1 && /3종목 모두 보기/.test(document.querySelector('.hmore').textContent)));
-    await page.click('.hmore'); ok('‘모두 보기’를 누르면 다시 펼쳐짐', await page.evaluate(() => document.querySelectorAll('.hheld .hrow').length === 3));
+    await page.click('.hheld .hrow:nth-child(2)'); await page.waitForSelector('#stkBack');
+    ok('휴대폰: 종목을 고르면 목록 대신 ‘‹ 보유 목록 · 2 / 3’ 줄만 남고 상세 머리가 화면 위쪽에 옴', await page.evaluate(() => !document.querySelector('.hheld') && /보유 목록\s*3/.test(document.querySelector('.stkback .sbl').textContent) && /2 \/ 3/.test(document.querySelector('.sbpos').textContent) && document.querySelector('.stockhead').getBoundingClientRect().top < 160));
+    { const n0 = await page.textContent('.stockhead .sh-name'); await page.click('[data-act=stkStep][aria-label="다음 종목"]'); await page.waitForTimeout(100);
+      ok('‘›’를 누르면 다음 종목 상세로 바뀌고 위치 표시가 3 / 3', (await page.textContent('.stockhead .sh-name')) !== n0 && /3 \/ 3/.test(await page.textContent('.sbpos')));
+      await page.click('[data-act=stkStep][aria-label="다음 종목"]'); await page.waitForTimeout(100); ok('마지막에서 ‘›’는 첫 종목으로 돌아감', /1 \/ 3/.test(await page.textContent('.sbpos'))); }
+    await page.click('.stkback .sbl'); ok('‘‹ 보유 목록’을 누르면 다시 펼쳐짐', await page.evaluate(() => document.querySelectorAll('.hheld .hrow').length === 3 && !document.getElementById('stkBack')));
+    await page.evaluate(() => { const A = SM.app, S = A.getState(); for (const [c, n] of [['000660', '하이닉스'], ['035420', '네이버']]) { const k = SM.newStock({ name: n, code: c, market: 'KR', watch: true }); k.e2eTmp = 1; S.stocks.push(k); } A.save(); A.handlers.stockTab({ dataset: { v: 'watch' } }); });
+    { const nw = await page.evaluate(() => SM.app.getState().stocks.filter((x) => x.watch).length); await page.click('.wrow >> nth=1'); await page.waitForSelector('#stkBack');
+      ok('휴대폰: 관심 종목도 고르면 목록이 접히고 ‘‹ 관심 목록’ 줄 + 상세가 위쪽', await page.evaluate((n) => !document.querySelector('.wl') && new RegExp('관심 목록\\s*' + n).test(document.querySelector('.stkback .sbl').textContent) && document.querySelector('.stockhead').getBoundingClientRect().top < 160, nw));
+      await page.click('.stkback .sbl'); ok('‘‹ 관심 목록’을 누르면 관심 목록이 다시 보임', !!(await page.$('.wl .wrow')) && !(await page.$('#stkBack'))); }
+    await page.evaluate(() => { const A = SM.app, S = A.getState(); S.stocks = S.stocks.filter((x) => !x.e2eTmp); A.save(); A.handlers.stockTab({ dataset: { v: 'held' } }); });
     await page.click('.hheld .hrow:nth-child(1)'); await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); }); await page.evaluate(() => SM.app.handlers.nav({ dataset: { v: 'stocks' } }));
     ok('종목 화면에 다시 들어오면 보유 목록이 펼쳐져 있음', await page.evaluate(() => document.querySelectorAll('.hheld .hrow').length === 3));
     await page.evaluate((r) => { SM.app.todo.res = r; SM.app.todo.at = Date.now() + 6e5; SM.app.ui.stockTab = 'rec'; SM.app.render(); }, await page.evaluate(() => window.__res));
@@ -1767,7 +1775,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.click('.hrow[data-id]', { button: 'right' }); await page.waitForSelector('.ctxmenu');
     const items = await page.$$eval('.ctxmenu button', (b) => b.map((x) => x.textContent)); ok('우클릭 메뉴: 열기·전략 차트·매수·매도·네이버·코드 복사', ['열기', '전략 차트', '매수', '매도', '네이버', '복사'].every((w) => items.some((t) => t.includes(w))), items);
     await page.click('.ctxmenu button[data-k=chart]'); await page.waitForTimeout(150); ok('우클릭 › 전략 차트: 그 종목의 차트 탭으로', await page.evaluate(() => SM.app.ui.dTab === 'chart' && !document.querySelector('.ctxmenu')));
-    await page.evaluate(() => { SM.app.ui.dTab = 'trade'; SM.app.render(); }); await page.click('.hrow[data-id]', { button: 'right' }); await page.waitForSelector('.ctxmenu'); await page.keyboard.press('Escape'); ok('Esc로 우클릭 메뉴 닫힘', !(await page.$('.ctxmenu')));
+    await page.evaluate(() => { SM.app.ui.dTab = 'trade'; SM.app.ui.heldOpen = true; SM.app.render(); }); await page.click('.hrow[data-id]', { button: 'right' }); await page.waitForSelector('.ctxmenu'); await page.keyboard.press('Escape'); ok('Esc로 우클릭 메뉴 닫힘', !(await page.$('.ctxmenu')));
     // 설정에서 바꾸기
     await go(page, 'settings', { setTab: 'tools' }); await page.waitForSelector('#keysCard');
     await page.click('#keysCard [data-act=keyEdit][data-id=buy]'); await page.keyboard.press('KeyN'); await page.waitForTimeout(100);
