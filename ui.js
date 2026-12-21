@@ -56,6 +56,7 @@
     try { localStorage.setItem(KEY, JSON.stringify(state)); }
     catch (e) { toast('이 기기에 저장하지 못했습니다 (저장 공간 부족/차단). 백업을 내려받아 주세요.', true); }
     SM.sync.schedulePush();
+    if (A.autoPriceHook) A.autoPriceHook(); /* 새로 추가한 종목도 수집된 종가를 바로 현재가로 */
   }
   A.save = save;
   const curStock = () => (ui.temp && ui.temp.id === ui.stockId ? ui.temp : state.stocks.find((s) => s.id === ui.stockId) || null); // 임시 종목(검색에서 연 저장 안 된 종목)도 포함

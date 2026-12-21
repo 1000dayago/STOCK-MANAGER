@@ -2117,6 +2117,17 @@ body.pxopen .pxtog { transform: rotate(180deg); }
 
 /* v1.181 자동 가상매매 */
 .paacct { border-top: 1px solid var(--line); padding: 10px 0 4px; }
+.pacmp { margin: 6px 0 10px; } .pacmp > .row { align-items: center; margin-bottom: 4px; }
+.pctab th { padding: 0; } .pctab td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pctab .pcsort { width: 100%; min-height: 34px; padding: 4px 8px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 700; text-align: left; cursor: pointer; white-space: nowrap; }
+.pctab .pcsort.on { color: var(--fg); }
+.pctab .pcrow { cursor: pointer; } .pctab .pcrow:hover td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.pctab .pcname { white-space: normal; min-width: 96px; max-width: 150px; font-size: 13px; line-height: 1.35; }
+.pctab td.upc { color: var(--up); } .pctab td.downc { color: var(--down); }
+#paCard .paacct .amt.upc { color: var(--up); } #paCard .paacct .amt.downc { color: var(--down); }
+@media (max-width: 560px) { .pctab td { padding-left: 6px; padding-right: 6px; font-size: 13px; } .pctab .pcsort { padding: 4px 6px; font-size: 12px; } } .pctab .pcname b { color: var(--muted); margin-right: 2px; }
+.pctab .pcbest td:first-child { box-shadow: inset 3px 0 0 var(--ok); } .pctab .pcworst td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+.paacct.paflash { animation: paflash 1.4s ease-out; } @keyframes paflash { 0% { background: color-mix(in srgb, var(--accent) 22%, transparent); } 100% { background: transparent; } }
 .paacct:first-of-type { border-top: 0; }
 .paacct .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
 .paspark { width: 100%; max-width: 420px; height: 44px; display: block; margin: 4px 0; }

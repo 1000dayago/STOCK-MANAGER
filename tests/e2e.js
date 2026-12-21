@@ -95,6 +95,8 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     dlg.mode = 'accept';
     await page.fill('.modal [name=code]', '062040'); await page.click('.modal label:has-text("시장") .segsel button:nth-child(2)'); await page.fill('.modal [name=name]', '해외로 바꿔 저장'); await page.click('.modal button[type=submit]'); await page.waitForTimeout(200);
     ok('시장 버튼 값이 저장됨(FormData)', (await page.evaluate(() => SM.app.getState().stocks.map((s) => s.market).join())) === 'US');
+    { const px = await page.evaluate(async () => { const A = SM.app, S = A.getState(), k = SM.newStock({ name: '대한항공', code: '003490', market: 'KR', watch: true }); S.stocks.push(k); A.save(); await new Promise((r) => setTimeout(r, 300)); return [k.price, k.priceAt, k.priceSrc]; });
+      ok('새로 추가한 종목도 앱을 다시 열지 않고 수집된 종가가 바로 현재가로 들어감', px[0] === F.close && px[1] === F.last && px[2] === 'auto', px); }
     ok('2) 오류 없음', errs.length === 0, errs); await ctx.close(); }
 
   /* 3) 자동 수집 데이터가 시뮬레이션 목록에 바로 나타남, 데이터 정보, 수급 조건 실행 */
@@ -583,6 +585,15 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('다시 실행해도 이미 처리한 날은 바뀌지 않음', snap);
         await page.waitForSelector('#paCard .paacct'); const ct = await page.textContent('#paCard');
         ok('손익 화면 ‘자동 가상매매’ 카드: 평가금·수익률·처리 일수·다음 거래일 주문', /자동 가상매매/.test(ct) && /일 처리/.test(ct) && /다음 거래일 주문/.test(ct) && (await page.$$('#paCard .paacct')).length === 2, ct.slice(0, 300));
+        { // 계좌 비교표: 2개 이상이면 위에 표, 제목으로 정렬, 줄을 누르면 그 계좌로
+          const t0 = await page.evaluate(() => { const t = document.querySelector('#paCard .pctab'); return t ? { rows: t.querySelectorAll('tbody tr').length, head: [...t.querySelectorAll('thead th')].map((x) => x.textContent.replace(/[▼▲]/g, '').trim()).join(','), first: t.querySelector('tbody tr').dataset.id, rets: [...t.querySelectorAll('tbody tr td:nth-child(2)')].map((x) => parseFloat(x.textContent)) } : null; });
+          ok('가상 계좌 비교표: 계좌마다 한 줄(수익률·점검표·최대 낙폭·매도·승률·기간), 기본은 수익률 높은 순', t0 && t0.rows === 2 && t0.head === '계좌,수익률,점검표,최대 낙폭,매도,승률,기간' && t0.rets[0] >= t0.rets[1], t0);
+          await page.click('#paCard [data-act=paCmpSort][data-k=ret]'); const t1 = await page.evaluate(() => [...document.querySelectorAll('#paCard .pctab tbody tr td:nth-child(2)')].map((x) => parseFloat(x.textContent)));
+          ok('제목을 다시 누르면 반대 순서', t1[0] <= t1[1], t1);
+          await page.click('#paCard .pctab tbody tr:nth-child(1)'); await page.waitForTimeout(400); const fl = await page.evaluate(() => { const c = document.querySelector('#paCard .paacct.paflash'); return c ? c.dataset.pa : null; });
+          ok('비교표 줄을 누르면 그 계좌 카드로 이동(잠깐 강조)', !!fl, fl);
+          await page.click('#paCard [data-act=paCmpSort][data-k=ret]');
+        }
         await page.evaluate(() => document.querySelectorAll('#paCard .paacct')[1].querySelector('.btns [data-act=paCompare]').click()); /* 계좌 아래 버튼(점검표 안 ‘지금 비교’ 말고) */
         await page.waitForFunction(() => /같은 기간 백테스트\(/.test(document.getElementById('paCard').textContent), null, { timeout: 60000 });
         ok('같은 기간 백테스트와 비교: 백테스트 수익률과 가상 계좌 수익률을 나란히 보여 줌', /같은 기간 백테스트\(같은 자금·종목당 한도\): [+-][\d.]+%/.test(await page.textContent('#paCard')));

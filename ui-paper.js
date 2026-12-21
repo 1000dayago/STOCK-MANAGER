@@ -171,10 +171,34 @@
     });
   };
   A.handlers.goCritReset = () => { accts(); P.crit = undefined; P.critAt = Date.now(); pSave([]); A.closeModal(); paint(); toast('기본 기준으로 되돌렸습니다'); };
+  // ── 계좌 비교표(2개 이상): 한눈에 순위 · 줄을 누르면 그 계좌로 이동 ──
+  const CMP_COLS = [['name', '계좌'], ['ret', '수익률'], ['go', '점검표'], ['mdd', '최대 낙폭'], ['sells', '매도'], ['win', '승률'], ['days', '기간']];
+  let cmpSort = { k: 'ret', d: -1 };
+  const nick = (n) => { const t = shortNm(n).split(' → ')[0].split(' — ')[0].replace(/\s*\(.*$/, '').trim(); return t.length > 16 ? t.slice(0, 15) + '…' : t; }; /* 표에는 짧은 이름(전체 이름은 길게 누르기·마우스) */
+  function cmpTable(list) {
+    if (list.length < 2) return '';
+    const univ = lastU && lastU.univ, rows = list.map((a) => ({ a, sm: SM.paSummary(a, univ), g: A.paGoCheck(a) }));
+    const val = { name: (r) => shortNm(r.a.name), ret: (r) => r.sm.ret, mdd: (r) => r.sm.mdd, sells: (r) => r.sm.sells, win: (r) => (r.sm.winRate == null ? -1 : r.sm.winRate), days: (r) => r.sm.days, go: (r) => r.g.n + r.sm.ret / 1000 };
+    const f = val[cmpSort.k] || val.ret;
+    rows.sort((x, y) => { const p = f(x), q = f(y); return (typeof p === 'string' ? p.localeCompare(q, 'ko') : p - q) * cmpSort.d; });
+    const rets = rows.map((r) => r.sm.ret), hi = Math.max(...rets), lo = Math.min(...rets), starts = new Set(list.map((a) => a.start));
+    const th = CMP_COLS.map(([k, t]) => `<th><button type="button" class="pcsort${cmpSort.k === k ? ' on' : ''}" data-act="paCmpSort" data-k="${k}" aria-label="${t} 기준 정렬">${t}${cmpSort.k === k ? (cmpSort.d < 0 ? ' ▼' : ' ▲') : ''}</button></th>`).join('');
+    const tr = rows.map((r, i) => { const sm = r.sm, tag = rows.length > 2 && sm.days > 1 ? (sm.ret === hi ? ' pcbest' : sm.ret === lo ? ' pcworst' : '') : '';
+      return `<tr class="pcrow${tag}" data-act="paJump" data-id="${esc(r.a.id)}"><td class="pcname" title="${esc(r.a.name)}"><b>${i + 1}</b> ${esc(nick(r.a.name))}${starts.size > 1 ? `<br><small class="muted">${esc(String(r.a.start).slice(2))}~</small>` : ''}</td>
+        <td class="${cls(sm.ret)}"><b>${pc(sm.ret, 1)}</b></td><td><span class="${r.g.pass ? 'gok' : ''}">${r.g.n}/${r.g.total}</span></td><td>${pc(sm.mdd)}</td><td>${sm.sells}회</td><td>${sm.winRate == null ? '-' : Math.round(sm.winRate * 100) + '%'}</td><td>${sm.days}일</td></tr>`; }).join('');
+    const why = '수익률만 보지 말고 <b>매도 횟수</b>(표본)와 <b>최대 낙폭</b>을 같이 보세요. 매도 10~20회의 좋은 성적은 운일 수 있습니다. 점검표 = 실전 전환 기준 통과 수(계좌 아래 🧭). 줄을 누르면 그 계좌로 이동합니다.' + (starts.size > 1 ? ' <b>시작일이 다른 계좌</b>는 겪은 장세가 달라 수익률을 그대로 비교하기 어렵습니다.' : '');
+    return `<div class="pacmp"><div class="row gap"><b>계좌 비교</b> <small class="muted">${list.length}개 · 제목을 누르면 정렬</small> ${A.qtip(why, '', '비교표 보는 법')}</div>
+      <div class="tablewrap"><table class="cytab pctab"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></div></div>`;
+  }
+  A.handlers.paCmpSort = (el) => { const k = el.dataset.k; cmpSort = cmpSort.k === k ? { k, d: -cmpSort.d } : { k, d: k === 'name' ? 1 : -1 }; paint(); };
+  A.handlers.paJump = (el) => {
+    const c = [...document.querySelectorAll('#paCard .paacct')].find((x) => x.dataset.pa === el.dataset.id); if (!c) return;
+    c.scrollIntoView({ behavior: 'smooth', block: 'start' }); c.classList.remove('paflash'); void c.offsetWidth; c.classList.add('paflash');
+  };
   A.paHtml = () => {
     const list = accts(), head = `<div class="row between"><h2>🤖 자동 가상매매 <small class="muted">1단계 · 실전 검증 · 설정 고정 · 고치지 않는 기록</small></h2>${list.length < SM.PA_MAX ? '<button type="button" class="btn sm" data-act="paNewOpen">+ 가상 계좌</button>' : ''}</div>`;
     const st = busy ? '<p class="muted">수집된 시세로 이어서 처리하는 중…</p>' : err ? `<p class="hint warn keep">${esc(err)}</p>` : '';
-    const body = list.length ? list.map(acctHtml).join('') : '<p class="muted">전략을 고르면 <b>지금부터</b> 사람 손 없이 매일 신호대로 가상 매수·매도를 기록합니다. 종가로 신호 → 다음 거래일 시가 체결(슬리피지·수수료·세금, 상한가 시작·거래정지는 못 함, 거래량 1%까지). 결과는 다시 계산하지 않아 백테스트처럼 과거에 맞출 수 없습니다.</p>';
+    const body = list.length ? cmpTable(list) + list.map(acctHtml).join('') : '<p class="muted">전략을 고르면 <b>지금부터</b> 사람 손 없이 매일 신호대로 가상 매수·매도를 기록합니다. 종가로 신호 → 다음 거래일 시가 체결(슬리피지·수수료·세금, 상한가 시작·거래정지는 못 함, 거래량 1%까지). 결과는 다시 계산하지 않아 백테스트처럼 과거에 맞출 수 없습니다.</p>';
     return `<section class="card" id="paCard">${head}${st}${body}<p class="hint keep">앱을 열거나 추천 신호를 계산할 때 처리 못 한 날을 순서대로 따라잡습니다. 대상 = 자동 수집 종목. 아직 반영 안 됨: 장중 돌파(당일 체결) 규칙, 액면분할.</p></section>`;
   };
   const paint = () => { const el = document.getElementById('paCard'); if (el) el.outerHTML = A.paHtml(); };

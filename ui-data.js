@@ -493,16 +493,24 @@
   /* ---------- 앱 시작 때 수집 상태를 읽어 현재가 자동 반영 · 홈 경고에 쓰기 ---------- */
   A.collect = { loaded: false, status: null, watch: [], raw: null, err: false, at: 0 };
   function applyAutoPrices() {
-    const st = A.collect.status;
-    if (!st || !st.stocks) return 0;
+    const st = A.collect.status, ss = (st && st.stocks) || {};
+    if (!st && !A.collect.uni) return 0;
     let changed = 0;
+    const uni = (A.collect.uni && A.collect.uni.stocks) || {};
     for (const s of A.getState().stocks) {
-      const code = String(s.code || '').trim(), info = s.market === 'KR' && st.stocks[code] && st.stocks[code].prices;
-      if (info && info.ok && info.close && info.last && SM.applyAutoPrice(s, info.close, info.last)) changed++;
+      if (s.market !== 'KR') continue;
+      const code = String(s.code || '').trim(), info = ss[code] && ss[code].prices, u = uni[code]; /* 내 수집 종목 → 없으면 넓은 수집 종목(시세만) */
+      if (info && info.ok && info.close && info.last) { if (SM.applyAutoPrice(s, info.close, info.last)) changed++; }
+      else if (u && u.close && u.last && SM.applyAutoPrice(s, u.close, u.last)) changed++;
     }
     if (changed) A.save();
     return changed;
   }
+  let hookT = null, hookBusy = false;
+  A.autoPriceHook = () => { /* 저장할 때마다(종목 추가·코드 수정 등) 조용히 다시 맞춤. 바뀐 게 없으면 아무것도 안 함 */
+    if (hookBusy || !A.collect.loaded) return; clearTimeout(hookT);
+    hookT = setTimeout(() => { hookBusy = true; try { if (applyAutoPrices()) rerenderIfIdle(); } finally { hookBusy = false; } }, 0);
+  };
   function rerenderIfIdle() { // 입력 중이거나 창이 열려 있으면 방해하지 않고 다음 화면 갱신 때 반영
     const ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
     const modalOpen = document.getElementById('modal-root') && document.getElementById('modal-root').innerHTML.trim() !== '';
@@ -513,7 +521,8 @@
       const wl = await D.watchlist(force);
       const st = wl.length ? await D.status(force) : null;
       const raw = await D.watchRaw(force);
-      Object.assign(A.collect, { loaded: true, status: st, watch: wl, raw, err: false, at: Date.now() });
+      const uni = D.uniStatus ? await D.uniStatus(force).catch(() => null) : null;
+      Object.assign(A.collect, { loaded: true, status: st, watch: wl, raw, uni, err: false, at: Date.now() });
       const n = applyAutoPrices();
       if (n || ui.view === 'home') rerenderIfIdle();
     } catch (e) { A.collect.err = true; A.collect.loaded = true; }
