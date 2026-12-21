@@ -175,18 +175,21 @@
   const CMP_COLS = [['name', '계좌'], ['ret', '수익률'], ['go', '점검표'], ['mdd', '최대 낙폭'], ['sells', '매도'], ['win', '승률'], ['days', '기간']];
   let cmpSort = { k: 'ret', d: -1 };
   const nick = (n) => { const t = shortNm(n).split(' → ')[0].split(' — ')[0].replace(/\s*\(.*$/, '').trim(); return t.length > 16 ? t.slice(0, 15) + '…' : t; }; /* 표에는 짧은 이름(전체 이름은 길게 누르기·마우스) */
+  /* 결과가 똑같이 나오는 계좌 = 같은 전략·같은 전략 설정(ver)·같은 시작일·자금·한도·슬리피지 */
+  const dupKey = (a) => [a.sid, a.ver || '', a.start, a.cash0, a.per, a.slip].join('|');
+  A.paDupKey = dupKey;
   function cmpTable(list) {
     if (list.length < 2) return '';
     const univ = lastU && lastU.univ, rows = list.map((a) => ({ a, sm: SM.paSummary(a, univ), g: A.paGoCheck(a) }));
     const val = { name: (r) => shortNm(r.a.name), ret: (r) => r.sm.ret, mdd: (r) => r.sm.mdd, sells: (r) => r.sm.sells, win: (r) => (r.sm.winRate == null ? -1 : r.sm.winRate), days: (r) => r.sm.days, go: (r) => r.g.n + r.sm.ret / 1000 };
     const f = val[cmpSort.k] || val.ret;
     rows.sort((x, y) => { const p = f(x), q = f(y); return (typeof p === 'string' ? p.localeCompare(q, 'ko') : p - q) * cmpSort.d; });
-    const rets = rows.map((r) => r.sm.ret), hi = Math.max(...rets), lo = Math.min(...rets), starts = new Set(list.map((a) => a.start));
+    const rets = rows.map((r) => r.sm.ret), hi = Math.max(...rets), lo = Math.min(...rets), starts = new Set(list.map((a) => a.start)), dn = new Map(); for (const a of list) dn.set(dupKey(a), (dn.get(dupKey(a)) || 0) + 1);
     const th = CMP_COLS.map(([k, t]) => `<th><button type="button" class="pcsort${cmpSort.k === k ? ' on' : ''}" data-act="paCmpSort" data-k="${k}" aria-label="${t} 기준 정렬">${t}${cmpSort.k === k ? (cmpSort.d < 0 ? ' ▼' : ' ▲') : ''}</button></th>`).join('');
     const tr = rows.map((r, i) => { const sm = r.sm, tag = rows.length > 2 && sm.days > 1 ? (sm.ret === hi ? ' pcbest' : sm.ret === lo ? ' pcworst' : '') : '';
-      return `<tr class="pcrow${tag}" data-act="paJump" data-id="${esc(r.a.id)}"><td class="pcname" title="${esc(r.a.name)}"><b>${i + 1}</b> ${esc(nick(r.a.name))}${starts.size > 1 ? `<br><small class="muted">${esc(String(r.a.start).slice(2))}~</small>` : ''}</td>
+      return `<tr class="pcrow${tag}" data-act="paJump" data-id="${esc(r.a.id)}"><td class="pcname" title="${esc(r.a.name)}"><b>${i + 1}</b> ${esc(nick(r.a.name))}${dn.get(dupKey(r.a)) > 1 ? ' <small class="chip warnc pcdup" title="같은 전략·같은 설정·같은 시작일의 계좌가 또 있어 결과가 똑같이 나옵니다">중복</small>' : ''}${starts.size > 1 ? `<br><small class="muted">${esc(String(r.a.start).slice(2))}~</small>` : ''}</td>
         <td class="${cls(sm.ret)}"><b>${pc(sm.ret, 1)}</b></td><td><span class="${r.g.pass ? 'gok' : ''}">${r.g.n}/${r.g.total}</span></td><td>${pc(sm.mdd)}</td><td>${sm.sells}회</td><td>${sm.winRate == null ? '-' : Math.round(sm.winRate * 100) + '%'}</td><td>${sm.days}일</td></tr>`; }).join('');
-    const why = '수익률만 보지 말고 <b>매도 횟수</b>(표본)와 <b>최대 낙폭</b>을 같이 보세요. 매도 10~20회의 좋은 성적은 운일 수 있습니다. 점검표 = 실전 전환 기준 통과 수(계좌 아래 🧭). 줄을 누르면 그 계좌로 이동합니다.' + (starts.size > 1 ? ' <b>시작일이 다른 계좌</b>는 겪은 장세가 달라 수익률을 그대로 비교하기 어렵습니다.' : '');
+    const why = '수익률만 보지 말고 <b>매도 횟수</b>(표본)와 <b>최대 낙폭</b>을 같이 보세요. 매도 10~20회의 좋은 성적은 운일 수 있습니다. 점검표 = 실전 전환 기준 통과 수(계좌 아래 🧭). 줄을 누르면 그 계좌로 이동합니다.' + (starts.size > 1 ? ' <b>시작일이 다른 계좌</b>는 겪은 장세가 달라 수익률을 그대로 비교하기 어렵습니다.' : '') + ([...dn.values()].some((v) => v > 1) ? ' <b>‘중복’</b> = 전략·설정·시작일·자금이 모두 같아 결과가 똑같이 나오는 계좌입니다. 하나만 있어도 같은 정보입니다.' : '');
     return `<div class="pacmp"><div class="row gap"><b>계좌 비교</b> <small class="muted">${list.length}개 · 제목을 누르면 정렬</small> ${A.qtip(why, '', '비교표 보는 법')}</div>
       <div class="tablewrap"><table class="cytab pctab"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></div></div>`;
   }
@@ -286,12 +289,17 @@
     if (!svs.length) return toast('저장된 전략이 없습니다', true);
     A.openModal(`<h3>자동 가상 계좌 만들기</h3>
       <p class="hint keep">고른 전략마다 계좌가 하나씩 생깁니다(지금 <b>${room}개</b> 더 만들 수 있음 · 전체 ${SM.PA_MAX}개까지). 넘게 고르면 위에서부터 ${room}개만 만들고 나머지는 알려 드립니다. 시작일 = 가장 최근 수집일 종가부터 신호를 봅니다. 시작하면 그때의 전략 설정이 고정됩니다.</p>
-      <div class="stratlist palist">${sorted.map((x) => `<label class="chk"><input type="checkbox" name="paSid" value="${esc(x.id)}" ${pre.has(x.id) && !taken.has(x.id) ? 'checked' : ''}> <span>${esc(shortNm(x.name))}${pset.has(x.id) ? ' <small class="chip neu">검증 상위</small>' : ''}${use.get(x.id) ? ` <small class="muted">내 매수 ${use.get(x.id)}건</small>` : ''}${taken.has(x.id) ? ' <small class="muted">(이미 검증 중)</small>' : ''}</span></label>`).join('')}</div>
+      <div class="stratlist palist">${sorted.map((x) => `<label class="chk"><input type="checkbox" name="paSid" value="${esc(x.id)}" ${pre.has(x.id) && !taken.has(x.id) ? 'checked' : ''}> <span>${esc(shortNm(x.name))}${pset.has(x.id) ? ' <small class="chip neu">검증 상위</small>' : ''}${use.get(x.id) ? ` <small class="muted">내 매수 ${use.get(x.id)}건</small>` : ''}${taken.has(x.id) ? ` <small class="chip warnc">이미 계좌 ${list.filter((a) => a.sid === x.id).length}개</small>` : ''}</span></label>`).join('')}</div>
       <div class="grid2"><label>시작 자금(원)<input name="cash" value="10,000,000" inputmode="numeric"></label><label>종목당 한도(원)<input name="per" value="2,000,000" inputmode="numeric"></label><label>슬리피지(%) <small class="muted">신호 기록의 실제 체결 차이로 조정</small><input name="slip" value="0.2" inputmode="decimal"></label></div>
       <div class="btns"><button class="btn primary" type="submit">시작</button><button class="btn" type="button" data-act="closeModal">취소</button></div>`, async (fd) => {
       const all = fd.getAll('paSid').map(String), nn = (k, d) => { const v = Number(String(fd.get(k) || '').replace(/,/g, '')); return Number.isFinite(v) && v >= 0 ? v : d; };
       if (!all.length) return toast('전략을 하나 이상 고르세요', true);
       const cash = nn('cash', 10000000), per = nn('per', 2000000), slip = Math.min(5, nn('slip', 0.2)); if (!(cash > 0)) return toast('시작 자금을 입력하세요', true);
+      { /* 중복 경고: 같은 전략(설정이 그대로)인 계좌가 이미 있으면 확인. 자금·한도까지 같으면 결과가 똑같음 */
+        const S1 = A.getState(), cur = accts(), same = [], twin = [];
+        for (const id of all) { const sv = (S1.strategies || []).find((x) => x.id === id); if (!sv || !sv.cfg) continue; const c = JSON.parse(JSON.stringify(sv.cfg)); delete c.from; delete c.to; const ver = SM.cfgVer ? SM.cfgVer(c) : ''; const hit = cur.filter((a) => a.sid === id && (a.ver || '') === ver); if (!hit.length) continue; (hit.some((a) => a.cash0 === cash && a.per === per && a.slip === slip) ? twin : same).push(shortNm(sv.name)); }
+        if ((twin.length || same.length) && !confirm('같은 전략의 가상 계좌가 이미 있습니다.\n' + (twin.length ? '\n· 자금·한도·슬리피지까지 같음(시작일만 다름 — 거의 같은 결과): ' + twin.join(', ') : '') + (same.length ? '\n· 전략 설정이 같음(자금·한도만 다름): ' + same.join(', ') : '') + '\n\n같은 전략을 두 번 돌리면 비교 정보가 거의 늘지 않고 10칸 중 자리만 차지합니다. 그래도 만들까요?')) return;
+      }
       A.closeModal(); toast('시작일을 정하는 중…');
       const U = await univLoad().catch(() => null), start = U && SM.paEndDate(U.univ); if (!start) return toast('자동 수집 데이터를 읽지 못해 시작하지 못했습니다', true);
       const S2 = A.getState(), list2 = accts(), made = [];

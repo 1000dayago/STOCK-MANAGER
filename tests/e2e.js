@@ -101,7 +101,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('2) 오류 없음', errs.length === 0, errs); await ctx.close(); }
 
   /* 3) 자동 수집 데이터가 시뮬레이션 목록에 바로 나타남, 데이터 정보, 수급 조건 실행 */
-  { const { ctx, page, errs } = await open(); await addStocks(page); await go(page, 'backtest');
+  { const { ctx, page, errs, dlg } = await open(); await addStocks(page); await go(page, 'backtest');
     await page.waitForSelector('details.datainfo', { timeout: 10000 });
     const opt = await page.$$eval('[data-change=btDS] option', (e) => e.map((x) => x.textContent.trim()));
     ok('시뮬레이션 데이터 목록에 “대한항공 · 자동 수집”', opt.some((x) => /대한항공 · 자동 수집/.test(x)), opt);
@@ -584,6 +584,18 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.waitForFunction(() => { const a = SM.app.paAccts()[0]; return a && a.last && a.last === a.start; }, null, { timeout: 60000 });
         const a0 = await page.evaluate(() => { const a = SM.app.paAccts()[0]; return { n: SM.app.paAccts().length, start: a.start, eq: a.eq.length, ver: /^[0-9a-f]{8}$/.test(a.ver), cash: a.cash0, fills: a.fills.length }; });
         ok('시작하면 계좌 1개가 생기고 시작일(최근 수집일) 하루만 처리(체결 없음, 설정 버전 고정)', a0.n === 1 && a0.eq === 1 && a0.ver && a0.cash === 10000000 && a0.fills === 0, a0);
+        { // 중복 경고: 같은 전략을 또 고르면 확인 창 → 취소하면 안 만들어짐 · 창에 ‘이미 계좌 1개’
+          await page.evaluate(() => SM.app.render()); await page.click('#paCard [data-act=paNewOpen]'); await page.waitForSelector('.modal [name=paSid]');
+          const lab = await page.evaluate(() => { const b = document.querySelectorAll('.modal [name=paSid]')[0]; return b.closest('label').textContent; });
+          const m0 = dlg.msgs.length; dlg.mode = 'dismiss';
+          await page.evaluate((sid) => { [...document.querySelectorAll('.modal [name=paSid]')].forEach((b) => { b.checked = b.value === sid; }); }, await page.evaluate(() => SM.app.paAccts()[0].sid));
+          await page.click('.modal button[type=submit]'); await page.waitForTimeout(300); dlg.mode = 'accept'; const msg = dlg.msgs.slice(m0).join(' ');
+          const n = await page.evaluate(() => SM.app.paAccts().length), open = !!(await page.$('.modal [name=paSid]'));
+          ok('가상 계좌 중복 경고: 이미 있는 전략은 ‘이미 계좌 1개’ 표시, 다시 고르면 확인 창(취소 → 안 만들어지고 창 유지)', /이미 계좌 1개/.test(lab) && /이미 있습니다/.test(msg) && /자금·한도·슬리피지까지 같음/.test(msg) && n === 1 && open, { lab: lab.slice(0, 80), msg: msg.slice(0, 120), n, open });
+          await page.evaluate(() => SM.app.closeModal()); await page.waitForTimeout(150);
+          const dup = await page.evaluate(() => { const A = SM.app, a = A.paAccts()[0], b = Object.assign(JSON.parse(JSON.stringify(a)), { id: 'padup' }); A.paAccts().push(b); A.render(); const r = document.querySelectorAll('#paCard .pcdup').length; A.paAccts().splice(1, 1); A.render(); return r; });
+          ok('비교표: 전략·설정·시작일·자금이 모두 같은 계좌 두 개에 ‘중복’ 표시', dup === 2, dup);
+        }
         const pr = await page.evaluate(async () => { const A = SM.app, S = A.getState(), sv = S.strategies.find((x) => x.cfg && x.cfg.entries && SM.exprLeaves(SM.exprOf(x.cfg.entries)).length), a0 = A.paAccts()[0];
           const past = SM.paNew({ sid: sv.id, name: sv.name + ' (과거 시작 시험)', cfg: sv.cfg, start: '2026-01-02', cash: 10000000, per: 2000000, slip: 0.2 }); A.paAccts().push(past); await A.paRun();
           const p = A.paAccts()[1]; return { last: p.last, end: a0.last, eq: p.eq.length, mono: p.eq.every((x, k) => !k || x[0] > p.eq[k - 1][0]), fills: p.fills.length, okF: p.fills.filter((f) => f.st === 'ok').every((f) => f.d > f.sd) }; });
