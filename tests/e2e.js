@@ -570,6 +570,12 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
       { // 1단계 자동 가상매매: 계좌 만들기 → 시작일 종가로 주문 → 과거 시작 계좌는 날마다 이어서 처리 · 비교 · 삭제
         await page.evaluate(() => { const A = SM.app; A.ui.view = 'pnl'; A.ui.pnlTab = 'paper'; A.render(); });
         await page.waitForSelector('#paCard [data-act=paNewOpen]');
+        if (await page.$('#paCard [data-act=paNewOpen][data-preset]')) { // 빈 상태: ‘검증 상위 3개로 시작’ → 그 3개가 체크된 창
+          await page.click('#paCard [data-act=paNewOpen][data-preset]'); await page.waitForSelector('.modal [name=paSid]');
+          const ps = await page.evaluate(() => [...document.querySelectorAll('.modal [name=paSid]:checked')].map((e) => e.value).sort().join());
+          ok('가상 계좌 빈 상태: ‘검증 상위 3개로 시작’을 누르면 수급 무릎·원칙 볼린저·원칙 RSI가 체크된 창', ps === 'seed-fl-knee,seed-wp-bb10,seed-wp-rsi2', ps);
+          await page.evaluate(() => SM.app.closeModal()); await page.waitForTimeout(150);
+        }
         await page.click('#paCard [data-act=paNewOpen]'); await page.waitForSelector('.modal [name=paSid]');
         const pre = await page.evaluate(() => document.querySelectorAll('.modal [name=paSid]:checked').length);
         ok('가상 계좌 만들기 창: 전략 목록과 시작 자금·종목당 한도·슬리피지, 기본으로 전략 2개 체크', pre === 2 && !!(await page.$('.modal [name=cash]')) && !!(await page.$('.modal [name=slip]')), pre);
@@ -1262,6 +1268,10 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           ok('휴대폰 설정: 수익 색상·링크 열기 방식 버튼이 한 줄 높이(48px 이하)', g.length >= 5 && g.every((h) => h <= 48), g);
           await page.setViewportSize(vs0); await page.evaluate(() => { SM.app.ui.view = 'home'; SM.app.render(); });
         }
+        { // v1.196: 손익 기본 탭(고른 적 없으면 기록 있는 탭) · 가상 계좌 빈 상태의 ‘검증 상위 3개로 시작’
+          const t = await page.evaluate(() => { const A = SM.app, keep = A.ui.pnlTab; let ls = null; try { ls = localStorage.getItem('stockmgr.pnlTab'); localStorage.removeItem('stockmgr.pnlTab'); } catch (e) { /* 없음 */ } A.ui.pnlTab = null; const S = A.getState(), hasSale = S.stocks.some((x) => (x.sales || []).length), hasHold = S.stocks.some((x) => !x.watch && !x.temp && SM.stockSummary(x, S.settings).qty > 0), r = A.pnlTab(); A.ui.pnlTab = keep; try { if (ls) localStorage.setItem('stockmgr.pnlTab', ls); } catch (e) { /* 없음 */ } return { r, hasSale, hasHold }; });
+          ok('손익: 탭을 고른 적이 없으면 기록이 있는 탭부터(매도 기록 → 평가)', t.r === (t.hasSale ? 'real' : t.hasHold ? 'unrl' : t.r), t);
+        }
         await page.evaluate(() => SM.app.setBadge(2, 5));
         ok('홈 탭 배지: 매도 수(오른쪽)·매수 후보 수(왼쪽)가 따로 표시됨', await page.evaluate(() => { const b = document.querySelector('.nav-bottom [data-act=nav][data-v=home]'); return b.getAttribute('data-badge') === '2' && b.getAttribute('data-badge2') === '5'; }));
         await page.evaluate(() => { const A = SM.app, S = A.getState(); A.setBadge(0, 0); S.stocks = S.stocks.filter((x) => x.code !== '222222'); A.todo.res = null; A.todo.at = 0; A.save(); A.ui.view = 'home'; });
@@ -1866,11 +1876,12 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     ok('PC 넓은 화면: 관심 종목도 왼쪽 목록 · 오른쪽 상세 2열', await page.evaluate(() => { const L = document.querySelector('main > .stkside .wl'), D = document.querySelector('.dbar') || document.querySelector('.stockhead'); if (!L || !D) return false; const a = L.getBoundingClientRect(), b = D.getBoundingClientRect(); return a.right <= b.left + 2 && Math.abs(a.top - b.top) < 400; }));
     await page.evaluate(() => { const A = SM.app, S = A.getState(); A.ui.stockTab = 'held'; A.ui.stockId = S.stocks[0].id; A.ui.dTab = 'trade'; A.render(); A.handlers.dTab({ dataset: { v: 'chart' } }); });
     await page.waitForFunction(() => SM.app._chart() && SM.app._chart().state.geom, null, { timeout: 8000 }); await page.waitForTimeout(300);
-    ok('넓은 화면 차트 크게 보기: 차트가 화면 맨 위로, 가격 칸이 크게(>300px), 값은 차트 오른쪽 옆 칸', await page.evaluate(() => { const c = document.getElementById('chartCard').getBoundingClientRect(), h = document.getElementById('chartHost').getBoundingClientRect(), r = document.getElementById('chartRead').getBoundingClientRect(), g = SM.app._chart().state.geom; return Math.abs(c.top) < 30 && g.P[0].h > 300 && r.left >= h.right - 1 && r.top < h.top + 200; }));
+    ok('넓은 화면 차트 크게 보기(목록 열림): 차트가 화면 맨 위로, 가격 칸이 크게(>300px), 카드가 좁으면 값은 차트 위 · 차트는 카드 폭 가득(v1.196)', await page.evaluate(() => { const c = document.getElementById('chartCard').getBoundingClientRect(), h = document.getElementById('chartHost').getBoundingClientRect(), r = document.getElementById('chartRead').getBoundingClientRect(), g = SM.app._chart().state.geom; return Math.abs(c.top) < 30 && g.P[0].h > 300 && r.bottom <= h.top + 2 && h.width > c.width * 0.85; }));
     ok('PC 목록 접기 버튼은 ⚙ 옵션 안이 아니라 차트 도구줄 맨 왼쪽에 하나만 보임(‘◀ 목록 접기’)', await page.evaluate(() => { const b = [...document.querySelectorAll('[data-act=sideFold]')]; if (b.length !== 1) return false; const x = b[0], bar = x.closest('.chartbar'); return !!bar && !x.closest('#chartOpts') && getComputedStyle(x).display !== 'none' && /목록 접기/.test(x.textContent) && [...bar.children].filter((e) => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0).sort((p, q) => p.getBoundingClientRect().left - q.getBoundingClientRect().left)[0] === x; }));
     { const w0 = await page.$eval('#chartHost', (e) => e.clientWidth); await page.click('[data-act=sideFold]'); await page.waitForTimeout(250);
       const a = await page.evaluate(() => ({ hid: getComputedStyle(document.querySelector('main > .stkside')).display === 'none', w: document.getElementById('chartHost').clientWidth, cw: SM.app._chart().state.geom.W, saved: localStorage.getItem('stockmgr.sideFold'), lbl: document.querySelector('[data-act=sideFold]').textContent }));
-      ok('차트 탭 왼쪽 목록 접기: 목록이 숨고 차트가 넓어짐(기기에 기억)', a.hid && a.w > w0 + 300 && a.cw > w0 + 300 && a.saved === '1' && /목록/.test(a.lbl), [w0, a]);
+      ok('차트 탭 왼쪽 목록 접기: 목록이 숨고 차트가 넓어짐(기기에 기억)', a.hid && a.w > w0 + 100 && a.cw > w0 + 100 && a.saved === '1' && /목록/.test(a.lbl), [w0, a]);
+      ok('목록을 접어 카드가 넓어지면 값 칸은 차트 오른쪽 옆으로', await page.evaluate(() => { const h = document.getElementById('chartHost').getBoundingClientRect(), r = document.getElementById('chartRead').getBoundingClientRect(); return r.left >= h.right - 1 && r.top < h.top + 200; }));
       await page.evaluate(() => SM.app.handlers.dTab({ dataset: { v: 'trade' } })); await page.waitForTimeout(200);
       ok('다른 탭(매매·보유)에서는 목록이 다시 보임', await page.evaluate(() => getComputedStyle(document.querySelector('main > .stkside')).display !== 'none'));
       await page.evaluate(() => SM.app.handlers.dTab({ dataset: { v: 'chart' } })); await page.waitForTimeout(300); await page.evaluate(() => { SM.app._keys().on = true; }); await page.mouse.click(5, 500); await page.keyboard.press('KeyL'); await page.waitForTimeout(200);

@@ -321,6 +321,7 @@
     if (A.collectWarnings) warn.push(...A.collectWarnings());
     if (warn.length) h += `<details class="warnline"><summary>${ic('alert')}<span>확인할 것 <b>${warn.length}</b>건</span><small class="muted">${warn[0].replace(/<[^>]+>/g, '').slice(0, 26)}…</small></summary><div class="warnbox">${warn.map((w) => `<div>${ic('alert')}<span>${w}</span></div>`).join('')}</div></details>`;
     // 3) 오늘 할 일 요약(건수 + 위 3개). 전체 주문표·종목별·전략별은 종목 › 추천
+    if (A.homeMktHtml) h += A.homeMktHtml(); // 휴대폰: 시장 국면 한 줄
     h += `<section class="card todosum nofold" id="todoSum">${A.todoSumHtml ? A.todoSumHtml() : ''}</section>`;
     { // PC 넓은 화면 셋째 칸: 보유 현황(비중 큰 순) + 최근 매매
       const rows = state.stocks.filter((x) => !x.temp).map((x) => ({ x, q: SM.stockSummary(x, state.settings) })).filter((o) => o.q.qty > 0).sort((a, b) => (b.q.valueKRW || 0) - (a.q.valueKRW || 0)), tv = rows.reduce((a, o) => a + (o.q.valueKRW || 0), 0), tr = recentTrades(4);
@@ -1032,7 +1033,7 @@ service cloud.firestore {
 }`;
   /* 손익 화면 탭: 실현 · 평가 · 전략 · 가상 계좌 · 증권사(계좌 대사·모의 주문). 마지막 탭은 기기에 기억 */
   const PNL_TABS = [['real', '실현'], ['unrl', '평가'], ['strat', '전략'], ['paper', '가상 계좌'], ['broker', '증권사']];
-  A.pnlTab = () => { let t = ui.pnlTab; if (!t) { try { t = localStorage.getItem('stockmgr.pnlTab'); } catch (e) { t = null; } } if (!PNL_TABS.some((x) => x[0] === t)) t = 'real'; ui.pnlTab = t; return t; };
+  A.pnlTab = () => { let t = ui.pnlTab; if (!t) { try { t = localStorage.getItem('stockmgr.pnlTab'); } catch (e) { t = null; } } if (!PNL_TABS.some((x) => x[0] === t)) { /* 고른 적이 없으면 기록이 있는 탭부터: 매도 기록 → 보유(평가) → 가상 계좌 → 실현 */ const hasSale = state.stocks.some((x) => (x.sales || []).length), hasHold = state.stocks.some((x) => !x.watch && !x.temp && SM.stockSummary(x, state.settings).qty > 0), hasPa = A.paAccts ? A.paAccts().length > 0 : false; t = hasSale ? 'real' : hasHold ? 'unrl' : hasPa ? 'paper' : 'real'; } ui.pnlTab = t; return t; };
   A.pnlGo = (tab) => { ui.pnlTab = tab; try { localStorage.setItem('stockmgr.pnlTab', tab); } catch (e) { /* 기억은 선택 */ } ui.view = 'pnl'; render(); window.scrollTo(0, 0); };
   A.handlers.pnlTab = (el) => A.pnlGo(el.dataset.v);
   { const P = A.renderers.pnl; A.renderers.pnl = function () { const t = A.pnlTab(), n = A.paAccts ? A.paAccts().length : 0; return `<div class="grpseg-wrap pnltabs"><div class="seg2 grpseg" role="tablist" aria-label="손익 보기">${PNL_TABS.map(([v, l]) => `<button type="button" role="tab" class="${t === v ? 'on' : ''}" aria-selected="${t === v}" data-act="pnlTab" data-v="${v}">${l}${v === 'paper' && n ? ` <span class="count">${n}</span>` : ''}</button>`).join('')}</div></div><div class="pcols">${P.apply(this, arguments)}</div>`; }; } // PC 넓은 화면은 카드를 2단으로

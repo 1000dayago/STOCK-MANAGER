@@ -33,6 +33,18 @@
       <section class="card hwcard nofold">${side}</section></div>`;
   };
 
+  /* 휴대폰·좁은 화면 홈: 시장 국면 한 줄(코스피·코스닥 120일선 위·아래 + 한 줄 판단). 넓은 화면은 아래 ‘시장’ 카드가 대신함 */
+  A.homeMktHtml = () => (A.wideLayout && A.wideLayout() ? '' : '<section class="card mktline nofold" id="homeMkt"><p class="muted">시장 불러오는 중…</p></section>');
+  A.homeMktFill = async () => {
+    if (!document.getElementById('homeMkt')) return;
+    try { if (A.btMarketLoad) await A.btMarketLoad(); } catch (e) { /* 지수 없음 */ }
+    const el = document.getElementById('homeMkt'); if (!el) return;
+    const rows = [['KOSPI', '코스피'], ['KOSDAQ', '코스닥']].map(([k, n]) => { const m = SM.market && SM.market[k]; if (!m || !m.c || m.c.length < 120) return null; const c = m.c, L = c.length; let t = 0; for (let i = L - 120; i < L; i++) t += c[i]; const ma = t / 120; return { n, v: c[L - 1], g: c[L - 1] / ma - 1, d: m.d[L - 1] }; }).filter(Boolean);
+    if (!rows.length) { el.innerHTML = '<p class="muted">시장 지수 자료가 아직 없습니다(자동 수집 뒤 나옵니다).</p>'; return; }
+    const up = rows.filter((r) => r.g >= 0).length, verdict = up === rows.length ? ['up', '상승장', '시장 필터(120일선)를 쓰는 검증 전략이 움직이는 장입니다.'] : up === 0 ? ['dn', '하락장', '시장 필터를 쓰는 검증 전략 대부분이 쉬는 장입니다. 매수 후보가 적은 게 정상입니다.'] : ['mix', '혼조', '한쪽 지수만 120일선 위라 일부 전략만 움직입니다.'];
+    el.innerHTML = `<div class="mkl"><b class="mkverdict ${verdict[0]}">${verdict[1]}</b>${rows.map((r) => `<span class="mkv"><span>${r.n}</span> <b>${fmtN(r.v, 2)}</b> <small class="tag ${r.g >= 0 ? 'hwtu' : 'hwtd'}">120일선 ${r.g >= 0 ? '위' : '아래'} ${r.g >= 0 ? '+' : ''}${(r.g * 100).toFixed(1)}%</small></span>`).join('')}</div><p class="mkexp">${verdict[2]} <small class="muted">${fd(rows[0].d)} 종가</small></p>`;
+  };
+
   let seq = 0;
   A.homeWideFill = async () => {
     const box = document.getElementById('homeWide'); if (!box) return; const my = ++seq;

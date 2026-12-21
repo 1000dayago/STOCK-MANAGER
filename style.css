@@ -2058,7 +2058,8 @@ label.px { white-space: nowrap; flex: none; }
 .chartgrid { display: flex; flex-direction: column; }
 .chartside { display: contents; }
 .chartgrid > .chartmain { order: 1; } .chartside > #earnNote, .chartside > .rsnote { order: 2; } /* 좁은 화면: 값 읽기 → 차트 → 영업이익·초과수익 메모 */
-@media (min-width: 1400px) {
+.chartcard { container: chartbox / inline-size; } /* 값 칸을 옆에 둘지는 화면이 아니라 차트 카드 폭으로(목록이 열려 카드가 좁으면 차트를 크게, 값은 위) */
+@container chartbox (min-width: 1000px) {
   .chartgrid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; align-items: start; }
   .chartside { display: flex; flex-direction: column; gap: 8px; grid-column: 2; grid-row: 1; position: sticky; top: 10px; max-height: calc(100vh - 20px); overflow-y: auto; scrollbar-width: thin; }
   .chartmain { grid-column: 1; grid-row: 1; min-width: 0; }
@@ -2210,3 +2211,13 @@ body.pxopen .pxtog { transform: rotate(180deg); }
   table.sell .sq { width: 70px !important; }
   table.sell th, table.sell td { padding-left: 4px; padding-right: 4px; }
 }
+
+/* v1.196 휴대폰 홈 시장 한 줄 · 가상 계좌 빈 상태 */
+.mktline { padding: 10px 14px; }
+.mktline .mkl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.mktline .mkv { font-size: 13px; white-space: nowrap; } .mktline .mkv > span { color: var(--muted); }
+.mktline .mkverdict { font-size: 13px; padding: 2px 10px; border-radius: 999px; background: var(--bg); }
+.mktline .mkverdict.up { color: var(--up); } .mktline .mkverdict.dn { color: var(--down); }
+.mktline .mkexp { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+.paempty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 6px 0 10px; }
+.fdoos { font-size: 11px; }

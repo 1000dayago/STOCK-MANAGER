@@ -533,6 +533,7 @@
   const REMOVED_SEEDS = ['sw-pull']; // 재검증에서 뒤 구간 이익 조합이 6%뿐이라 뺀 기본 제공 전략(이미 가진 사용자는 목록에서 사라짐)
   const SEED_FOLDER_PREV = { 'down-streak': ['하락장 매매'], 'll-oops': ['과매도 반등 매매'], 'sw-rsi': ['스윙 매매(1주)'], 'sw-stoch': ['스윙 매매(1주)'], 'sw-low10': ['스윙 매매(1주)'], 'll-vb': ['돌파 매매'] }; // 폴더가 바뀐 전략의 예전 기본 폴더(사용자가 옮기지 않았다면 새 폴더로)
   const SEED_VER = 25; // 2: 수량을 금액(원) 단위로 바꾸고 볼린저 ‘합친 고정’ 추가 · 3: 규칙마다 배수·최대 횟수·간격 · 4: 이름 뒤에 ‘: 언제 쓰면 좋은지’ · 5: 상승장·하락장 전략 4개 추가, 시험값을 자동 수집 6종목으로 · 6: 폴더(상승장·하락장·볼린저 하단·급락·저점 매수·물타기) · 7: 마크 미너비니 전략 추가 · 8: 래리 윌리엄스 전략 2개, 매매법별 폴더 · 9: 스윙(1주) 전략 3개 · 10: 전 종목 재최적화, 새 전략 4개 · 11: 14종목 재검증(전략 값 개선, 새 전략 2개, 스윙 눌림목 삭제) · 12: 슬리피지 민감도 주의 문구 · 13: 37종목 재순위, 비용 민감 전략 5개를 별도 폴더로 · 14: 2026-11 전 종목 재탐색(시장 국면 필터 도입, 추세장 눌림·돌파 전략 5개 추가, 기존 10개에 필터 적용, 연환산 수익률 표기) · 15: 모든 전략 보유 기간 상한(최대 약 2달, 10~40거래일) · 16: 잦은 매매 전략 2개(종목당 연 4회 이상) · 17: 투자 원칙(헤드앤숄더 제외·싼 자리·수급) 필터와 원칙 매매 전략 3개 · 18: 볼린저 매매 전략 2개 · 19: 볼린저 수축 돌파 재최적화(과최적화 검증 후 코스닥·저점 반등 조건만 추가) · 20: 수급 매매 전략 2개(외국인·기관 동반 / 한쪽 + 개인 순매도) · 21: 수급 매매 무릎(싼 자리 + 반등) · 22: 종목당 사용 금액 500만 원, 익절 목표 상향 9개 전략 · 23: 모든 전략 하락 추세면 반등 확인 후에만 매수 · 24: 물타기 기본값·내 전략·종목에 붙인 전략에도 같은 조건 · 25: 5일 급락 전략은 하락 추세 조건 뺌
+  A.seedStrategies = () => seedStrategies();
   function seedStrategies() {
     const stt = A.getState(); if (!stt || !Array.isArray(stt.strategies)) return;
     if (!Array.isArray(stt.seeded)) stt.seeded = [];
@@ -1386,7 +1387,7 @@
   };
   const setNum = (k) => (el) => { const S = A.getState(), v = Math.max(0, Math.round(Number(el.value) || 0)); S.settings[k] = v; A.save(); setTimeout(() => A.fillTodo(false), 0); }; // 입력 칸이 포커스를 잃는 중에 다시 그리면 오류가 나므로 한 박자 늦춤
   Object.assign(A.changeHandlers, { todoBudget: setNum('todoBudget'), todoPer: setNum('todoPer') });
-  A.afterRender.home = () => { A.fillSignals(); A.fillTodo(false); if (A.homeWideFill) A.homeWideFill(); };
+  A.afterRender.home = () => { A.fillSignals(); A.fillTodo(false); if (A.homeWideFill) A.homeWideFill(); if (A.homeMktFill) A.homeMktFill(); };
   /* ---------- 전략별 후보: 전략 하나를 골라 그 전략의 오늘 매수 후보(내가 정한 금액 한도 적용)와 내 보유의 매도 후보를 보여 줌 ---------- */
   const cnd = { res: null, key: '', at: 0, busy: false, view: 'stock', more: false };
   const limOf = (sid) => Object.assign({ budget: 0, per: 0, qty: 0 }, (A.getState().stratLimits || {})[sid] || {});
@@ -2548,7 +2549,8 @@
   };
 
   /* ---------- 이 종목에 맞는 전략(전략 차트 탭): 저장된 모든 전략을 이 종목 전체 기간에 돌려 비교. 줄을 누르면 차트에 겹쳐 봄(미리보기) ---------- */
-  const fit = (bt.fit = { cache: {}, sort: 'ret', more: false });
+  const fit = (bt.fit = { cache: {}, sort: 'oos', more: false }); // 기본 = 검증 순(처음 보는 310종목 성적) — 한 종목 수익 1등은 과거에만 맞았을 수 있음
+  const fitOos = (sid) => (SM.EX_OOS || {})[String(sid || '').replace(/^seed-/, '')] || null;
   async function fitRun(code, onProg) {
     const S = A.getState(), list = (A.visibleStrats ? A.visibleStrats() : strategies()).filter((q) => q.cfg);
     let c = repo.cache[code]; if (!c) { await A.btRepoInit(); if (!fdCollected().has(code)) throw new Error('자동 수집 대상이 아닌 종목이라 계산할 수 없습니다. 관심에 넣고 설정 › 자동 수집에서 ‘수집 대상 반영’을 하면 다음 수집부터 됩니다.'); c = await A.btRepoLoad(code); }
@@ -2576,15 +2578,15 @@
     if (c.busy) return `<div class="fitprog"><i style="width:${c.total ? Math.round((c.prog / c.total) * 100) : 5}%"></i></div><p class="muted">전략 ${c.prog || 0}/${c.total || '…'}개 계산 중…</p>`;
     if (c.err) return `<p class="hint warn keep">${esc(c.err)}</p>`;
     const sel = new Set(selOf(st)), linked = new Set((st.strats || []).filter((q) => q.cfg).map((q) => q.id || ''));
-    const key = fit.sort, val = (r) => (r.n < 1 ? -1e9 : key === 'win' ? (r.win == null ? -1e9 : r.win) : key === 'n' ? r.n : (r.ret == null ? -1e9 : r.ret));
+    const key = fit.sort, val = (r) => { if (r.n < 1) return -1e9; if (key === 'oos') { const o = fitOos(r.sid); return o ? 1e6 + o[0] : (r.ret == null ? -1e8 : r.ret); } return key === 'win' ? (r.win == null ? -1e9 : r.win) : key === 'n' ? r.n : (r.ret == null ? -1e9 : r.ret); };
     const rows = c.rows.slice().sort((x, y) => val(y) - val(x)), shown = fit.more ? rows : rows.slice(0, 8);
     const sb = (k, t) => `<button type="button" class="chip ${key === k ? 'on' : 'off'}" data-act="fitSort" data-v="${k}">${t}</button>`;
-    return `<div class="chips fdsort">${sb('ret', '수익 순')}${sb('win', '승률 순')}${sb('n', '거래 많은 순')}</div>
+    return `<div class="chips fdsort">${sb('oos', '검증 순')}${sb('ret', '이 종목 수익 순')}${sb('win', '승률 순')}${sb('n', '거래 많은 순')}</div>
       <div class="fdlist">${shown.map((r) => { const on = sel.has(r.sid), col = on ? STRAT_COLS[[...sel].indexOf(r.sid)] : ''; return `<div class="fdrow ${r.n < 1 ? 'dim' : ''} ${on ? 'on' : ''}" data-act="fitPrev" data-sid="${esc(r.sid)}" ${col ? `style="--sc:${col}"` : ''} title="누르면 차트에 겹쳐 봄(다시 누르면 끔)">
-        <div class="fdn">${on ? '<i class="scdot"></i>' : ''}<b>${esc(r.name)}</b>${linked.has(r.sid) ? ' <span class="chip neu">연결됨</span>' : ''}${r.n > 0 && r.n < 10 ? ' <span class="chip warnc" title="거래가 10번 미만이라 우연일 수 있습니다">표본 적음</span>' : ''}${r.tm ? ` <b class="chip ${r.tm === 'S' ? 'tmS' : 'tmB'}">내일 ${r.tm === 'S' ? '매도' : '매수'}</b>` : ''}</div>
+        <div class="fdn">${on ? '<i class="scdot"></i>' : ''}<b>${esc(r.name)}</b>${linked.has(r.sid) ? ' <span class="chip neu">연결됨</span>' : ''}${r.n > 0 && r.n < 10 ? ' <span class="chip warnc" title="거래가 10번 미만이라 우연일 수 있습니다">표본 적음</span>' : ''}${(() => { const o = fitOos(r.sid); return o ? ` <span class="chip neu fdoos" title="처음 보는 310종목 검증: 연환산 ${o[0]}% · 이익 종목 ${o[1]}% · 앞 70% ${o[3]}% · 뒤 30% ${o[4]}%">검증 ${Math.round(o[0])}%</span>` : ''; })()}${r.tm ? ` <b class="chip ${r.tm === 'S' ? 'tmS' : 'tmB'}">내일 ${r.tm === 'S' ? '매도' : '매수'}</b>` : ''}</div>
         <div class="fds">${r.n ? `거래 <b>${r.n}</b> · 승률 <b>${fdPct(r.win)}</b> · 수익 <b class="${r.ret != null ? (r.ret >= 0 ? 'rise' : 'fall') : ''}">${fdSp(r.ret)}</b>${r.mdd != null ? ` · 낙폭 ${fdPct(r.mdd)}` : ''}` : '<span class="muted">이 종목에서는 거래 없음</span>'}${!linked.has(r.sid) ? ` <button type="button" class="btn sm" data-act="fitLink" data-sid="${esc(r.sid)}">${st.temp ? '＋ 관심(연결)' : '연결'}</button>` : ''}</div></div>`; }).join('')}</div>
       ${rows.length > 8 ? `<div class="btns"><button type="button" class="btn sm" data-act="fitMore">${fit.more ? '접기' : `전체 ${rows.length}개 보기`}</button></div>` : ''}
-      <p class="hint">${esc(c.asOf || '')} 종가까지 · 수익은 전략별 최대 투입금 대비 이 종목 전체 기간 손익(계좌 수익률 아님), 낙폭은 최대 하락폭. 한 종목에서 1등인 전략은 과거에만 맞았을 수 있으니 거래 수(10번 미만 ‘표본 적음’)를 함께 보세요. 줄을 누르면 위 차트에 그 전략의 B·S가 겹쳐집니다(최대 4개).</p>`;
+      <p class="hint">${esc(c.asOf || '')} 종가까지 · 수익은 전략별 최대 투입금 대비 이 종목 전체 기간 손익(계좌 수익률 아님), 낙폭은 최대 하락폭. 기본 정렬은 <b>검증 순</b>(처음 보는 310종목 성적, ‘검증 N%’ 표시)이고 검증 기록이 없는 내 전략은 그 뒤에 이 종목 수익 순으로 옵니다. 한 종목에서 1등인 전략은 과거에만 맞았을 수 있으니 거래 수(10번 미만 ‘표본 적음’)를 함께 보세요. 줄을 누르면 위 차트에 그 전략의 B·S가 겹쳐집니다(최대 4개).</p>`;
   }
   A.fitHtml = (st) => `<section class="card fitcard" data-fit="${esc(st.id)}" data-tone="violet"><h2>이 종목에 맞는 전략 <small class="muted">저장된 전략을 이 종목에 돌린 결과</small></h2><div class="fitbody">${fitBody(st)}</div></section>`;
   const paintFit = (st) => { const el = document.querySelector(`[data-fit="${st.id}"] .fitbody`); if (el) el.innerHTML = fitBody(st); };
