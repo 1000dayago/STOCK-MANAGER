@@ -934,6 +934,12 @@
       else if (sm.qty > 0) unrlRows += `<div class="sitem"><div class="s1"><b>${esc(s.name)}</b><span class="muted">현재가 미입력</span></div><div class="s2"><span class="chip off">${fmtNum(sm.qty)}주</span></div></div>`;
     }
     const gl = { month: '월별', year: '연도별', stock: '종목별', all: '기간 합계' }[f.group];
+    const pt = A.pnlTab();
+    if (pt === 'unrl') return `<section class="card"><h2>평가 손익 <small class="muted">보유 중</small></h2>${unrlRows ? `<div class="slist">${unrlRows}</div><div class="totline"><span>합계 <small class="muted">(현재가 입력된 종목)</small></span><b>${money(unrlTot, 'KRW')}</b></div>` : '<p class="muted">보유 중인 종목이 없습니다.</p>'}
+      <p class="hint">평가손익은 아직 확정되지 않은 값이며 매도 수수료·세금은 반영되지 않았습니다. 실현손익과 합치지 않고 따로 보는 것을 권합니다.</p></section>`;
+    if (pt === 'strat') return `${ledgerHtml() || '<section class="card"><h2>전략별 실제 성과</h2><p class="muted">전략을 연결해 기록한 매수·매도가 쌓이면 전략별 성과와 매도 사유별 손익이 여기 나옵니다.</p></section>'}${qualityHtml()}${A.sigLogHtml ? A.sigLogHtml() : ''}`;
+    if (pt === 'paper') return A.paHtml ? A.paHtml() : '';
+    if (pt === 'broker') return `${A.bkHtml ? A.bkHtml() : ''}${A.botHtml ? A.botHtml() : ''}`;
     return `<section class="card"><h2>실현 손익</h2>
       <div class="filters pnlfilters"><label>보기<select data-change="pnlf" data-k="group" data-seg>${opts([['month', '월별'], ['year', '연도별'], ['stock', '종목별'], ['all', '기간 합계']], f.group)}</select></label>
       <label>종목<select data-change="pnlf" data-k="stockId">${opts(stockOpts, f.stockId)}</select></label>
@@ -954,9 +960,7 @@
       ${rep.usTax.length ? `<section class="card"><h2>해외주식 양도소득세 추정</h2><div class="tablewrap"><table><thead><tr><th>연도</th><th>해외 실현손익(원)</th><th>기본공제 후 과세표준</th><th>추정 세액</th><th>공제 여유</th></tr></thead><tbody>
       ${rep.usTax.map((t) => `<tr><td>${t.year}</td><td>${money(t.pnlKRW, 'KRW')}</td><td>${fmtMoney(t.taxable, 'KRW')}</td><td>${fmtMoney(t.tax, 'KRW')}</td><td>${fmtMoney(t.remainDeduction, 'KRW')}</td></tr>`).join('')}</tbody></table></div>
       <p class="hint warn">단순 추정입니다 (연간 해외주식 실현손익 합계 − 공제 ${fmtMoney(state.settings.us.deduction, 'KRW')}, 세율 ${state.settings.us.taxRate}%). 실제 신고는 증권사 자료와 세법 기준을 따르세요.</p></section>` : ''}
-      ${stockTotalsHtml(f)}${tradeListHtml(f)}
-      <section class="card"><h2>평가 손익 <small class="muted">보유 중</small></h2>${unrlRows ? `<div class="slist">${unrlRows}</div><div class="totline"><span>합계 <small class="muted">(현재가 입력된 종목)</small></span><b>${money(unrlTot, 'KRW')}</b></div>` : '<p class="muted">보유 중인 종목이 없습니다.</p>'}
-      <p class="hint">평가손익은 아직 확정되지 않은 값이며 매도 수수료·세금은 반영되지 않았습니다. 실현손익과 합치지 않고 따로 보는 것을 권합니다.</p></section>${ledgerHtml()}${qualityHtml()}${A.bkHtml ? A.bkHtml() : ''}${A.botHtml ? A.botHtml() : ''}${A.paHtml ? A.paHtml() : ''}${A.sigLogHtml ? A.sigLogHtml() : ''}`;
+      ${stockTotalsHtml(f)}${tradeListHtml(f)}`;
   };
   A.afterRender.pnl = function () {
     if (A.fillLedgerBt) A.fillLedgerBt();
@@ -1025,7 +1029,12 @@ service cloud.firestore {
     }
   }
 }`;
-  { const P = A.renderers.pnl; A.renderers.pnl = function () { return `<div class="pcols">${P.apply(this, arguments)}</div>`; }; } // PC 넓은 화면은 카드를 2단으로
+  /* 손익 화면 탭: 실현 · 평가 · 전략 · 가상 계좌 · 증권사(계좌 대사·모의 주문). 마지막 탭은 기기에 기억 */
+  const PNL_TABS = [['real', '실현'], ['unrl', '평가'], ['strat', '전략'], ['paper', '가상 계좌'], ['broker', '증권사']];
+  A.pnlTab = () => { let t = ui.pnlTab; if (!t) { try { t = localStorage.getItem('stockmgr.pnlTab'); } catch (e) { t = null; } } if (!PNL_TABS.some((x) => x[0] === t)) t = 'real'; ui.pnlTab = t; return t; };
+  A.pnlGo = (tab) => { ui.pnlTab = tab; try { localStorage.setItem('stockmgr.pnlTab', tab); } catch (e) { /* 기억은 선택 */ } ui.view = 'pnl'; render(); window.scrollTo(0, 0); };
+  A.handlers.pnlTab = (el) => A.pnlGo(el.dataset.v);
+  { const P = A.renderers.pnl; A.renderers.pnl = function () { const t = A.pnlTab(), n = A.paAccts ? A.paAccts().length : 0; return `<div class="grpseg-wrap pnltabs"><div class="seg2 grpseg" role="tablist" aria-label="손익 보기">${PNL_TABS.map(([v, l]) => `<button type="button" role="tab" class="${t === v ? 'on' : ''}" aria-selected="${t === v}" data-act="pnlTab" data-v="${v}">${l}${v === 'paper' && n ? ` <span class="count">${n}</span>` : ''}</button>`).join('')}</div></div><div class="pcols">${P.apply(this, arguments)}</div>`; }; } // PC 넓은 화면은 카드를 2단으로
   A.renderers.settings = function () {
     const s = state.settings;
     const f = (path, label, step) => `<label>${label}<input class="inp" data-setting="${path}" value="${path.split('.').reduce((o, k) => o[k], s)}" inputmode="decimal"></label>`;

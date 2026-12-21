@@ -544,7 +544,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.evaluate(() => { SM.app.getState().settings.todoBudget = 0; SM.app.save(); SM.app.ui.view = 'backtest'; SM.app.render(); });
       }
       { // 전략별 실제 성과(손익 화면) + 매도 사유
-        const ids = await page.evaluate(() => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'); const lot = SM.addLot(st, { date: '2026-05-04', qty: 3, price: 100, strat: { id: 'seed-k-bb', name: '볼린저 테스트' } }, S.settings); st.strats.push({ id: 'seed-k-bb', name: '볼린저 테스트', entries: '', exits: '', cfg: S.strategies.find((x) => x.id === 'seed-k-bb') ? JSON.parse(JSON.stringify(S.strategies.find((x) => x.id === 'seed-k-bb').cfg)) : null, addedAt: 1, cycles: [] }); const sale = SM.recordSale(st, SM.computeSale(st, [{ lotId: lot.id, qty: 3 }], { date: '2026-05-20', price: 120, fx: 1 }, S.settings), '목표 도달'); A.save(); A.ui.view = 'pnl'; A.render(); return { lot: lot.id, sale: sale.id }; });
+        const ids = await page.evaluate(() => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'); const lot = SM.addLot(st, { date: '2026-05-04', qty: 3, price: 100, strat: { id: 'seed-k-bb', name: '볼린저 테스트' } }, S.settings); st.strats.push({ id: 'seed-k-bb', name: '볼린저 테스트', entries: '', exits: '', cfg: S.strategies.find((x) => x.id === 'seed-k-bb') ? JSON.parse(JSON.stringify(S.strategies.find((x) => x.id === 'seed-k-bb').cfg)) : null, addedAt: 1, cycles: [] }); const sale = SM.recordSale(st, SM.computeSale(st, [{ lotId: lot.id, qty: 3 }], { date: '2026-05-20', price: 120, fx: 1 }, S.settings), '목표 도달'); A.save(); A.ui.view = 'pnl'; A.ui.pnlTab = 'strat'; A.render(); return { lot: lot.id, sale: sale.id }; });
         await page.waitForSelector('[data-lbt]', { timeout: 8000 });
         ok('손익 화면에 “전략별 실제 성과” 표(전략·승률·손익비·보유 평가)와 매도 사유별 표가 있음', /전략별 실제 성과/.test(await page.textContent('#app, main, body')) && /볼린저 테스트/.test(await page.textContent('[data-lbt="seed-k-bb"]').then(() => page.textContent('body'))) && /목표 도달/.test(await page.textContent('body')));
         await page.waitForFunction(() => { const e = document.querySelector('[data-lbt="seed-k-bb"]'); return e && !/계산 중/.test(e.textContent); }, null, { timeout: 15000 });
@@ -554,7 +554,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
       { // 자동매매 준비(0단계): 신호 기록 → 손익 화면의 ‘신호 기록’ 카드, 매수 기록에 전략 설정 버전
         const sg = await page.evaluate(async () => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'), sv = S.strategies.find((x) => x.cfg);
           await A.sigLogRecord({ date: '2026-05-01', buys: [{ code: '003490', name: st.name, close: 100, sid: sv.id, qtyShown: 3 }, { code: '999999', name: '안 산 종목', close: 50, sid: sv.id, qtyShown: 2, uni: true }], sells: [] });
-          const lot = SM.addLot(st, { date: '2026-05-04', qty: 3, price: 102, strats: [{ id: sv.id, name: sv.name, ver: SM.cfgVer(sv.cfg) }] }, S.settings); A.save(); A.ui.view = 'pnl'; A.render();
+          const lot = SM.addLot(st, { date: '2026-05-04', qty: 3, price: 102, strats: [{ id: sv.id, name: sv.name, ver: SM.cfgVer(sv.cfg) }] }, S.settings); A.save(); A.ui.view = 'pnl'; A.ui.pnlTab = 'strat'; A.render();
           const d = S.sigLog.days['2026-05-01']; return { n: d && d.b.length, ver: d && d.b[0][4], cv: !!S.cfgVers[SM.cfgVer(sv.cfg)], lot: lot.id };
         });
         ok('신호 기록: 그날의 매수 신호가 전략 설정 버전과 함께 날짜별로 저장되고 설정 사본도 보관됨', sg.n === 2 && /^[0-9a-f]{8}$/.test(sg.ver) && sg.cv, sg);
@@ -567,7 +567,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.evaluate((id) => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'); st.lots = st.lots.filter((l) => l.id !== id); S.sigLog = { days: {} }; A.save(); A.ui.view = 'backtest'; A.render(); }, sg.lot);
       }
       { // 1단계 자동 가상매매: 계좌 만들기 → 시작일 종가로 주문 → 과거 시작 계좌는 날마다 이어서 처리 · 비교 · 삭제
-        await page.evaluate(() => { const A = SM.app; A.ui.view = 'pnl'; A.render(); });
+        await page.evaluate(() => { const A = SM.app; A.ui.view = 'pnl'; A.ui.pnlTab = 'paper'; A.render(); });
         await page.waitForSelector('#paCard [data-act=paNewOpen]');
         await page.click('#paCard [data-act=paNewOpen]'); await page.waitForSelector('.modal [name=paSid]');
         const pre = await page.evaluate(() => document.querySelectorAll('.modal [name=paSid]:checked').length);
@@ -618,7 +618,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
             return { n, moved: S.paperAuto.accts.length === 0, ids: ix.ids, crit: A.paCrit() && A.paCrit().days, one: !!(one && one.id === 'paold1'), mainHas: main ? JSON.stringify(main.paperAuto || {}).includes('paold1') : 'none', back };
           });
           ok('별도 저장: 예전 본 자료 안 계좌를 한 번 옮기고(기준 포함) 본 자료에서는 지움, 새로 읽어도 남음', mg.n === 1 && mg.moved && mg.ids && mg.ids[0] === 'paold1' && mg.crit === 40 && mg.one && mg.mainHas === false && mg.back[0] === 'paold1', mg);
-          await page.evaluate(() => { SM.app.handlers.goCritReset(); SM.app.ui.view = 'pnl'; SM.app.render(); }); await page.waitForSelector('#paCard [data-act=paDel]');
+          await page.evaluate(() => { SM.app.handlers.goCritReset(); SM.app.ui.view = 'pnl'; SM.app.ui.pnlTab = 'paper'; SM.app.render(); }); await page.waitForSelector('#paCard [data-act=paDel]');
           await page.click('#paCard [data-act=paDel]'); await page.waitForTimeout(150);
           const del = await page.evaluate(() => ({ n: SM.app.paAccts().length, ls: localStorage.getItem('stockmgr.pa.paold1'), tomb: !!JSON.parse(localStorage.getItem('stockmgr.paper')).del.paold1 }));
           ok('별도 저장 계좌 삭제 → 기기 저장도 지우고 다른 기기용 삭제 표시를 남김', del.n === 0 && del.ls === null && del.tomb, del);
@@ -649,14 +649,14 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
             return { code: st.code, q, others: others.map((x) => x.code) }; });
           if (!prep) ok('계좌 대사 시험용 보유 종목', false);
           else {
-            await page.waitForSelector('#bkCard .bkprop'); const t1 = await page.textContent('#bkCard');
+            await page.evaluate(() => { SM.app.ui.view = 'pnl'; SM.app.ui.pnlTab = 'broker'; SM.app.render(); }); await page.waitForSelector('#bkCard .bkprop'); const t1 = await page.textContent('#bkCard');
             ok('손익 화면 ‘계좌 대사’ 카드: 차이 건수·모의·주문 가능 금액·수량 다름·증권사에만·기록 안 된 체결', /차이 \d+건/.test(t1) && /모의투자/.test(t1) && /1,234,567원/.test(t1) && /수량 다름/.test(t1) && /증권사에만 있음/.test(t1) && (await page.$$('#bkCard .bkprop')).length === 2, t1.slice(0, 300));
             await page.click(`#bkCard [data-act=bkRecord][data-key="2026-12-18|${prep.code}|B"]`); await page.waitForSelector('.modal [name=qty]');
             const pf = await page.evaluate(() => ({ d: document.querySelector('.modal [name=date]').value, q: document.querySelector('.modal [name=qty]').value, p: document.querySelector('.modal [name=price]').value, h: /증권사 체결 기록/.test(document.querySelector('.modal').textContent) }));
             ok('‘기록’ → 매수 창에 체결일·수량·체결가가 미리 채워짐', pf.d === '2026-12-18' && pf.q === '2' && pf.p.replace(/,/g, '') === '1000' && pf.h, pf);
             await page.click('.modal button[type=submit]'); await page.waitForTimeout(400);
             if (await page.$('#edRoot')) { await page.click('#edRoot [data-ed=close]'); await page.waitForTimeout(200); } /* 매수 사유 창이 열리면 닫음 */
-            const r2 = await page.evaluate((code) => { const A = SM.app; if (A.ui.view !== 'pnl') { A.ui.view = 'pnl'; A.render(); } const R = A.bkRecon(); return { row: (R.rows.find((r) => r.code === code) || {}).kind, props: R.props.map((p) => p.code) }; }, prep.code);
+            const r2 = await page.evaluate((code) => { const A = SM.app; if (A.ui.view !== 'pnl' || A.ui.pnlTab !== 'broker') { A.ui.view = 'pnl'; A.ui.pnlTab = 'broker'; A.render(); } const R = A.bkRecon(); return { row: (R.rows.find((r) => r.code === code) || {}).kind, props: R.props.map((p) => p.code) }; }, prep.code);
             ok('저장하면 그 종목은 수량 일치·제안에서 사라짐', ['ok', 'avg'].includes(r2.row) && !r2.props.includes(prep.code), r2);
             await page.waitForSelector('#bkCard [data-act=bkIgnore]'); await page.click('#bkCard [data-act=bkIgnore]'); await page.waitForTimeout(100);
             const r3 = await page.evaluate(() => ({ ign: SM.app.getState().brokerIgn.slice(), props: SM.app.bkRecon().props.length }));
@@ -1017,7 +1017,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.evaluate(() => { const A = SM.app; A.ui.view = 'backtest'; A.ui.bt.simTab = 'score'; A.render(); });
         await page.waitForSelector('#scoreCard', { timeout: 20000 }); await page.waitForFunction(() => /기록 시작|아직 기록이 없습니다/.test((document.getElementById('scoreCard') || {}).textContent || ''), null, { timeout: 20000 });
         ok('시뮬레이션 › 신호 성적표 탭: 기록 시작일·신호 수(또는 아직 기록 없음 안내)와 과거 기준선 설명이 있음', /신호 성적표/.test(await page.textContent('#scoreCard')) && /과거 기준선/.test(await page.textContent('#scoreCard')));
-        await page.evaluate(() => { const A = SM.app, S = A.getState(); A.ui.bt.simTab = 'bt'; const st = S.stocks.find((x) => x.name === '기아'); const l = st.lots[0]; l.sig = { px: 24750, date: '2026-11-19', sid: 'seed-k-bb' }; A.save(); A.ui.view = 'pnl'; A.render(); });
+        await page.evaluate(() => { const A = SM.app, S = A.getState(); A.ui.bt.simTab = 'bt'; const st = S.stocks.find((x) => x.name === '기아'); const l = st.lots[0]; l.sig = { px: 24750, date: '2026-11-19', sid: 'seed-k-bb' }; A.save(); A.ui.view = 'pnl'; A.ui.pnlTab = 'strat'; A.render(); });
         const q = await page.textContent('main');
         ok('손익 탭 체결 품질: 신호 종가 24,750 대비 체결 25,000은 +1.01%로 계산됨', /체결 품질/.test(q) && /\+1\.01%/.test(q), q.slice(q.indexOf('체결 품질'), q.indexOf('체결 품질') + 120));
         await page.evaluate(() => { const A = SM.app, S = A.getState(); S.stocks = S.stocks.filter((x) => x.code !== '111111' && !(x.name === '기아')); A.ui.stockTab = 'held'; A.ui.view = 'home'; A.save(); });
@@ -1508,7 +1508,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.click('[data-act=divAdd]'); await page.fill('.modal [name=gross]', '10000'); await page.dispatchEvent('.modal [name=gross]', 'input'); ok('세후 8,460원 미리보기(세금 15.4% 자동)', /8,460/.test(await page.textContent('#divPrev')));
     await page.fill('.modal [name=date]', '2026-04-20'); await page.click('.modal button[type=submit]'); await page.waitForTimeout(250);
     ok('배당 목록·누적 표시', /누적 수령\(세후\) 8,460원/.test(await page.$eval('details[data-sec=div]', (e) => e.textContent)));
-    await go(page, 'pnl'); await page.waitForTimeout(150); ok('손익 화면에 배당 수령·실현손익+배당', (await page.$$eval('.cards.small .stat', (e) => e.map((x) => x.textContent))).some((x) => /배당 수령.*8,460원/.test(x)));
+    await go(page, 'pnl', { pnlTab: 'real' }); await page.waitForTimeout(150); ok('손익 화면에 배당 수령·실현손익+배당', (await page.$$eval('.cards.small .stat', (e) => e.map((x) => x.textContent))).some((x) => /배당 수령.*8,460원/.test(x)));
     ok('6) 오류 없음', errs.length === 0, errs); await ctx.close(); }
 
   /* 7) 수집 대상 반영(이슈 방식) */
@@ -1616,9 +1616,15 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.evaluate(() => SM.app.handlers.closeModal());
     const c1 = await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); const set = A.getState().settings; const lines = st.lots.map((l) => ({ lotId: l.id, qty: SM.lotRem(st, l) })); const c = SM.computeSale(st, lines, { price: 30000, date: '2026-12-10' }, set); SM.recordSale(st, c); A.save(); A.ui.stockTab = 'held'; A.ui.stockId = st.id; A.render(); return { closed: SM.isClosed(st), tab: A.ui.stockTab, seg: document.querySelector('.grpseg').textContent }; });
     ok('전량 매도하면 보유 목록에서 빠지고 ‘청산’ 탭으로 옮겨짐', c1.closed && c1.tab === 'sold' && /청산/.test(c1.seg), c1);
-    await page.evaluate(() => { SM.app.ui.view = 'pnl'; SM.app.render(); });
+    await page.evaluate(() => { SM.app.ui.view = 'pnl'; SM.app.ui.pnlTab = 'real'; SM.app.render(); });
     const p1 = await page.evaluate(() => ({ tot: !!document.querySelector('.sitem') && /종목별 종합 수익/.test(document.body.textContent), trade: /거래 내역/.test(document.body.textContent) && document.querySelectorAll('.trd').length >= 3, preset: document.querySelectorAll('.pnlpreset .chip').length }));
     ok('손익 화면: 기간 바로가기, 종목별 종합 수익, 일자별 거래 내역(매수·매도)이 나옴', p1.tot && p1.trade && p1.preset === 5, p1);
+    { const tabs = await page.evaluate(() => [...document.querySelectorAll('.pnltabs [data-act=pnlTab]')].map((b) => b.dataset.v + (b.classList.contains('on') ? '*' : '')).join());
+      ok('손익 탭 나누기: 실현*·평가·전략·가상 계좌·증권사, 실현 탭에는 평가 손익·가상 계좌 카드가 없음', tabs === 'real*,unrl,strat,paper,broker' && !(await page.$('#paCard')) && !/평가 손익/.test(await page.textContent('main h2 >> nth=0')), tabs);
+      await page.click('.pnltabs [data-v=unrl]'); ok('평가 탭: 보유 평가 손익만', /평가 손익/.test(await page.textContent('main')) && !(await page.$('.pnlpreset')));
+      await page.click('.pnltabs [data-v=paper]'); await page.waitForSelector('#paCard'); ok('가상 계좌 탭: 자동 가상 계좌 카드, 고른 탭은 기기에 기억', await page.evaluate(() => localStorage.getItem('stockmgr.pnlTab') === 'paper' && !document.querySelector('.pnlpreset')));
+      await page.click('.pnltabs [data-v=strat]'); ok('전략 탭: 체결 품질·신호 기록', /체결 품질/.test(await page.textContent('main')) && !!(await page.$('#sigLogCard')));
+      await page.click('.pnltabs [data-v=real]'); }
     ok('12) 오류 없음', errs.length === 0, errs); await ctx.close(); }
 
   /* 13) 종목별 자료 업데이트 버튼: 시세 서버에 그 종목 코드만 수집 요청 */

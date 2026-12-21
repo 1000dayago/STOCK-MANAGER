@@ -215,7 +215,7 @@
       ${fl.length ? `<div class="pafl">${fl.map(({ f, a }) => `<div class="pafr"><span class="muted">${esc(String(f.d).slice(2).replace(/-/g, '.'))}</span><b class="${f.side === 'B' ? 'upc' : 'downc'}">${f.side === 'B' ? '매수' : '매도'}</b><span>${fmt(f.qty)}주 @${fmt(f.px)}</span>${f.side === 'S' && f.pnl != null ? `<span class="${cls(f.pnl)}">${f.pnl > 0 ? '+' : ''}${fmt(f.pnl)}</span>` : '<span></span>'}<small class="muted">${esc(nick(a.name))}</small></div>`).join('')}</div>` : ''}
       <p class="hint keep">줄을 누르면 손익 › 가상 계좌의 그 계좌로 갑니다. 평가는 이 종목 현재가 기준(수수료 포함 평단 대비).</p></section>`;
   };
-  A.handlers.paGoAcct = (el) => { const id = el.dataset.id; A.ui.view = 'pnl'; A.render(); setTimeout(() => A.handlers.paJump({ dataset: { id } }), 60); };
+  A.handlers.paGoAcct = (el) => { const id = el.dataset.id; A.pnlGo('paper'); setTimeout(() => A.handlers.paJump({ dataset: { id } }), 60); };
   A.changeHandlers.manualPaperTog = (el) => { const S = A.getState(); S.settings.manualPaper = !!el.checked; A.save(); toast(el.checked ? '종목 화면에 수동 가상 매매를 보입니다' : '수동 가상 매매를 숨겼습니다(기록은 그대로)'); };
   const manualBox = () => {
     const S = A.getState(), ms = S.stocks.filter(A.hasManualPaper), on = A.manualPaperOn();
