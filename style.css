@@ -2221,3 +2221,11 @@ body.pxopen .pxtog { transform: rotate(180deg); }
 .mktline .mkexp { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
 .paempty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 6px 0 10px; }
 .fdoos { font-size: 11px; }
+
+/* v1.198 비교표 ‘중복’: 배경 없는 작은 글자(수익률 칸과 붙지 않게) */
+.pctab .pcname { padding-right: 10px; }
+.pctab .pcn { display: flex; align-items: center; gap: 4px; width: 160px; } /* 번호 · 이름(넘치면 …) · 중복 표시는 줄지 않음 */
+.pctab .pcnm { min-width: 0; overflow: hidden; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; word-break: keep-all; }
+.pctab .pcn > b, .pctab .pcdup { flex-shrink: 0; }
+@media (max-width: 560px) { .pctab .pcn { width: 140px; } }
+.pctab .pcdup { display: inline-block; font-size: 10.5px; font-weight: 600; color: var(--warn, #c77700); white-space: nowrap; letter-spacing: -0.2px; }
