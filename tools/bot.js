@@ -130,7 +130,7 @@ async function runPlan(ctx) {
   if (bot.halt) { bot.status = 'halt'; bot.msg = bot.halt.reason; return out; }
   const pl = makePlan(bot, ctl, univ, names, bal.cash && bal.cash.d2, settings, ctx.at);
   if (!pl.date) { bot.status = 'warn'; bot.msg = '시세 자료를 읽지 못함'; return out; }
-  if (bot.plan && bot.plan.date === pl.date) { bot.status = 'ok'; bot.msg = '같은 기준일 계획 유지(새 시세 없음)'; return out; } // 아침 보완 수집 등 — 승인 상태를 지우지 않음
+  if (bot.plan && bot.plan.date >= pl.date) { bot.status = 'ok'; bot.msg = '같은 기준일 계획 유지(새 시세 없음)'; return out; } // 아침 보완 수집 등 — 승인 상태를 지우지 않음
   bot.plan = { date: pl.date, at: Date.now(), mode: ctl.mode, orders: pl.orders, miss: pl.miss, done: '' };
   bot.status = 'ok'; bot.msg = pl.miss.length ? `보유 ${pl.miss.length}종목은 시세가 없어 매도 신호를 보지 못함` : ''; out.newPlan = true;
   return out;

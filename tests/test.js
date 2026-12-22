@@ -596,6 +596,18 @@ t('수집 확정 시각: 18:00 전 수집분은 그날을 확정하지 않음(�
   const B = require('../tools/bot.js'), ctl = B.ctlOf({ strats: [{ sid: 's', cfg: SM.blankCfg() }] }); assert.equal(B.makePlan(B.newBot(), ctl, U, new Map(), 0, {}, '2026-12-16T07:30:00Z').date, days[1]);
   const none = N.runOnce(st, null, U, new Map(), o('2026-12-01T10:00:00Z')); assert.equal(none.doSend === true && !none.plan.date, false);
 });
+t('수급 확정: 그날 수급이 들어오기 전에는 확정하지 않음, 80% 기준, 다음 날 아침엔 그대로 확정, 지난 날짜를 다시 알리지 않음', () => {
+  const N = require('../tools/notify.js'), B = require('../tools/bot.js'), days = ['2026-12-18', '2026-12-21', '2026-12-22'], mk = (last) => ({ d: days.slice(), o: [1, 1, 1], h: [1, 1, 1], l: [1, 1, 1], c: [100, 100, 100], v: [9, 9, 9], hasVol: true, frgn: [1, 1, last], inst: [1, 1, last], indiv: [1, 1, last] });
+  const uni = (k) => new Map(Array.from({ length: 10 }, (_, i) => ['S' + i, mk(i < k ? 5 : null)])), E = '2026-12-22T10:06:15Z', L = '2026-12-22T12:06:00Z';
+  assert.equal(SM.paSettled(uni(0), E), days[1]); assert.equal(SM.paSettled(uni(10), L), days[2]); assert.equal(SM.paSettled(uni(7), L), days[1]); assert.equal(SM.paSettled(uni(8), L), days[2]);
+  assert.equal(SM.paSettled(uni(0), '2026-12-22T20:59:00Z'), days[1]); assert.equal(SM.paSettled(uni(0), '2026-12-22T23:05:00Z'), days[2]); // 다음 날 06:00 뒤
+  assert.equal(SM.paSettled(uni(10), '2026-12-22T07:00:00Z'), days[1]); // 순매수 0도 값으로 봄
+  const z = uni(10); for (const d of z.values()) d.frgn[2] = 0; assert.equal(SM.paSettled(z, L), days[2]);
+  const st = SM.newState(), a = SM.paNew({ id: 'p', sid: 's', cfg: SM.blankCfg(), start: days[0] }), r1 = N.runOnce(st, { sent: { date: days[0], ok: true } }, uni(0), new Map(), { paper: [a], at: E });
+  assert.equal(r1.plan.date, days[1]); assert.equal(r1.paOut[0].last, days[1]); const r2 = N.runOnce(st, { sent: { date: days[1], ok: true } }, uni(10), new Map(), { paper: r1.paOut, at: L }); assert.ok(r2.doSend); assert.equal(r2.paOut[0].last, days[2]);
+  assert.equal(N.runOnce(st, { sent: { date: days[2], ok: true } }, uni(0), new Map(), { at: E }).doSend, false); assert.equal(N.runOnce(st, null, uni(0), new Map(), { paper: r2.paOut, at: E }).paOut.length, 0);
+  const ctl = B.ctlOf({ strats: [{ sid: 's', cfg: SM.blankCfg() }] }); assert.equal(B.makePlan(B.newBot(), ctl, uni(0), new Map(), 0, {}, E).date, days[1]);
+});
 t('실전 전환 점검표(paCheck): 기간·횟수·기대값·승률·손익비 우위·MDD·백테스트 차이·코스피 대비, 기준 바꾸기', () => {
   const days = Array.from({ length: 70 }, (_, i) => new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString().slice(0, 10));
   const a = SM.paNew({ sid: 's', name: '시험', cfg: SM.blankCfg(), start: days[0], cash: 1e7, per: 2e6, slip: 0 });
@@ -730,17 +742,17 @@ t('신호 다음 날 과거 통계: 신호일마다 갭·다음 날 시가→종
   assert.ok(sm.r1.p10 != null && sm.r1.up >= 0 && sm.r1.up <= 1); assert.equal(SM.summarizeForward([]).n, 0);
   const trig = Object.assign({}, cfg, { entries: { mode: 'AND', conds: [{ type: 'volBreak', k: 0.5 }] } }); assert.deepEqual(SM.forwardEvents(data, trig), []); // 장중 돌파 규칙은 제외
 });
-t('수집 지연 판정: 평일 19:00 수집이 20:30까지 안 됐으면 지연, 휴일은 실행 시각만 갱신되면 정상, 주말·마감 전은 기대하지 않음, 지금 수집 이슈 주소', () => {
+t('수집 지연 판정: 평일 21:00 수집이 22:30까지 안 됐으면 지연, 휴일은 실행 시각만 갱신되면 정상, 주말·마감 전은 기대하지 않음, 지금 수집 이슈 주소', () => {
   const kst = (y, mo, d, h, mi) => Date.UTC(y, mo - 1, d, h, mi) - 9 * 3600000; // KST 시각 → 실제 시각(ms)
   const iso = (ms) => new Date(ms).toISOString();
-  // 2026-11-26(목) 저녁 7시에 수집됨 → 2026-11-27(금) 낮에는 정상, 금요일 저녁 20:30 이후에도 금요일 수집이 없으면 지연
-  assert.equal(SM.data.collectLate(iso(kst(2026, 11, 26, 19, 5)), kst(2026, 11, 27, 12, 0)).late, false);
-  assert.equal(SM.data.collectLate(iso(kst(2026, 11, 26, 19, 5)), kst(2026, 11, 27, 20, 0)).late, false); // 마감(20:30) 전
-  const l = SM.data.collectLate(iso(kst(2026, 11, 26, 19, 5)), kst(2026, 11, 27, 21, 0)); assert.equal(l.late, true); assert.ok(l.hours >= 25);
-  assert.equal(SM.data.collectLate(iso(kst(2026, 11, 27, 19, 10)), kst(2026, 11, 27, 21, 0)).late, false); // 제때 수집됨
-  assert.equal(SM.data.collectLate(iso(kst(2026, 11, 27, 19, 10)), kst(2026, 11, 28, 15, 0)).late, false); // 토요일: 기대 없음(금요일 수집이면 정상)
-  assert.equal(SM.data.collectLate(iso(kst(2026, 11, 27, 19, 10)), kst(2026, 11, 30, 12, 0)).late, false); // 월요일 낮: 금요일 수집이면 정상
-  assert.equal(SM.data.collectLate(iso(kst(2026, 11, 27, 19, 10)), kst(2026, 11, 30, 21, 0)).late, true); // 월요일 저녁 수집이 없으면 지연
+  // 2026-11-26(목) 밤 9시에 수집됨 → 2026-11-27(금) 낮에는 정상, 금요일 밤 22:30 이후에도 금요일 수집이 없으면 지연
+  assert.equal(SM.data.collectLate(iso(kst(2026, 11, 26, 21, 5)), kst(2026, 11, 27, 12, 0)).late, false);
+  assert.equal(SM.data.collectLate(iso(kst(2026, 11, 26, 21, 5)), kst(2026, 11, 27, 22, 0)).late, false); // 마감(22:30) 전
+  const l = SM.data.collectLate(iso(kst(2026, 11, 26, 21, 5)), kst(2026, 11, 27, 23, 0)); assert.equal(l.late, true); assert.ok(l.hours >= 25);
+  assert.equal(SM.data.collectLate(iso(kst(2026, 11, 27, 21, 10)), kst(2026, 11, 27, 23, 0)).late, false); // 제때 수집됨
+  assert.equal(SM.data.collectLate(iso(kst(2026, 11, 27, 21, 10)), kst(2026, 11, 28, 15, 0)).late, false); // 토요일: 기대 없음(금요일 수집이면 정상)
+  assert.equal(SM.data.collectLate(iso(kst(2026, 11, 27, 21, 10)), kst(2026, 11, 30, 12, 0)).late, false); // 월요일 낮: 금요일 수집이면 정상
+  assert.equal(SM.data.collectLate(iso(kst(2026, 11, 27, 21, 10)), kst(2026, 11, 30, 23, 0)).late, true); // 월요일 저녁 수집이 없으면 지연
   assert.equal(SM.data.collectLate('x', Date.now()).late, false);
   SM.data.repo = () => ({ base: 'https://github.com/o/r', editWatch: 'x' }); // 저장소 주소 지정
   const u = SM.data.issueUrl('{"stocks":[]}', { now: true }), u2 = SM.data.issueUrl('{"stocks":[]}');
@@ -760,10 +772,10 @@ t('실시간 현재가: 주소 정리(https만), 응답 한 건 반영·더 최�
   assert.ok(SM.applyAutoPrice(st, 191100, '2026-11-30')); assert.equal(st.priceSrc, 'auto'); // 같은 날 공식 종가가 오면 실시간 값을 대체
   SM.setPrice(st, 123); assert.equal(st.priceSrc, 'manual'); assert.equal(st.priceTime, '');
 });
-t('오늘 종가가 저장소에 있어야 하는 날짜: 평일 20:30 이후면 그날, 이전·주말은 직전 평일', () => {
+t('오늘 종가가 저장소에 있어야 하는 날짜: 평일 22:30 이후면 그날, 이전·주말은 직전 평일', () => {
   const kst = (y, mo, d, h, mi) => Date.UTC(y, mo - 1, d, h, mi) - 9 * 3600000;
-  assert.equal(SM.data.expectedClose(kst(2026, 11, 30, 21, 0)), '2026-11-30'); // 월 저녁
-  assert.equal(SM.data.expectedClose(kst(2026, 11, 30, 20, 0)), '2026-11-27'); // 월 20:30 전 → 직전 금
+  assert.equal(SM.data.expectedClose(kst(2026, 11, 30, 23, 0)), '2026-11-30'); // 월 저녁
+  assert.equal(SM.data.expectedClose(kst(2026, 11, 30, 22, 0)), '2026-11-27'); // 월 22:30 전 → 직전 금
   assert.equal(SM.data.expectedClose(kst(2026, 11, 30, 9, 0)), '2026-11-27');
   assert.equal(SM.data.expectedClose(kst(2026, 11, 28, 15, 0)), '2026-11-27'); // 토
   assert.equal(SM.data.expectedClose(kst(2026, 11, 29, 23, 0)), '2026-11-27'); // 일

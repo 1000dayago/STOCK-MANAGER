@@ -231,10 +231,10 @@
   };
   D.expectedClose = (nowMs) => {
     const now = nowMs == null ? Date.now() : nowMs, H = 3600000; let day = Date.UTC(new Date(now + 9 * H).getUTCFullYear(), new Date(now + 9 * H).getUTCMonth(), new Date(now + 9 * H).getUTCDate());
-    for (let k = 0; k < 8; k++, day -= 24 * H) { const dow = new Date(day).getUTCDay(); if (dow === 0 || dow === 6) continue; if (day + 20.5 * H - 9 * H > now) continue; return new Date(day).toISOString().slice(0, 10); }
+    for (let k = 0; k < 8; k++, day -= 24 * H) { const dow = new Date(day).getUTCDay(); if (dow === 0 || dow === 6) continue; if (day + 22.5 * H - 9 * H > now) continue; return new Date(day).toISOString().slice(0, 10); }
     return '';
   };
-  // 자동 수집이 늦어졌는지: 평일 저녁 7시(한국시간) 수집이 20:30까지는 끝났어야 하는데 마지막 수집 시각(status.updatedAt)이 그보다 이전이면 지연.
+  // 자동 수집이 늦어졌는지: 평일 밤 9시(한국시간) 수집이 22:30까지는 끝났어야 하는데 마지막 수집 시각(status.updatedAt)이 그보다 이전이면 지연.
   // 휴일에도 수집은 실행되어 updatedAt이 갱신되므로 휴일 때문에 잘못 경고하지 않음. 주말은 기대하지 않음.
   D.collectLate = (updatedAt, nowMs) => {
     const up = Date.parse(updatedAt); if (!Number.isFinite(up)) return { late: false };
@@ -242,7 +242,7 @@
     let day = Date.UTC(kst(now).getUTCFullYear(), kst(now).getUTCMonth(), kst(now).getUTCDate()); // KST 오늘 0시(를 UTC 숫자로)
     for (let k = 0; k < 8; k++, day -= 24 * H) {
       const dow = new Date(day).getUTCDay(); if (dow === 0 || dow === 6) continue;
-      const deadline = day + 20.5 * H - 9 * H, runAt = day + 19 * H - 9 * H; // 해당 KST 날짜 20:30(마감)과 19:00(예약 시각)을 실제 시각으로
+      const deadline = day + 22.5 * H - 9 * H, runAt = day + (20 + 40 / 60) * H - 9 * H; // 해당 KST 날짜 22:30(마감)과 20:40(그날 수급이 올라오는 때)을 실제 시각으로
       if (deadline > now) continue; // 오늘 마감 전이면 어제로
       return { late: up < runAt, hours: Math.max(0, Math.round((now - up) / H)), expectedRun: new Date(runAt).toISOString() };
     }

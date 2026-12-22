@@ -60,12 +60,19 @@
     const ls = [...univ.values()].map((d) => d && d.d && d.d[d.d.length - 1]).filter(Boolean).sort(); if (!ls.length) return '';
     return ls[Math.floor((ls.length - 1) * 0.2)];
   }
-  // 확정된 마지막 날: end일 18:00(수급 확정) 뒤에 한 전체 수집이 아니면 그 전 거래일까지만(처리한 날은 고치지 않으므로 잠정 수급으로 확정하지 않음). at = 마지막 전체 수집 시각
+  // 그날 수급이 들어왔는지: 그날 시세가 있고 수급 열이 있는 종목의 80% 이상에 값이 있으면 true(수급 자료가 아예 없으면 판단하지 않고 true)
+  function flowIn(univ, D) {
+    let n = 0, k = 0; for (const d of univ.values()) { const f = d && (d.frgn || d.inst); if (!f) continue; const i = idxAt(d, D); if (i < 0) continue; n++; if (f[i] != null) k++; }
+    return !n || k >= n * 0.8;
+  }
+  // 확정된 마지막 날: 마지막 전체 수집(at)이 그날 18:00 뒤이고 그날 수급까지 들어온 날(처리한 날은 고치지 않으므로). 네이버 수급은 20:20~20:50 사이에 올라옴
+  // 다음 날 06:00 뒤 수집에도 수급이 없으면 더 기다리지 않고 확정(수급 자료가 끊겨도 알림·계좌가 멈추지 않게)
   function paSettled(univ, at) {
     let end = paEndDate(univ); const t = Date.parse(at || ''); if (!end || !Number.isFinite(t)) return end;
-    if (t >= Date.parse(end + 'T18:00:00+09:00')) return end;
+    const ok = (D) => { const z = Date.parse(D + 'T00:00:00+09:00'), H = 3600000; return t >= z + 30 * H || (t >= z + 18 * H && flowIn(univ, D)); };
+    if (ok(end)) return end;
     const cal = [...new Set([...univ.values()].flatMap((d) => ((d && d.d) || []).slice(-15)))].filter((x) => x < end).sort();
-    while (cal.length) { end = cal.pop(); if (t >= Date.parse(end + 'T18:00:00+09:00')) return end; } return '';
+    while (cal.length) { end = cal.pop(); if (ok(end)) return end; } return '';
   }
   // 계좌를 end 날짜까지 이어서 처리. univ: Map(code → {d,o,h,l,c,v}), names: Map(code → 이름)(선택). 처리한 날 수를 돌려줌
   function paStep(acct, univ, settings, opt) {

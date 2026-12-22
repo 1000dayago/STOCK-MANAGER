@@ -112,7 +112,7 @@ function runOnce(state, prev, univ, names, opt) {
     try { SM.paStep(a, univ, state.settings, { names, end: plan.date }); } catch (e) { continue; }
     paper[a.id] = a; sums.push({ name: a.name, sum: SM.paSummary(a, univ) });
   }
-  const sentBefore = prev.sent && prev.sent.date === plan.date && prev.sent.ok;
+  const sentBefore = prev.sent && prev.sent.date >= plan.date && prev.sent.ok; /* 이미 더 나중 날짜를 알렸으면 지난 날짜를 다시 보내지 않음 */
   const doSend = !!plan.date && (!sentBefore || !!opt.force);
   const text = messageOf(plan, sums);
   const doc = { v: 1, runAt: new Date().toISOString(), date: plan.date, sells: plan.sells, buys: plan.buys, stale: plan.stale, paper, sent: prev.sent || null, status: 'ok', msg: '' };

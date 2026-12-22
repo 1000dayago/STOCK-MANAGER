@@ -97,7 +97,7 @@
     await A.btRepoInit(); await A.btMarketLoad();
     const univ = new Map(), names = new Map();
     for (const w of A.btRepoList ? A.btRepoList() : []) { const c = await A.btRepoLoad(w.code, false, true).catch(() => null); if (c && c.data && c.data.o && c.data.c) { univ.set(w.code, c.data); names.set(w.code, w.name); } }
-    const st = SM.data && SM.data.status ? await SM.data.status().catch(() => null) : null; /* 마지막 전체 수집 시각: 18:00 전 수집분은 그날을 확정하지 않음 */
+    const st = SM.data && SM.data.status ? await SM.data.status().catch(() => null) : null; /* 마지막 전체 수집 시각: 그날 수급이 들어오기 전 수집분은 그날을 확정하지 않음 */
     return { univ, names, at: (st && (st.fullAt || st.updatedAt)) || '' };
   }
   // 서버 문서(2단계 알림이 남긴 users/{uid}/app/server). 로그인 안 했거나 없으면 null
