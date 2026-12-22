@@ -65,10 +65,10 @@ function loadUniverse(root) {
     const f = path.join(root, 'data/index', sym + '.csv'); if (!fs.existsSync(f)) continue;
     const t = SM.splitTable(fs.readFileSync(f, 'utf8')); if (t.error) continue; const r = SM.buildDataset(t, SM.analyzeTable(t).cols, { unit: 'shares', useAdj: false }); if (!r.error) SM.market[sym] = { d: r.data.d, c: r.data.c };
   }
-  const wl = JSON.parse(fs.readFileSync(path.join(root, 'data/watchlist.json'), 'utf8')).stocks || [], univ = new Map(), names = new Map();
+  const wl = JSON.parse(fs.readFileSync(path.join(root, 'data/watchlist.json'), 'utf8')).stocks || [], univ = new Map(), names = new Map(); require('./earn.js').loadInto(SM, path.join(root, 'data'));
   for (const w of wl) {
     const f = path.join(root, 'data/prices', w.code + '.csv'); if (!fs.existsSync(f)) continue;
-    try { const t = SM.splitTable(withFlow(fs.readFileSync(f, 'utf8'), path.join(root, 'data/flow', w.code + '.csv'))); if (t.error) continue; const r = SM.buildDataset(t, SM.analyzeTable(t).cols, { unit: 'shares', useAdj: false }); if (r.error || r.data.c.length < 2) continue; univ.set(w.code, r.data); names.set(w.code, w.name); } catch (e) { /* 건너뜀 */ }
+    try { const t = SM.splitTable(withFlow(fs.readFileSync(f, 'utf8'), path.join(root, 'data/flow', w.code + '.csv'))); if (t.error) continue; const r = SM.buildDataset(t, SM.analyzeTable(t).cols, { unit: 'shares', useAdj: false }); if (r.error || r.data.c.length < 2) continue; univ.set(w.code, SM.withEarn(r.data, w.code)); names.set(w.code, w.name); } catch (e) { /* 건너뜀 */ }
   }
   return { univ, names };
 }
@@ -79,7 +79,7 @@ function loadWide(root, base) {
   try { st = JSON.parse(fs.readFileSync(path.join(dir, 'status.json'), 'utf8')).stocks || {}; } catch (e) { return { univ: new Map(), names }; }
   for (const code of Object.keys(st).sort()) {
     if (univ.has(code)) continue; const f = path.join(dir, 'prices', code + '.csv'); if (!fs.existsSync(f)) continue;
-    try { const t = SM.splitTable(withFlow(fs.readFileSync(f, 'utf8'), path.join(dir, 'flow', code + '.csv'))); if (t.error) continue; const r = SM.buildDataset(t, SM.analyzeTable(t).cols, { unit: 'shares', useAdj: false }); if (r.error || r.data.c.length <= 60) continue; univ.set(code, r.data); names.set(code, st[code].name || code); } catch (e) { /* 건너뜀 */ }
+    try { const t = SM.splitTable(withFlow(fs.readFileSync(f, 'utf8'), path.join(dir, 'flow', code + '.csv'))); if (t.error) continue; const r = SM.buildDataset(t, SM.analyzeTable(t).cols, { unit: 'shares', useAdj: false }); if (r.error || r.data.c.length <= 60) continue; univ.set(code, SM.withEarn(r.data, code)); names.set(code, st[code].name || code); } catch (e) { /* 건너뜀 */ }
   }
   return { univ, names };
 }

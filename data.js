@@ -127,6 +127,7 @@
   D.uniFinOld = (c, force) => memo('ufinh' + c, () => get(`data/uni/finh/${c}.json`), force); // 과거 실적(2016년~), 없을 수 있음
   D.joinQuarters = (old, cur) => { const m = new Map(); for (const q of [].concat(old || [], cur || [])) if (q && q.ym) m.set(q.ym, q); return [...m.values()].sort((a, b) => (a.ym < b.ym ? -1 : 1)); }; // 같은 분기는 최근에 받은 쪽
   D.uniFlowCsv = (c, force) => memo('ufl' + c, () => get(`data/uni/flow/${c}.csv`, true), force);
+  D.earn = (force) => memo('earn', () => get('data/earn.json'), force); // 종목별 [공시일, 영업이익 증가율](tools/earn.js) — ‘영업이익 증가율’ 조건용
   D.cand = (force) => memo('cand', () => get('data/cand.json'), force);
   D.scorecard = (force) => memo('scorecard', () => get('data/scorecard-summary.json'), force); // 신호 성적표 요약(매일 GitHub Actions가 갱신)
   // 수집 대상이 아니면 다른 파일은 요청하지 않습니다(404 방지). 상태 파일에 성공으로 기록된 항목만 읽습니다.

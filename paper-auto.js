@@ -214,12 +214,12 @@
   // 반환 {date, sells:[{code,name,sname,qty,close,avg,why}], buys:[{code,name,close,n,strats:[이름], qty}], stale:[code]}
   /* 매수 후보 기준 전략(앱 홈·추천과 서버 텔레그램이 같이 씀)
      ids = 직접 고른 ‘내 전략’ → 없으면 내 종목에 연결·매수 기록에 쓰인 전략 → 그것도 없으면 검증 전략(core). 가상 계좌에서 시험 중인 전략은 자동으로 넣지 않음
-     검증 전략: 처음 보는 310종목 검증에서 연환산 40% 이상 · 이익 종목 60% 이상 · 앞 70%와 뒤 30% 구간 모두 25% 이상인 기본 전략(물타기 제외) */
+     검증 전략: 처음 보는 310종목 검증에서 연환산 40% 이상 · 이익 종목 60% 이상 · 앞 70%와 뒤 30% 구간 모두 25% 이상인 기본 전략(물타기·시험용 제외) */
   function usedStratIds(state) { const u = new Set(); for (const st of (state && state.stocks) || []) { (st.strats || []).forEach((q) => q.id && u.add(q.id)); (st.lots || []).forEach((l) => SM.lotStrats(l).forEach((x) => x.id && u.add(x.id))); } return u; }
   const okStrat = (q) => !!(q && q.cfg && q.folder !== SM.CAUTION_FOLDER && (q.cfg.market || 'KR') === 'KR');
   function coreStratIds(state, used) {
     used = used || usedStratIds(state); const hid = new Set(((state && state.settings) || {}).hiddenStrats || []);
-    return new Set(((state && state.strategies) || []).filter((q) => { if (!okStrat(q) || (hid.has(q.id) && !used.has(q.id))) return false; const id = String(q.id || '').replace(/^seed-/, ''), o = (SM.EX_OOS || {})[id]; return !!o && !/^mg-/.test(id) && o[0] >= 40 && o[1] >= 60 && o[3] >= 25 && o[4] >= 25; }).map((q) => q.id));
+    return new Set(((state && state.strategies) || []).filter((q) => { if (!okStrat(q) || (hid.has(q.id) && !used.has(q.id))) return false; const id = String(q.id || '').replace(/^seed-/, ''), o = (SM.EX_OOS || {})[id]; return !!o && !/^(mg|tx)-/.test(id) && o[0] >= 40 && o[1] >= 60 && o[3] >= 25 && o[4] >= 25; }).map((q) => q.id));
   }
   function myStratScope(state) {
     const used = usedStratIds(state), ok = new Set(((state && state.strategies) || []).filter(okStrat).map((q) => q.id)), man = ((state && state.settings) || {}).myStrats, manual = Array.isArray(man);

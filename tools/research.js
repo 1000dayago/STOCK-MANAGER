@@ -21,6 +21,7 @@ const ROOT = path.join(__dirname, '..'), DAY = 86400000;
 
 /* ---------- 자료 ---------- */
 function loadIndex(root) {
+  require('./earn.js').loadInto(SM, path.join(root || ROOT, 'data'));
   for (const sym of ['KOSPI', 'KOSDAQ']) {
     const f = path.join(root || ROOT, 'data/index', sym + '.csv'); if (!fs.existsSync(f)) continue;
     const t = SM.splitTable(fs.readFileSync(f, 'utf8')); if (t.error) continue; const r = SM.buildDataset(t, SM.analyzeTable(t).cols, { unit: 'shares', useAdj: false }); if (!r.error) SM.market[sym] = { d: r.data.d, c: r.data.c };
@@ -45,7 +46,7 @@ function loadStocks(opt = {}) {
     const pf = path.join(dir, 'prices', s.code + '.csv'); if (!fs.existsSync(pf)) continue;
     const ff = path.join(dir, 'flow', s.code + '.csv'), data = buildData(fs.readFileSync(pf, 'utf8'), fs.existsSync(ff) ? fs.readFileSync(ff, 'utf8') : '');
     if (!data || data.d.length < 250 || (opt.minYears && yearsOf(data) < opt.minYears)) continue;
-    out.push({ code: s.code, name: s.name, market: s.market || 'KR', data });
+    out.push({ code: s.code, name: s.name, market: s.market || 'KR', data: SM.withEarn(data, s.code) });
   }
   return out;
 }

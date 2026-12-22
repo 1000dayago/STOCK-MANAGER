@@ -8,7 +8,7 @@ const SM = require('../core.js'); require('../backtest.js');
 
 // stocks: [{code, name, csv}], 반환 { date, hits:[{code,name,close,qty,strategies:[이름...]}] } (겹친 전략 수 많은 순)
 function computeSignals(stocks, opt = {}) {
-  const ex = (opt.examples || SM.EXAMPLES.filter((e) => !SM.CAUTION_IDS.includes(e.id))).map((e) => ({ id: e.id, name: e.name, cfg: e.mk() })).filter((e) => (e.cfg.market || 'KR') === 'KR'); // 수급 조건 전략은 수급이 합쳐진 자료에서만 신호가 나고, 없으면 건너뜀(entrySignalsAt 오류 → continue)
+  const ex = (opt.examples || SM.EXAMPLES.filter((e) => !SM.CAUTION_IDS.includes(e.id) && !SM.TEST_IDS.includes(e.id))).map((e) => ({ id: e.id, name: e.name, cfg: e.mk() })).filter((e) => (e.cfg.market || 'KR') === 'KR'); // 수급 조건 전략은 수급이 합쳐진 자료에서만 신호가 나고, 없으면 건너뜀(entrySignalsAt 오류 → continue)
   const hits = []; let date = '';
   for (const s of stocks) {
     let data;

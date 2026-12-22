@@ -305,13 +305,14 @@ t('규칙별 수량: 규칙마다 수량이 다르고, 같은 날 여러 규칙�
   assert.deepEqual(SM.runBacktest(d, Object.assign({}, cfg, { rules: [Object.assign({}, cfg.rules[0], { minGap: 5 })] }), S).buys.map((b) => b.qty), [5, 20, 5]);
 });
 t('기본 제공 예시: 금액 단위·한도 500만, 볼린저 합친 고정은 두 묶음 OR, 모두 실행 가능', () => {
-  assert.equal(SM.EXAMPLES.length, 41);
+  assert.equal(SM.EXAMPLES.length, 42);
   for (const e of SM.EXAMPLES) { const c = e.mk(); assert.equal(c.qtyMode, 'amount'); assert.equal(c.qty, e.id === 'minervini' ? 1250000 : 500000); assert.equal(c.maxInvest, 5000000); assert(e.res && /한국전력/.test(e.res), e.id); }
   const m = SM.EXAMPLES.find((e) => e.id === 'k-bb-merge').mk(), ex = SM.exprOf(m.entries);
   assert.equal(ex.op, 'OR'); assert.equal(ex.items.length, 2); assert(ex.items.every((g) => g.op === 'AND' && g.items.length === 7)); assert.equal(m.rules.length, 0); // 두 묶음 모두 (조건 2개 + 종목·코스피 120일선 + 헤드앤숄더 제외 + 싼 자리) 포함
   assert.equal(SM.EXAMPLES.find((e) => e.id === 'k-bb').mk().rules[0].qty, 1500000);
   const c = [100, 98, 90, 91, 80, 81, 82, 83, 84, 85, 86], d = { d: [], o: c.slice(), h: c.slice(), l: c.slice(), c: c.slice(), v: c.map(() => 100), hasVol: true, hasHL: true }, dt = new Date('2025-03-03'); c.forEach(() => { d.d.push(dt.toISOString().slice(0, 10)); dt.setDate(dt.getDate() + 1); });
   const keepMkt = SM.market.KOSPI, keepKq = SM.market.KOSDAQ; SM.market.KOSPI = { d: d.d.slice(), c: c.slice() }; SM.market.KOSDAQ = { d: d.d.slice(), c: c.slice() }; // 시장 국면 필터가 있는 전략은 지수 자료가 필요
+  assert(/영업이익 자료/.test(SM.runBacktest(d, SM.EXAMPLES.find((e) => e.id === 'tx-dip').mk(), S).error || '')); d.earn = [['2025-01-02', 30]];
   for (const e of SM.EXAMPLES) { const cfg = e.mk(); if (SM.needsFlow(cfg)) { assert(/수급/.test(SM.runBacktest(d, cfg, S).error || ''), e.id + ' 수급 자료 없음 안내'); continue; } assert(!SM.runBacktest(d, cfg, S).error, e.id); } // 수급 조건이 있는 전략은 수급 자료가 있어야 실행됨
   SM.market.KOSPI = keepMkt; SM.market.KOSDAQ = keepKq;
 });
@@ -355,6 +356,25 @@ t('래리 윌리엄스 조건: 변동성 돌파는 돌파 가격에 체결·다�
   assert.deepEqual(SM.signalStats(d, { expr: { op: 'AND', items: [{ type: 'weekday', day: '1' }] } }).leaves[0].days, 2);
   // 고가·저가가 없는 데이터는 사전 오류
   assert(SM.runBacktest(Object.assign({}, d, { hasHL: false }), mk([{ type: 'volBreak', k: 0.5 }], [{ type: 'nextDay', at: 'open' }]), S0).error);
+});
+t('영업이익 증가율(opGrow): 공시 다음 거래일부터, 적자·모름·오래된 공시는 거짓, 흑자 전환은 통과, 자료 없는 종목은 오류', () => {
+  const E = require('../tools/earn.js'), q = (ym, op, filed) => ({ ym, op, filed });
+  assert.deepEqual(E.growthOf([q('2025-03', 100, '2025-05-15'), q('2026-03', 119, null), q('2026-03', 125, '2026-05-15'), q('2025-06', -5, '2025-08-14'), q('2026-06', 3, '2026-08-14'), q('2025-09', 10, '2025-11-14'), q('2026-09', 0, '2026-11-14'), q('2025-12', 7, null)]), [['2025-05-15', null], ['2025-08-14', -999], ['2025-11-14', null], ['2026-05-15', 25], ['2026-08-14', 999], ['2026-11-14', -999]]);
+  const days = []; for (let t = Date.UTC(2026, 4, 1); days.length < 400; t += 864e5) { const d = new Date(t), w = d.getUTCDay(); if (w && w < 6) days.push(d.toISOString().slice(0, 10)); }
+  const c = days.map((_, i) => 1000 + i), D = { d: days, o: c.slice(), h: c.slice(), l: c.slice(), c, v: c.map(() => 1000), hasHL: true, hasVol: true }, cfg = SM.blankCfg(); cfg.entries = { mode: 'AND', conds: [{ type: 'opGrow', v: 20 }] }; cfg.exits = { mode: 'OR', conds: [{ type: 'holdDays', n: 1 }] };
+  assert(/영업이익 자료가 없는/.test(SM.runBacktest(D, cfg, SM.DEFAULT_SETTINGS()).error || ''));
+  SM.earn = { X: [['2026-05-15', 25], ['2026-08-14', 999], ['2026-11-13', -999], ['2027-01-04', 19.9], ['2027-02-15', null], ['2027-03-15', 20]] }; assert.equal(SM.withEarn(Object.assign({}, D), 'Y').earn, undefined); const X = SM.withEarn(Object.assign({}, D), 'X'); SM.earn = null;
+  const on = (date) => SM.entrySignalsAt(X, cfg, days.indexOf(date)).length > 0;
+  assert.equal(on('2026-05-15'), false, '공시한 날은 아직 모름'); assert.equal(on('2026-05-18'), true); assert.equal(on('2026-08-17'), true, '흑자 전환'); assert.equal(on('2026-11-13'), true, '새 공시 당일은 이전 실적 기준'); assert.equal(on('2026-11-16'), false, '적자');
+  assert.equal(on('2027-01-05'), false, '19.9%'); assert.equal(on('2027-02-16'), false, '전년 자료 모름'); assert.equal(on('2027-03-16'), true); assert.equal(on('2027-09-30'), true, '199일'); assert.equal(on('2027-10-04'), false, '200일 넘게 새 공시 없음');
+  const sp = SM.adjustSplits(Object.assign({}, X, { c: X.c.map((v, i) => (i < 50 ? v * 5 : v)), o: X.o.map((v, i) => (i < 50 ? v * 5 : v)), h: X.h.map((v, i) => (i < 50 ? v * 5 : v)), l: X.l.map((v, i) => (i < 50 ? v * 5 : v)), v: X.v.map((v, i) => (i < 50 ? v : v * 5)) })); assert(sp.events.length === 1 && sp.data.earn === X.earn, '분할 보정 뒤에도 실적이 남음');
+});
+t('시험용 전략(tx-dip): 눌림 전략 + 영업이익 조건 하나만 다름, 기본 후보에서 빠짐', () => {
+  const g = (id) => SM.EXAMPLES.find((e) => e.id === id).mk(), en = (id) => SM.exprLeaves(SM.exprOf(g(id).entries)).filter((x) => x.type !== 'opGrow').map((x) => JSON.stringify(x)).sort(), a = g('nw-dip'), b = g('tx-dip');
+  assert.deepEqual(en('tx-dip'), en('nw-dip')); assert.deepEqual(SM.exprLeaves(SM.exprOf(b.exits)), SM.exprLeaves(SM.exprOf(a.exits))); assert.equal(SM.exprLeaves(SM.exprOf(b.entries)).filter((x) => x.type === 'opGrow').length, 1); for (const k of ['qty', 'maxLots', 'minGap', 'maxInvest', 'growth']) assert.equal(b[k], a[k]);
+  assert.deepEqual(SM.TEST_IDS, ['tx-dip']); const st = { strategies: ['nw-dip', 'tx-dip', 'k-bb'].map((id) => ({ id: 'seed-' + id, cfg: g(id) })), settings: {}, stocks: [] }, core = SM.coreStratIds(st); assert(core.has('seed-k-bb') && !core.has('seed-tx-dip'));
+  assert(SM.EX_OOS['tx-dip'] && SM.EX_FWD['tx-dip'] && SM.EX_ACC['tx-dip']); assert(/시험용/.test(SM.EXAMPLES.find((e) => e.id === 'tx-dip').note));
+  assert(require('fs').readFileSync(require('path').join(__dirname, '..', 'ui-bt.js'), 'utf8').includes("case 'opGrow': return"));
 });
 t('새 조건: 거래량 마름(volDry)·수급 강도(flowPct) — 값, 자료 없는 날, 한 줄 설명', () => {
   const N = 12, v = [100, 100, 100, 100, 100, 100, 100, 100, 40, 40, 40, 40], fr = v.map((x, i) => (i < 8 ? 0 : 4)), ins = v.map((x, i) => (i === 10 ? null : i < 8 ? 0 : 2)), p = v.map(() => 100);
