@@ -305,7 +305,7 @@ t('규칙별 수량: 규칙마다 수량이 다르고, 같은 날 여러 규칙�
   assert.deepEqual(SM.runBacktest(d, Object.assign({}, cfg, { rules: [Object.assign({}, cfg.rules[0], { minGap: 5 })] }), S).buys.map((b) => b.qty), [5, 20, 5]);
 });
 t('기본 제공 예시: 금액 단위·한도 500만, 볼린저 합친 고정은 두 묶음 OR, 모두 실행 가능', () => {
-  assert.equal(SM.EXAMPLES.length, 42);
+  assert.equal(SM.EXAMPLES.length, 43);
   for (const e of SM.EXAMPLES) { const c = e.mk(); assert.equal(c.qtyMode, 'amount'); assert.equal(c.qty, e.id === 'minervini' ? 1250000 : 500000); assert.equal(c.maxInvest, 5000000); assert(e.res && /한국전력/.test(e.res), e.id); }
   const m = SM.EXAMPLES.find((e) => e.id === 'k-bb-merge').mk(), ex = SM.exprOf(m.entries);
   assert.equal(ex.op, 'OR'); assert.equal(ex.items.length, 2); assert(ex.items.every((g) => g.op === 'AND' && g.items.length === 7)); assert.equal(m.rules.length, 0); // 두 묶음 모두 (조건 2개 + 종목·코스피 120일선 + 헤드앤숄더 제외 + 싼 자리) 포함
@@ -369,10 +369,15 @@ t('영업이익 증가율(opGrow): 공시 다음 거래일부터, 적자·모름
   assert.equal(on('2027-01-05'), false, '19.9%'); assert.equal(on('2027-02-16'), false, '전년 자료 모름'); assert.equal(on('2027-03-16'), true); assert.equal(on('2027-09-30'), true, '199일'); assert.equal(on('2027-10-04'), false, '200일 넘게 새 공시 없음');
   const sp = SM.adjustSplits(Object.assign({}, X, { c: X.c.map((v, i) => (i < 50 ? v * 5 : v)), o: X.o.map((v, i) => (i < 50 ? v * 5 : v)), h: X.h.map((v, i) => (i < 50 ? v * 5 : v)), l: X.l.map((v, i) => (i < 50 ? v * 5 : v)), v: X.v.map((v, i) => (i < 50 ? v : v * 5)) })); assert(sp.events.length === 1 && sp.data.earn === X.earn, '분할 보정 뒤에도 실적이 남음');
 });
+t('손해 복기판(tx-dip2): tx-dip에서 시장 조건만 코스피·코스닥 120일선으로 바뀜(두 지수가 모두 위일 때만), 기본 후보에서 빠지고 성적표가 있음', () => {
+  const g = (id) => SM.EXAMPLES.find((e) => e.id === id), L = (x) => SM.exprLeaves(SM.exprOf(x)), a = g('tx-dip').mk(), b = g('tx-dip2').mk(), rest = (c) => L(c.entries).filter((x) => x.type !== 'mkt').map((x) => JSON.stringify(x)).sort();
+  assert.deepEqual(rest(b), rest(a)); assert.deepEqual(L(b.exits), L(a.exits)); assert.deepEqual(L(b.entries).filter((x) => x.type === 'mkt').map((x) => [x.idx, x.n, x.dir]), [['KOSPI', 120, 'above'], ['KOSDAQ', 120, 'above']]); assert.equal(SM.exprOf(b.entries).op, 'AND'); for (const k of ['qty', 'maxLots', 'minGap', 'maxInvest', 'growth', 'cooldown']) assert.equal(b[k], a[k]);
+  const st = { strategies: [{ id: 'seed-tx-dip2', cfg: b }], settings: {}, stocks: [] }; assert(!SM.coreStratIds(st).has('seed-tx-dip2')); assert(SM.EX_OOS['tx-dip2'] && SM.EX_FWD['tx-dip2'] && SM.EX_ACC['tx-dip2'] && SM.EX_STATS['tx-dip2']); assert(/시험용/.test(g('tx-dip2').note) && !/@@/.test(g('tx-dip2').note));
+});
 t('시험용 전략(tx-dip): 눌림 전략 + 영업이익 조건 하나만 다름, 기본 후보에서 빠짐', () => {
   const g = (id) => SM.EXAMPLES.find((e) => e.id === id).mk(), en = (id) => SM.exprLeaves(SM.exprOf(g(id).entries)).filter((x) => x.type !== 'opGrow').map((x) => JSON.stringify(x)).sort(), a = g('nw-dip'), b = g('tx-dip');
   assert.deepEqual(en('tx-dip'), en('nw-dip')); assert.deepEqual(SM.exprLeaves(SM.exprOf(b.exits)), SM.exprLeaves(SM.exprOf(a.exits))); assert.equal(SM.exprLeaves(SM.exprOf(b.entries)).filter((x) => x.type === 'opGrow').length, 1); for (const k of ['qty', 'maxLots', 'minGap', 'maxInvest', 'growth']) assert.equal(b[k], a[k]);
-  assert.deepEqual(SM.TEST_IDS, ['tx-dip']); const st = { strategies: ['nw-dip', 'tx-dip', 'k-bb'].map((id) => ({ id: 'seed-' + id, cfg: g(id) })), settings: {}, stocks: [] }, core = SM.coreStratIds(st); assert(core.has('seed-k-bb') && !core.has('seed-tx-dip'));
+  assert.deepEqual(SM.TEST_IDS, ['tx-dip', 'tx-dip2']); const st = { strategies: ['nw-dip', 'tx-dip', 'k-bb'].map((id) => ({ id: 'seed-' + id, cfg: g(id) })), settings: {}, stocks: [] }, core = SM.coreStratIds(st); assert(core.has('seed-k-bb') && !core.has('seed-tx-dip'));
   assert(SM.EX_OOS['tx-dip'] && SM.EX_FWD['tx-dip'] && SM.EX_ACC['tx-dip']); assert(/시험용/.test(SM.EXAMPLES.find((e) => e.id === 'tx-dip').note));
   assert(require('fs').readFileSync(require('path').join(__dirname, '..', 'ui-bt.js'), 'utf8').includes("case 'opGrow': return"));
 });
