@@ -305,7 +305,7 @@ t('규칙별 수량: 규칙마다 수량이 다르고, 같은 날 여러 규칙�
   assert.deepEqual(SM.runBacktest(d, Object.assign({}, cfg, { rules: [Object.assign({}, cfg.rules[0], { minGap: 5 })] }), S).buys.map((b) => b.qty), [5, 20, 5]);
 });
 t('기본 제공 예시: 금액 단위·한도 500만, 볼린저 합친 고정은 두 묶음 OR, 모두 실행 가능', () => {
-  assert.equal(SM.EXAMPLES.length, 36);
+  assert.equal(SM.EXAMPLES.length, 41);
   for (const e of SM.EXAMPLES) { const c = e.mk(); assert.equal(c.qtyMode, 'amount'); assert.equal(c.qty, e.id === 'minervini' ? 1250000 : 500000); assert.equal(c.maxInvest, 5000000); assert(e.res && /한국전력/.test(e.res), e.id); }
   const m = SM.EXAMPLES.find((e) => e.id === 'k-bb-merge').mk(), ex = SM.exprOf(m.entries);
   assert.equal(ex.op, 'OR'); assert.equal(ex.items.length, 2); assert(ex.items.every((g) => g.op === 'AND' && g.items.length === 7)); assert.equal(m.rules.length, 0); // 두 묶음 모두 (조건 2개 + 종목·코스피 120일선 + 헤드앤숄더 제외 + 싼 자리) 포함
@@ -356,11 +356,27 @@ t('래리 윌리엄스 조건: 변동성 돌파는 돌파 가격에 체결·다�
   // 고가·저가가 없는 데이터는 사전 오류
   assert(SM.runBacktest(Object.assign({}, d, { hasHL: false }), mk([{ type: 'volBreak', k: 0.5 }], [{ type: 'nextDay', at: 'open' }]), S0).error);
 });
+t('새 조건: 거래량 마름(volDry)·수급 강도(flowPct) — 값, 자료 없는 날, 한 줄 설명', () => {
+  const N = 12, v = [100, 100, 100, 100, 100, 100, 100, 100, 40, 40, 40, 40], fr = v.map((x, i) => (i < 8 ? 0 : 4)), ins = v.map((x, i) => (i === 10 ? null : i < 8 ? 0 : 2)), p = v.map(() => 100);
+  const d = { d: v.map((_, i) => '2025-01-' + String(i + 1).padStart(2, '0')), o: p, h: p, l: p, c: p, v, frgn: fr, inst: ins, indiv: v.map(() => -6), hasVol: true, hasHL: true };
+  const at = (c, i) => SM.entrySignalsAt(d, { entries: { mode: 'AND', conds: [c] }, exits: { mode: 'OR', conds: [] }, rules: [] }, i).length > 0;
+  const dry = { type: 'volDry', s: 2, l: 6, x: 0.7 }; assert.equal(at(dry, 8), false, '2일 평균 70 ÷ 6일 평균 90 = 0.78'); assert.equal(at(dry, 9), true, '40 ÷ 80 = 0.5'); assert.equal(at(dry, 3), false, '6일치가 없으면 거짓');
+  const f = (who, i, o) => at(Object.assign({ type: 'flowPct', who, dir: 'buy', n: 2, v: 10 }, o || {}), i);
+  assert.equal(f('frgn', 9), true, '8주 ÷ 80주 = 10%'); assert.equal(f('frgn', 8), false, '4 ÷ 140'); assert.equal(f('inst', 9), false, '5%'); assert.equal(f('inst', 9, { v: 5 }), true); assert.equal(f('combo', 9, { v: 15 }), true);
+  assert.equal(f('inst', 11, { v: 1 }), false, '수급이 빈 날이 끼면 사지 않음'); assert.equal(f('both', 9, { v: 5 }), true); assert.equal(f('both', 9), false); assert.equal(f('indiv', 9, { dir: 'sell', v: 15 }), true); assert.equal(f('indiv', 9, { v: 1 }), false);
+  assert(SM.needsFlow({ entries: { mode: 'AND', conds: [{ type: 'flowPct' }] }, exits: { mode: 'OR', conds: [] } }));
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'ui-bt.js'), 'utf8'); for (const k of ['volDry', 'flowPct']) assert(src.includes(`case '${k}': return`), k + ' 설명');
+});
+t('새 전략 5개: 손절이 모두 있고 물타기 없이 한 번만 사며, 코스피 필터·계좌 시험값·비교 기준이 설명에 있음', () => {
+  for (const id of ['nw-brk', 'nw-lead', 'nw-dip', 'nw-dry', 'nw-flow']) { const e = SM.EXAMPLES.find((x) => x.id === id), c = e.mk(), en = SM.exprLeaves(SM.exprOf(c.entries)), ex = SM.exprLeaves(SM.exprOf(c.exits));
+    assert(ex.some((x) => x.type === 'avgPct' && x.dir === 'down'), id); assert.equal(c.maxLots, 1); assert(!SM.riskyAvgDown(c)); assert(en.some((x) => x.type === 'mkt' && x.dir === 'above'), id);
+    assert(SM.EX_OOS[id] && SM.EX_STATS[id] && SM.EX_FWD[id] && SM.EX_ACC[id]); assert(/계좌로 굴린 시험/.test(e.note) && /똑같이 사서 들고/.test(e.note) && !/낙폭 -/.test(e.note), e.note); }
+});
 t('기본 제공 전략 폴더: 매매법별 폴더 매핑이 모든 예시를 덮음(미분류 없음)', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'ui-bt.js'), 'utf8').replace(/SM\.CAUTION_FOLDER/g, "'" + SM.CAUTION_FOLDER + "'"), m = src.match(/const SEED_FOLDER = \{([^}]*)\}/); assert(m);
   const map = Object.fromEntries([...m[1].matchAll(/'?([\w-]+)'?:\s*'([^']+)'/g)].map((x) => [x[1], x[2]]));
   for (const e of SM.EXAMPLES) assert(map[e.id], e.id + ' 폴더 없음'); assert(map.mg);
-  assert.deepEqual([...new Set(Object.values(map))].sort(), ['과매도 반등 매매', '돌파 매매', '물타기(분할 매수)', '볼린저 매매', '비용 민감 (실전 비추천)', '상승장 매매', '수급 매매', '원칙 매매', '이격도 매매', '잦은 매매', '추세장 눌림 매매', '하락장 매매']);
+  assert.deepEqual([...new Set(Object.values(map))].sort(), ['과매도 반등 매매', '돌파 매매', '물타기(분할 매수)', '볼린저 매매', '비용 민감 (실전 비추천)', '상승장 매매', '수급 매매', '원칙 매매', '이격도 매매', '잦은 매매', '주도주 매매', '추세장 눌림 매매', '하락장 매매']);
   assert.equal(map.minervini, '돌파 매매'); assert(SM.CAUTION_IDS.every((id) => map[id] === SM.CAUTION_FOLDER)); assert.equal(SM.CAUTION_IDS.length, 5);
 });
 t('스윙 1주 전략: 손절 −5%·목표 +6%·5거래일 보유 청산, 한 번에 1회', () => {
