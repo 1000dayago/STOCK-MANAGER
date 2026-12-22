@@ -4,6 +4,7 @@
    - data/scorecard.json   : 기록(신호가 처음 난 날만 — 같은 전략·종목은 10일 안에 다시 나도 한 번만)
    - data/scorecard-summary.json : 전략별 채점 요약(앱이 읽음, 작음)
    채점: 신호 다음 거래일 시가(슬리피지 0.2% 불리하게)에 산 뒤 h거래일 뒤 종가의 수익률. 매도 전략은 반영하지 않은 ‘고정 기간 보유’ 기준이라 백테스트 수익률과 다릅니다(같은 조건에서 신호만 따로 확인하려는 것).
+   시장 비교(v1.211): 같은 날 전체 종목(약 350개)을 똑같이 산 평균(mkt)과의 차이(ex), 그 평균보다 나은 신호의 비율(beat), 신호가 난 날 수(days)도 함께 냄 — 시장이 올라서 번 것인지 가리려는 것.
    cand.js 가 호출합니다(node tools/cand.js). */
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -26,14 +27,16 @@ function record(sc, all) {
 // stocks: [{code, data}] 로 채점해 전략별 요약
 function summarize(sc, stocks) {
   const by = new Map(stocks.map((s) => [s.code, s.data])), per = {}, tot = {};
-  const add = (o, h, r) => { const k = 'h' + h; (o[k] = o[k] || { n: 0, w: 0, sum: 0 }); o[k].n++; if (r > 0) o[k].w++; o[k].sum += r; };
+  const add = (o, h, r, m, date) => { const k = 'h' + h, x = (o[k] = o[k] || { n: 0, w: 0, sum: 0, mk: 0, bt: 0, ds: new Set() }); x.n++; if (r > 0) x.w++; x.sum += r; x.mk += m; if (r > m) x.bt++; x.ds.add(date); };
+  const retOf = (d, i, h) => { const e = d.o[i + 1] * (1 + SLIP); return i + h < d.d.length && e > 0 && d.c[i + h] > 0 ? d.c[i + h] / e - 1 : null; };
+  const pos = new Map(), mc = new Map(), idx = (d, date) => { let m = pos.get(d); if (!m) pos.set(d, m = new Map(d.d.map((x, i) => [x, i]))); return m.has(date) ? m.get(date) : -1; };
+  const mktOf = (date, h) => { const k = date + h; if (!mc.has(k)) { let s = 0, n = 0; for (const { data } of stocks) { const i = idx(data, date), r = i < 0 ? null : retOf(data, i, h); if (r != null) { s += r; n++; } } mc.set(k, n ? s / n : null); } return mc.get(k); };
   let pending = 0;
   for (const [date, id, code] of sc.signals) {
-    const d = by.get(code); if (!d) continue; const i = d.d.indexOf(date); if (i < 0 || i + 1 >= d.d.length) { pending++; continue; }
-    const entry = d.o[i + 1] * (1 + SLIP); if (!(entry > 0)) continue;
-    for (const h of HORIZONS) { const j = i + h; if (j >= d.d.length) continue; const r = d.c[j] / entry - 1; add(per[id] = per[id] || {}, h, r); add(tot, h, r); }
+    const d = by.get(code); if (!d) continue; const i = idx(d, date); if (i < 0 || i + 1 >= d.d.length) { pending++; continue; }
+    for (const h of HORIZONS) { const r = retOf(d, i, h); if (r == null) continue; const m = mktOf(date, h); add(per[id] = per[id] || {}, h, r, m, date); add(tot, h, r, m, date); }
   }
-  const fin = (o) => { const out = {}; for (const k of Object.keys(o)) out[k] = { n: o[k].n, win: +(o[k].w / o[k].n).toFixed(4), avg: +(o[k].sum / o[k].n).toFixed(4) }; return out; };
+  const fin = (o) => { const out = {}; for (const k of Object.keys(o)) out[k] = { n: o[k].n, win: +(o[k].w / o[k].n).toFixed(4), avg: +(o[k].sum / o[k].n).toFixed(4), mkt: +(o[k].mk / o[k].n).toFixed(4), ex: +((o[k].sum - o[k].mk) / o[k].n).toFixed(4), beat: +(o[k].bt / o[k].n).toFixed(4), days: o[k].ds.size }; return out; };
   const strategies = {}; for (const id of Object.keys(per)) strategies[id] = fin(per[id]);
   return { v: 1, since: sc.since, updatedAt: new Date().toISOString(), signals: sc.signals.length, pending, total: fin(tot), strategies };
 }

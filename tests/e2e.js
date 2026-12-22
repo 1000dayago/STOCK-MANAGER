@@ -1078,6 +1078,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.evaluate(() => { const A = SM.app; A.ui.view = 'backtest'; A.ui.bt.simTab = 'score'; A.render(); });
         await page.waitForSelector('#scoreCard', { timeout: 20000 }); await page.waitForFunction(() => /기록 시작|아직 기록이 없습니다/.test((document.getElementById('scoreCard') || {}).textContent || ''), null, { timeout: 20000 });
         ok('시뮬레이션 › 신호 성적표 탭: 기록 시작일·신호 수(또는 아직 기록 없음 안내)와 과거 기준선 설명이 있음', /신호 성적표/.test(await page.textContent('#scoreCard')) && /과거 기준선/.test(await page.textContent('#scoreCard')));
+        ok('신호 성적표: 채점 결과가 있으면 시장 대비(같은 날 전체 종목과의 차이) 열이 숫자로 보임', await page.evaluate(() => { const c = document.getElementById('scoreCard'), t = c.querySelector('table'); return !t || (/시장 대비/.test(t.textContent) && /[+-]\d+\.\d%p/.test(t.textContent) && /같은 날 전체 종목/.test(c.textContent)); }));
         await page.evaluate(() => { const A = SM.app, S = A.getState(); A.ui.bt.simTab = 'bt'; const st = S.stocks.find((x) => x.name === '기아'); const l = st.lots[0]; l.sig = { px: 24750, date: '2026-11-19', sid: 'seed-k-bb' }; A.save(); A.ui.view = 'pnl'; A.ui.pnlTab = 'strat'; A.render(); });
         const q = await page.textContent('main');
         ok('손익 탭 체결 품질: 신호 종가 24,750 대비 체결 25,000은 +1.01%로 계산됨', /체결 품질/.test(q) && /\+1\.01%/.test(q), q.slice(q.indexOf('체결 품질'), q.indexOf('체결 품질') + 120));

@@ -40,6 +40,13 @@ t('신호 성적표: 같은 전략·종목은 10일 안에 한 번만 기록, �
   assert.equal(sum.strategies.x.h5.n, 2); assert.equal(sum.strategies.x.h20.n, 2);
   assert.ok(Math.abs(sum.strategies.y.h5.avg - +r0.toFixed(4)) < 1e-9, '다음 거래일 시가 + 슬리피지 기준'); assert.equal(sum.strategies.y.h5.win, 1);
   assert.equal(sum.strategies.z.h5.n, 1); assert.ok(!sum.strategies.z.h10, '10거래일이 아직 지나지 않은 신호는 채점하지 않음');
+  assert.equal(sum.strategies.x.h5.ex, 0, '종목이 하나뿐이면 시장과 같음'); assert.equal(sum.strategies.x.h5.beat, 0);
+});
+t('신호 성적표 시장 비교: 같은 날 전체 종목을 똑같이 산 평균과의 차이, 그날 거래가 없거나 기간이 안 찬 종목은 평균에서 뺌', () => {
+  const sc = require('../tools/scorecard.js'), d = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10)), mk = (r, a = 0, b = 12) => ({ d: d.slice(a, b), o: d.slice(a, b).map(() => 100), c: d.slice(a, b).map(() => 100 * (1 + r)) });
+  const st = [{ code: 'A', data: mk(0.1) }, { code: 'B', data: mk(-0.02) }, { code: 'C', data: mk(5, 3) }, { code: 'D', data: mk(5, 0, 4) }];
+  const q = sc.summarize({ since: d[0], signals: [[d[0], 'x', 'A', 1], [d[1], 'x', 'B', 1], [d[1], 'y', 'A', 1]] }, st), v = (r) => (1 + r) / 1.002 - 1, m = (v(0.1) + v(-0.02)) / 2, x = q.strategies.x.h5;
+  assert.equal(x.n, 2); assert.equal(x.days, 2); assert.equal(x.beat, 0.5); assert.equal(x.mkt, +m.toFixed(4)); assert.equal(x.ex, 0); assert.equal(q.strategies.y.h5.ex, +(v(0.1) - m).toFixed(4)); assert.equal(q.total.h5.n, 3); assert(!x.h20);
 });
 console.log(ok + ' passed');
 t('외국인·기관 순매수 순위 재료(tools/rank.js): 순매수 수량 × 그날 종가를 1·5·20거래일로 합산, 종가 없는 날은 제외', () => {
