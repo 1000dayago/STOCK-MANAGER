@@ -115,11 +115,11 @@
     if (busy || !accts().length) return; busy = true; err = ''; paint();
     try {
       await pSync(false).catch(() => 0); /* 서버·다른 기기가 더 처리한 계좌를 먼저 받음(1분에 한 번) */
-      const srv = await readSrv();
+      const srv = await readSrv(); /* 넓은 종목 계좌(wide)는 서버만 처리하므로 여기서는 받아 오기만 함 */
       const U = await univLoad(); lastU = U; if (!U.univ.size) { err = '자동 수집 데이터를 읽지 못했습니다'; return; }
       const S = A.getState(), list = accts(), end = SM.paEndDate(U.univ), mark = (a) => (a.last || '') + '|' + (a.upd || 0), before = new Map(list.map((a) => [a.id, mark(a)]));
       mergeServer(list, srv); /* 예전 방식 서버 기록(server 문서의 paper)도 더 멀리 처리됐으면 받아 이어 감 */
-      for (const a of list) SM.paStep(a, U.univ, S.settings, { end, names: U.names });
+      for (const a of list) if (!a.wide) SM.paStep(a, U.univ, S.settings, { end, names: U.names });
       const ch = list.filter((a) => before.get(a.id) !== mark(a)).map((a) => a.id); if (ch.length) pSave(ch);
     } catch (e) { err = e.message || String(e); } finally { busy = false; paint(); }
   };
@@ -144,12 +144,13 @@
   };
   A.handlers.goPaper = () => A.pnlGo('paper');
   function acctHtml(a) {
-    const S = A.getState(), sm = SM.paSummary(a, lastU && lastU.univ), sv = (S.strategies || []).find((x) => x.id === a.sid), changed = sv && sv.cfg && SM.cfgVer(sv.cfg) !== a.ver, c = cmp[a.id];
+    const S = A.getState(), sm = SM.paSummary(a, lastU && lastU.univ), sv = (S.strategies || []).find((x) => x.id === a.sid), changed = sv && sv.cfg && SM.cfgVer(sv.cfg) !== a.ver, c = cmp[a.id] || (a.wide && a.bt) || null;
     const warn = c && c.ret != null && sm.days >= 20 && sm.ret < c.ret - 0.05;
     const fills = (a.fills || []).slice(-15).reverse();
     return `<div class="paacct ${accts().length < 2 || openPa === a.id ? 'open' : ''}" data-pa="${esc(a.id)}">
       <div class="s1"><b>${esc(shortNm(a.name))}</b><span class="amt ${cls(sm.ret)}">${fmt(sm.equity)}원 <small>${pc(sm.ret, 2)}</small></span></div>
-      <div class="s2 chips"><span class="chip off">${esc(a.start)} 시작 · ${sm.days}일 처리${a.last ? ` (마지막 ${esc(a.last)})` : ''}</span><span class="chip off">최대 낙폭 ${pc(sm.mdd)}</span><span class="chip neu">매도 ${sm.sells}회 · 승률 ${sm.winRate == null ? '-' : Math.round(sm.winRate * 100) + '%'}</span><span class="chip off">보유 ${sm.pos.length}종목</span><span class="chip ${sm.pend.length ? 'warnc' : 'off'}">다음 거래일 주문 ${sm.pend.length}건</span>${sm.cancels ? `<span class="chip off" title="상한가 시작·거래정지·자금 부족 등">못 한 주문 ${sm.cancels}건</span>` : ''}</div>
+      <div class="s2 chips">${a.wide ? `<span class="chip neu">넓은 종목${a.un ? ' ' + a.un + '개' : ''} · 서버 계산</span>` : `<span class="chip off">자동 수집 종목${(a.rule || 1) < 2 ? ' · 이전 기준' : ''}</span>`}<span class="chip off">${esc(a.start)} 시작 · ${sm.days}일 처리${a.last ? ` (마지막 ${esc(a.last)})` : ''}</span><span class="chip off">최대 낙폭 ${pc(sm.mdd)}</span><span class="chip neu">매도 ${sm.sells}회 · 승률 ${sm.winRate == null ? '-' : Math.round(sm.winRate * 100) + '%'}</span><span class="chip off">보유 ${sm.pos.length}종목</span><span class="chip ${sm.pend.length ? 'warnc' : 'off'}">다음 거래일 주문 ${sm.pend.length}건</span>${sm.cancels ? `<span class="chip off" title="상한가 시작·거래정지·자금 부족 등">못 한 주문 ${sm.cancels}건</span>` : ''}${a.skipped > 0 ? `<span class="chip off">돈이 모자라 못 넣은 신호 ${fmt(a.skipped)}건</span>` : ''}</div>
+      ${a.wide && !a.last ? '<p class="hint keep">다음 자료 수집이 끝나면 서버가 첫날을 처리합니다. 앱을 열어 두지 않아도 됩니다.</p>' : ''}
       ${spark(a)}
       ${changed ? '<p class="hint keep">전략 설정이 바뀌었습니다. 이 계좌는 <b>시작할 때 설정 그대로</b> 검증합니다(새 설정은 새 계좌로).</p>' : ''}
       ${c ? `<p class="hint keep ${warn ? 'warn' : ''}">같은 기간 백테스트(같은 자금·종목당 한도): <b class="${cls(c.ret)}">${pc(c.ret, 2)}</b> · 가상 계좌 <b class="${cls(sm.ret)}">${pc(sm.ret, 2)}</b>${warn ? ' — <b>백테스트보다 5%p 넘게 나쁨: 과최적화를 의심해 보세요</b>' : sm.days < 20 ? ' (20일 이상 쌓여야 비교가 의미 있음)' : ''}</p>` : ''}
@@ -157,9 +158,9 @@
       <details class="perfbox"><summary>보유·주문·체결 기록</summary>
         ${sm.pos.length ? `<div class="tablewrap"><table class="cytab patab"><thead><tr><th>보유</th><th>수량</th><th>평단</th><th>종가</th><th>수익</th><th>매수일</th></tr></thead><tbody>${sm.pos.map((p) => `<tr><td>${esc(p.name)}</td><td>${fmt(p.qty)}</td><td>${fmt(p.avg)}</td><td>${p.close ? fmt(p.close) : '-'}</td><td class="${cls(p.ret)}">${pc(p.ret)}</td><td>${esc(p.since || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">보유 없음</p>'}
         ${sm.pend.length ? `<p><b>다음 거래일 시가 주문</b> ${sm.pend.map((o) => `<span class="chip ${o.side === 'B' ? 'up' : 'down'}">${o.side === 'B' ? '매수' : '매도'} ${esc(o.name || o.code)} ${fmt(o.qty)}주</span>`).join(' ')}</p>` : ''}
-        ${fills.length ? `<div class="tablewrap"><table class="cytab patab"><thead><tr><th>날짜</th><th>종목</th><th>구분</th><th>수량</th><th>체결가</th><th>손익</th><th>사유</th></tr></thead><tbody>${fills.map((f) => `<tr class="${f.st === 'cancel' ? 'muted' : ''}"><td>${esc(String(f.d).slice(2))}</td><td>${esc(f.name || f.code)}</td><td>${f.side === 'B' ? '매수' : '매도'}${f.st === 'cancel' ? ' ✕' : ''}</td><td>${fmt(f.qty)}</td><td>${f.px ? fmt(f.px) : '-'}</td><td class="${cls(f.pnl)}">${f.pnl != null ? fmt(f.pnl) + ` <small>${pc(f.ret)}</small>` : ''}</td><td><small>${esc(f.st === 'cancel' ? f.note : (f.why || '') + (f.note ? ' · ' + f.note : ''))}</small></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">아직 체결이 없습니다. 시작일 종가로 만든 주문은 다음 거래일 시세가 수집된 뒤 체결됩니다.</p>'}
+        ${fills.length ? `<div class="tablewrap"><table class="cytab patab"><thead><tr><th>날짜</th><th>종목</th><th>구분</th><th>수량</th><th>체결가</th><th>손익</th><th>사유</th></tr></thead><tbody>${fills.map((f) => `<tr class="${f.st === 'cancel' ? 'muted' : ''}"><td>${esc(String(f.d).slice(2))}</td><td>${esc(f.name || f.code)}</td><td>${f.st === 'split' ? '분할' : f.side === 'B' ? '매수' : '매도'}${f.st === 'cancel' ? ' ✕' : ''}</td><td>${fmt(f.qty)}</td><td>${f.px ? fmt(f.px) : '-'}</td><td class="${cls(f.pnl)}">${f.pnl != null ? fmt(f.pnl) + ` <small>${pc(f.ret)}</small>` : ''}</td><td><small>${esc(f.st !== 'ok' ? f.note : (f.why || '') + (f.note ? ' · ' + f.note : ''))}</small></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">아직 체결이 없습니다. 시작일 종가로 만든 주문은 다음 거래일 시세가 수집된 뒤 체결됩니다.</p>'}
       </details>
-      <div class="btns"><button type="button" class="btn sm" data-act="paCompare" data-id="${esc(a.id)}">같은 기간 백테스트와 비교</button><button type="button" class="btn sm danger" data-act="paDel" data-id="${esc(a.id)}">계좌 삭제</button></div></div>`;
+      <div class="btns">${a.wide ? '' : `<button type="button" class="btn sm" data-act="paCompare" data-id="${esc(a.id)}">같은 기간 백테스트와 비교</button>`}<button type="button" class="btn sm danger" data-act="paDel" data-id="${esc(a.id)}">계좌 삭제</button></div></div>`;
   }
   // ── 실전 전환 점검표 ──
   const crit = () => { accts(); return SM.goCrit(P.crit); };
@@ -190,7 +191,7 @@
   let cmpSort = { k: 'ret', d: -1 };
   const nick = (n) => { const t = shortNm(n).split(' → ')[0].split(' — ')[0].replace(/\s*\(.*$/, '').trim(); return t.length > 16 ? t.slice(0, 15) + '…' : t; }; /* 표에는 짧은 이름(전체 이름은 길게 누르기·마우스) */
   /* 결과가 똑같이 나오는 계좌 = 같은 전략·같은 전략 설정(ver)·같은 시작일·자금·한도·슬리피지 */
-  const dupKey = (a) => [a.sid, a.ver || '', a.start, a.cash0, a.per, a.slip].join('|');
+  const dupKey = (a) => [a.sid, a.ver || '', a.start, a.cash0, a.per, a.slip, a.rule || 1, a.wide ? 'w' : ''].join('|');
   A.paDupKey = dupKey;
   function cmpTable(list) {
     if (list.length < 2) return '';
@@ -201,9 +202,9 @@
     const rets = rows.map((r) => r.sm.ret), hi = Math.max(...rets), lo = Math.min(...rets), starts = new Set(list.map((a) => a.start)), dn = new Map(); for (const a of list) dn.set(dupKey(a), (dn.get(dupKey(a)) || 0) + 1);
     const th = CMP_COLS.map(([k, t]) => `<th><button type="button" class="pcsort${cmpSort.k === k ? ' on' : ''}" data-act="paCmpSort" data-k="${k}" aria-label="${t} 기준 정렬">${t}${cmpSort.k === k ? (cmpSort.d < 0 ? ' ▼' : ' ▲') : ''}</button></th>`).join('');
     const tr = rows.map((r, i) => { const sm = r.sm, tag = rows.length > 2 && sm.days > 1 ? (sm.ret === hi ? ' pcbest' : sm.ret === lo ? ' pcworst' : '') : '';
-      return `<tr class="pcrow${tag}${openPa === r.a.id ? ' pcsel' : ''}" aria-expanded="${openPa === r.a.id}" data-act="paJump" data-id="${esc(r.a.id)}"><td class="pcname" title="${esc(r.a.name)}"><span class="pcn"><b>${i + 1}</b><span class="pcnm">${esc(nick(r.a.name))}</span>${dn.get(dupKey(r.a)) > 1 ? '<small class="pcdup" title="같은 전략·같은 설정·같은 시작일의 계좌가 또 있어 결과가 똑같이 나옵니다">⧉중복</small>' : ''}</span>${starts.size > 1 ? `<br><small class="muted">${esc(String(r.a.start).slice(2))}~</small>` : ''}</td>
+      return `<tr class="pcrow${tag}${openPa === r.a.id ? ' pcsel' : ''}" aria-expanded="${openPa === r.a.id}" data-act="paJump" data-id="${esc(r.a.id)}"><td class="pcname" title="${esc(r.a.name)}"><span class="pcn"><b>${i + 1}</b><span class="pcnm">${esc(nick(r.a.name))}</span>${r.a.wide ? '<small class="pcwide" title="넓은 종목 약 350개로 서버가 계산하는 계좌">넓은</small>' : ''}${dn.get(dupKey(r.a)) > 1 ? '<small class="pcdup" title="같은 전략·같은 설정·같은 시작일의 계좌가 또 있어 결과가 똑같이 나옵니다">⧉중복</small>' : ''}</span>${starts.size > 1 ? `<br><small class="muted">${esc(String(r.a.start).slice(2))}~</small>` : ''}</td>
         <td class="${cls(sm.ret)}"><b>${pc(sm.ret, 1)}</b></td><td><span class="${r.g.pass ? 'gok' : ''}">${r.g.n}/${r.g.total}</span></td><td>${pc(sm.mdd)}</td><td>${sm.sells}회</td><td>${sm.winRate == null ? '-' : Math.round(sm.winRate * 100) + '%'}</td><td>${sm.days}일</td></tr>`; }).join('');
-    const why = '수익률만 보지 말고 <b>매도 횟수</b>(표본)와 <b>최대 낙폭</b>을 같이 보세요. 매도 10~20회의 좋은 성적은 운일 수 있습니다. 점검표 = 실전 전환 기준 통과 수(계좌 아래 🧭). 줄을 누르면 그 계좌가 아래에 펼쳐지고, 다시 누르면 접힙니다.' + (starts.size > 1 ? ' <b>시작일이 다른 계좌</b>는 겪은 장세가 달라 수익률을 그대로 비교하기 어렵습니다.' : '') + ([...dn.values()].some((v) => v > 1) ? ' <b>‘중복’</b> = 전략·설정·시작일·자금이 모두 같아 결과가 똑같이 나오는 계좌입니다. 하나만 있어도 같은 정보입니다.' : '');
+    const why = '수익률만 보지 말고 <b>매도 횟수</b>(표본)와 <b>최대 낙폭</b>을 같이 보세요. 매도 10~20회의 좋은 성적은 운일 수 있습니다. 점검표 = 실전 전환 기준 통과 수(계좌 아래 🧭). 줄을 누르면 그 계좌가 아래에 펼쳐지고, 다시 누르면 접힙니다.' + (starts.size > 1 ? ' <b>시작일이 다른 계좌</b>는 겪은 장세가 달라 수익률을 그대로 비교하기 어렵습니다.' : '') + (list.some((a) => a.wide) && list.some((a) => !a.wide) ? ' <b>‘넓은’</b> = 넓은 종목 약 350개로 계산하는 계좌입니다. 자동 수집 종목 계좌와는 대상 종목이 달라, 같은 전략끼리 비교해 종목 선택 덕을 봤는지 보세요.' : '') + ([...dn.values()].some((v) => v > 1) ? ' <b>‘중복’</b> = 전략·설정·시작일·자금이 모두 같아 결과가 똑같이 나오는 계좌입니다. 하나만 있어도 같은 정보입니다.' : '');
     return `<div class="pacmp"><div class="row gap"><b>계좌 비교</b> <small class="muted">${list.length}개 · 제목을 누르면 정렬</small> ${A.qtip(why, '', '비교표 보는 법')}</div>
       <div class="tablewrap"><table class="cytab pctab"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></div>${(() => { const x = paAll(); return `<p class="paallsum"><small class="muted">${x.last ? `${esc(x.last)}까지 처리 · 그날 체결 ${x.fills}건 · 다음 거래일 주문 ${x.pend}건` : '아직 처리한 날이 없습니다'}</small>${x.late ? ` <small class="palate">${x.late}개 처리 대기</small>` : ''}${openPa && list.some((a) => a.id === openPa) ? '' : '<br><small>계좌 줄을 누르면 보유·주문·점검표가 펼쳐집니다.</small>'}</p>`; })()}</div>`;
   }
@@ -245,10 +246,10 @@
       ${ms.length && A.paperOverview ? A.paperOverview() : ''}</details>`;
   };
   A.paHtml = () => {
-    const list = accts(), head = `<div class="row between"><h2>🤖 자동 가상매매 <small class="muted">1단계 · 실전 검증 · 설정 고정 · 고치지 않는 기록</small></h2>${list.length < SM.PA_MAX ? '<button type="button" class="btn sm" data-act="paNewOpen">+ 가상 계좌</button>' : ''}</div>`;
+    const list = accts(), head = `<div class="row between"><h2>🤖 자동 가상매매 <small class="muted">1단계 · 실전 검증 · 설정 고정 · 고치지 않는 기록</small></h2>${list.length < SM.PA_MAX ? '<button type="button" class="btn sm" data-act="paNewOpen">+ 가상 계좌</button>' : ''}</div>${list.length >= SM.PA_MAX ? `<p class="hint keep">계좌 ${SM.PA_MAX}칸이 모두 찼습니다. 새 계좌를 만들려면 빈 칸이 있어야 합니다.</p>` : ''}`;
     const st = busy ? '<p class="muted">수집된 시세로 이어서 처리하는 중…</p>' : err ? `<p class="hint warn keep">${esc(err)}</p>` : '';
     const body = list.length ? cmpTable(list) + list.map(acctHtml).join('') : '<div class="paempty"><button type="button" class="btn primary" data-act="paNewOpen" data-preset="1">검증 상위 3개로 시작</button><small class="muted">수급 무릎 · 원칙 볼린저 · 원칙 RSI — 처음 보는 종목 시험에서 최대 손실폭 대비 성적이 가장 좋았던 전략. 누르면 시작 자금·한도를 확인하는 창이 열립니다.</small></div><p class="muted">전략을 고르면 <b>지금부터</b> 사람 손 없이 매일 신호대로 가상 매수·매도를 기록합니다. 종가로 신호 → 다음 거래일 시가 체결(슬리피지·수수료·세금, 상한가 시작·거래정지는 못 함, 거래량 1%까지). 결과는 다시 계산하지 않아 백테스트처럼 과거에 맞출 수 없습니다.</p>';
-    return `<section class="card" id="paCard">${head}${st}${body}<p class="hint keep">앱을 열거나 추천 신호를 계산할 때 처리 못 한 날을 순서대로 따라잡습니다. 대상 = 자동 수집 종목. 아직 반영 안 됨: 장중 돌파(당일 체결) 규칙, 액면분할.</p>${manualBox()}</section>`;
+    return `<section class="card" id="paCard">${head}${st}${body}<p class="hint keep">앱을 열거나 추천 신호를 계산할 때 처리 못 한 날을 순서대로 따라잡습니다. <b>넓은 종목</b> 계좌는 자료 수집이 끝날 때마다 서버가 처리합니다. 액면분할은 보유 수량·평단을 자동으로 환산합니다. 아직 반영 안 됨: 장중 돌파(당일 체결) 규칙.</p>${manualBox()}</section>`;
   };
   const paint = () => { const el = document.getElementById('paCard'); if (el) { el.outerHTML = A.paHtml(); } const h = document.getElementById('paLineBox'); if (h) h.innerHTML = A.paHomeHtml(); };
   A.paPaint = paint;
@@ -304,27 +305,32 @@
     for (const st of S.stocks) for (const l of st.lots || []) { const m = SM.lotMain(l); if (m && m.id) use.set(m.id, (use.get(m.id) || 0) + 1); }
     const preset = !!(el && el.dataset && el.dataset.preset), pset = new Set(PA_PRESET), sorted = svs.slice().sort((a, b) => (preset ? (pset.has(b.id) - pset.has(a.id)) : 0) || (use.get(b.id) || 0) - (use.get(a.id) || 0)), taken = new Set(list.map((a) => a.sid)), pre = new Set(preset ? PA_PRESET.filter((id) => svs.some((x) => x.id === id) && !taken.has(id)).slice(0, room) : sorted.slice(0, Math.min(2, room)).map((x) => x.id));
     if (!svs.length) return toast('저장된 전략이 없습니다', true);
+    const sd = await readSrv(), srvOk = !!(sd && RS() && Date.now() - Date.parse(sd.runAt || '') < 7 * 864e5); /* 서버 계산(텔레그램 알림 설정)이 최근에 돌았는지 */
     A.openModal(`<h3>자동 가상 계좌 만들기</h3>
       <p class="hint keep">고른 전략마다 계좌가 하나씩 생깁니다(지금 <b>${room}개</b> 더 만들 수 있음 · 전체 ${SM.PA_MAX}개까지). 넘게 고르면 위에서부터 ${room}개만 만들고 나머지는 알려 드립니다. 시작일 = 가장 최근 수집일 종가부터 신호를 봅니다. 시작하면 그때의 전략 설정이 고정됩니다.</p>
       <div class="stratlist palist">${sorted.map((x) => `<label class="chk"><input type="checkbox" name="paSid" value="${esc(x.id)}" ${pre.has(x.id) && !taken.has(x.id) ? 'checked' : ''}> <span>${esc(shortNm(x.name))}${pset.has(x.id) ? ' <small class="chip neu">검증 상위</small>' : ''}${use.get(x.id) ? ` <small class="muted">내 매수 ${use.get(x.id)}건</small>` : ''}${taken.has(x.id) ? ` <small class="chip warnc">이미 계좌 ${list.filter((a) => a.sid === x.id).length}개</small>` : ''}</span></label>`).join('')}</div>
+      <div class="pauniv"><b>대상 종목</b>
+        <label class="chk"><input type="radio" name="paWide" value="1" ${srvOk ? 'checked' : 'disabled'}> <span>넓은 종목 약 350개 <small class="chip neu">권장</small><br><small class="muted">${srvOk ? '매매가 많아 검증이 빠르고, 직접 고른 종목 덕을 본 결과를 걸러 냅니다. 저녁 수집 뒤 서버가 계산합니다.' : '서버 계산이 최근 7일 안에 돌지 않아 고를 수 없습니다(로그인·설정 › 자동 수집의 신호 알림 확인).'}</small></span></label>
+        <label class="chk"><input type="radio" name="paWide" value="0" ${srvOk ? '' : 'checked'}> <span>자동 수집 종목만<br><small class="muted">내가 고른 종목으로만 매매합니다. 이 기기에서도 바로 계산합니다.</small></span></label></div>
+      <p class="hint keep">살 돈이 모자란 날은 정해진 추첨 순서로 삽니다(목록 순서나 종목 크기에 치우치지 않고, 다시 계산해도 같음).</p>
       <div class="grid2"><label>시작 자금(원)<input name="cash" value="10,000,000" inputmode="numeric"></label><label>종목당 한도(원)<input name="per" value="2,000,000" inputmode="numeric"></label><label>슬리피지(%) <small class="muted">신호 기록의 실제 체결 차이로 조정</small><input name="slip" value="0.2" inputmode="decimal"></label></div>
       <div class="btns"><button class="btn primary" type="submit">시작</button><button class="btn" type="button" data-act="closeModal">취소</button></div>`, async (fd) => {
       const all = fd.getAll('paSid').map(String), nn = (k, d) => { const v = Number(String(fd.get(k) || '').replace(/,/g, '')); return Number.isFinite(v) && v >= 0 ? v : d; };
       if (!all.length) return toast('전략을 하나 이상 고르세요', true);
-      const cash = nn('cash', 10000000), per = nn('per', 2000000), slip = Math.min(5, nn('slip', 0.2)); if (!(cash > 0)) return toast('시작 자금을 입력하세요', true);
+      const wide = fd.get('paWide') === '1' && srvOk, cash = nn('cash', 10000000), per = nn('per', 2000000), slip = Math.min(5, nn('slip', 0.2)); if (!(cash > 0)) return toast('시작 자금을 입력하세요', true);
       { /* 중복 경고: 같은 전략(설정이 그대로)인 계좌가 이미 있으면 확인. 자금·한도까지 같으면 결과가 똑같음 */
         const S1 = A.getState(), cur = accts(), same = [], twin = [];
-        for (const id of all) { const sv = (S1.strategies || []).find((x) => x.id === id); if (!sv || !sv.cfg) continue; const c = JSON.parse(JSON.stringify(sv.cfg)); delete c.from; delete c.to; const ver = SM.cfgVer ? SM.cfgVer(c) : ''; const hit = cur.filter((a) => a.sid === id && (a.ver || '') === ver); if (!hit.length) continue; (hit.some((a) => a.cash0 === cash && a.per === per && a.slip === slip) ? twin : same).push(shortNm(sv.name)); }
+        for (const id of all) { const sv = (S1.strategies || []).find((x) => x.id === id); if (!sv || !sv.cfg) continue; const c = JSON.parse(JSON.stringify(sv.cfg)); delete c.from; delete c.to; const ver = SM.cfgVer ? SM.cfgVer(c) : ''; const hit = cur.filter((a) => a.sid === id && (a.ver || '') === ver && !!a.wide === wide && (a.rule || 1) >= 2); if (!hit.length) continue; (hit.some((a) => a.cash0 === cash && a.per === per && a.slip === slip) ? twin : same).push(shortNm(sv.name)); }
         if ((twin.length || same.length) && !confirm('같은 전략의 가상 계좌가 이미 있습니다.\n' + (twin.length ? '\n· 자금·한도·슬리피지까지 같음(시작일만 다름 — 거의 같은 결과): ' + twin.join(', ') : '') + (same.length ? '\n· 전략 설정이 같음(자금·한도만 다름): ' + same.join(', ') : '') + '\n\n같은 전략을 두 번 돌리면 비교 정보가 거의 늘지 않고 10칸 중 자리만 차지합니다. 그래도 만들까요?')) return;
       }
       A.closeModal(); toast('시작일을 정하는 중…');
       const U = await univLoad().catch(() => null), start = U && SM.paEndDate(U.univ); if (!start) return toast('자동 수집 데이터를 읽지 못해 시작하지 못했습니다', true);
       const S2 = A.getState(), list2 = accts(), made = [];
       const lost = [];
-      for (const id of all) { const sv = (S2.strategies || []).find((x) => x.id === id); if (!sv || !sv.cfg) continue; if (list2.length >= SM.PA_MAX) { lost.push(id); continue; } if (SM.cfgVerKeep) SM.cfgVerKeep(S2, sv.cfg); const a = SM.paNew({ sid: sv.id, name: sv.name, cfg: sv.cfg, start, cash, per, slip }); list2.push(a); made.push(a.id); }
+      for (const id of all) { const sv = (S2.strategies || []).find((x) => x.id === id); if (!sv || !sv.cfg) continue; if (list2.length >= SM.PA_MAX) { lost.push(id); continue; } if (SM.cfgVerKeep) SM.cfgVerKeep(S2, sv.cfg); const a = SM.paNew({ sid: sv.id, name: sv.name, cfg: sv.cfg, start, cash, per, slip, wide }); list2.push(a); made.push(a.id); }
       lastU = U; pSave(made); A.save(); A.render();
       const dn = lost.map((id) => { const sv = (S2.strategies || []).find((x) => x.id === id); return sv ? shortNm(sv.name) : ''; }).filter(Boolean);
-      toast(`가상 계좌 ${made.length}개를 시작했습니다(${start} 종가부터)` + (dn.length ? ` · 자리가 없어 못 만든 전략 ${dn.length}개: ${dn.join(', ')}` : ''), dn.length > 0); A.paRun();
+      toast(`가상 계좌 ${made.length}개를 시작했습니다(${start} 종가부터${wide ? ' · 다음 자료 수집 뒤 서버가 처리' : ''})` + (dn.length ? ` · 자리가 없어 못 만든 전략 ${dn.length}개: ${dn.join(', ')}` : ''), dn.length > 0); A.paRun();
     });
   };
   A.handlers.paDel = (el) => {
@@ -336,9 +342,9 @@
     const a = accts().find((x) => x.id === el.dataset.id); if (!a) return; el.disabled = true; el.textContent = '계산 중…';
     try {
       const U = lastU || await univLoad(), S = A.getState(), items = [];
-      for (const [code, data] of U.univ) { let res = null; try { res = SM.runBacktest(data, Object.assign(JSON.parse(JSON.stringify(a.cfg)), { from: a.start, to: a.last || '' }), S.settings); } catch (e) { res = null; } if (res && !res.error) items.push({ code, name: U.names.get(code) || code, data, res, market: 'KR' }); await new Promise((r) => setTimeout(r, 0)); }
-      const r = SM.portfolioReplay(items, { capital: a.cash0, perStock: a.per }, S.settings); cmp[a.id] = { ret: r && !r.error ? r.ret : null, at: Date.now() };
-      if (r && !r.error && Number.isFinite(r.ret)) { const bt = { ret: r.ret, last: a.last || '', at: Date.now() }, a2 = accts().find((x) => x.id === a.id); if (a2) { a2.bt = bt; pSave([a2.id]); } } /* 비교하는 동안 서버 기록과 합쳐져 계좌 객체가 바뀌었을 수 있어 다시 찾음 */ /* 실전 전환 점검표가 다시 열어도 쓰도록 저장 */
+      for (const [code, data] of U.univ) { const it = SM.paBtItem(a, code, data, U.names.get(code), S.settings); if (it) items.push(it); await new Promise((r) => setTimeout(r, 0)); }
+      const ret = SM.paBtSum(a, items, S.settings); cmp[a.id] = { ret, at: Date.now() };
+      if (ret != null) { const bt = { ret, last: a.last || '', at: Date.now() }, a2 = accts().find((x) => x.id === a.id); if (a2) { a2.bt = bt; pSave([a2.id]); } } /* 비교하는 동안 서버 기록과 합쳐져 계좌 객체가 바뀌었을 수 있어 다시 찾음 */ /* 실전 전환 점검표가 다시 열어도 쓰도록 저장 */
     } catch (e) { toast('비교하지 못했습니다: ' + (e.message || e), true); }
     paint();
   };

@@ -597,6 +597,14 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           const n = await page.evaluate(() => SM.app.paAccts().length), open = !!(await page.$('.modal [name=paSid]'));
           ok('가상 계좌 중복 경고: 이미 있는 전략은 ‘이미 계좌 1개’ 표시, 다시 고르면 확인 창(취소 → 안 만들어지고 창 유지)', /이미 계좌 1개/.test(lab) && /이미 있습니다/.test(msg) && /자금·한도·슬리피지까지 같음/.test(msg) && n === 1 && open, { lab: lab.slice(0, 80), msg: msg.slice(0, 120), n, open });
           await page.evaluate(() => SM.app.closeModal()); await page.waitForTimeout(150);
+          { // 넓은 종목 계좌: 서버 계산이 없으면 못 고름 · 있으면 앱은 처리하지 않고 표시만
+            await page.click('#paCard [data-act=paNewOpen]'); await page.waitForSelector('.modal [name=paWide]');
+            const rd = await page.evaluate(() => { const r = [...document.querySelectorAll('.modal [name=paWide]')]; return { off: r[0].disabled, on: r[1].checked, t: document.querySelector('.modal .pauniv').textContent }; }); await page.evaluate(() => SM.app.closeModal()); await page.waitForTimeout(150);
+            ok('가상 계좌 대상 종목: 서버 계산이 돌지 않으면 넓은 종목은 못 고르고 이유 표시 · 자동 수집 종목이 기본', rd.off && rd.on && /고를 수 없습니다/.test(rd.t), rd);
+            const wd = await page.evaluate(async () => { const A = SM.app, a = A.paAccts()[0], w = SM.paNew({ id: 'pawide', sid: a.sid, name: a.name, cfg: a.cfg, start: '2026-01-02', wide: true }); A.paAccts().push(w); await A.paRun(); A.handlers.paJump({ dataset: { id: 'pawide' } }); const el = document.querySelector('#paCard .paacct[data-pa=pawide]');
+              const r = { last: A.paAccts()[1].last, tag: document.querySelectorAll('#paCard .pcwide').length, dup: document.querySelectorAll('#paCard .pcdup').length, t: el.textContent, cmp: !!el.querySelector('[data-act=paCompare]') }; A.paAccts().splice(1, 1); A.render(); return r; });
+            ok('넓은 종목 계좌: 앱은 계산하지 않고(서버만) ‘넓은’ 표시·안내, 비교 버튼 없음, 자동 수집 계좌와 중복 아님', wd.last === '' && wd.tag === 1 && wd.dup === 0 && /서버가 첫날을 처리/.test(wd.t) && !wd.cmp, wd);
+          }
           const dup = await page.evaluate(() => { const A = SM.app, a = A.paAccts()[0], b = Object.assign(JSON.parse(JSON.stringify(a)), { id: 'padup' }); A.paAccts().push(b); A.render(); const d = [...document.querySelectorAll('#paCard .pcdup')], r = d.length, rs = new Set(d.map((e) => Math.round(e.getBoundingClientRect().right))).size, sep = d.every((e) => { const tr = e.closest('tr'), v = tr.children[1].getBoundingClientRect(); return e.getBoundingClientRect().right <= v.left; }); A.paAccts().splice(1, 1); A.render(); return { r, rs, sep }; });
           ok('비교표: 전략·설정·시작일·자금이 모두 같은 계좌 두 개에 ‘중복’ 표시 · 오른쪽 끝 가지런히 · 수익률 칸과 안 겹침', dup.r === 2 && dup.rs === 1 && dup.sep, dup);
         }

@@ -1,7 +1,9 @@
 /* paper-auto.js - 자동 가상매매(1단계: 실전 검증) 엔진 (DOM 없음 — 나중에 서버(Node)에서도 그대로 씀)
    원칙: 시작할 때 전략 설정을 고정하고, 하루씩 이어서 기록하며, 한 번 기록한 날은 다시 계산하지 않음.
    하루(D) 처리 = ① 어제 만든 주문을 D 시가로 체결(슬리피지·수수료·세금, 상한가 시작·거래정지·거래량 한도 반영)
-                  ② D 종가로 매도·매수 신호를 계산해 D+1 주문을 만듦  ③ D 종가로 평가금 기록 */
+                  ② D 종가로 매도·매수 신호를 계산해 D+1 주문을 만듦  ③ D 종가로 평가금 기록
+   액면분할·병합: 신호는 보정된 시세로, 체결·평가는 그날 실제 가격으로 계산하고, 보유분은 분할일에 수량·매수가를 환산
+   rule 2(v1.203부터 만든 계좌): 살 돈이 모자라면 날짜+종목코드로 정해지는 추첨 순서로 주문(목록 순서·종목 크기에 치우치지 않고, 다시 계산해도 같음). wide: 넓은 종목(약 350개)으로 서버만 계산 */
 (function (root) {
   'use strict';
   const SM = (root.SM = root.SM || {});
@@ -14,13 +16,45 @@
   function paNew(o) {
     const cfg = clone(o.cfg || {}); delete cfg.from; delete cfg.to;
     return { id: o.id || 'pa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), sid: String(o.sid || ''), name: String(o.name || '전략').slice(0, 80), ver: SM.cfgVer ? SM.cfgVer(cfg) : '', cfg,
-      start: String(o.start || ''), createdAt: Date.now(), cash0: n0(o.cash, 10000000), cash: n0(o.cash, 10000000), per: Math.max(0, n0(o.per, 2000000)), slip: Math.max(0, n0(o.slip, 0.2)),
+      start: String(o.start || ''), createdAt: Date.now(), cash0: n0(o.cash, 10000000), cash: n0(o.cash, 10000000), per: Math.max(0, n0(o.per, 2000000)), slip: Math.max(0, n0(o.slip, 0.2)), rule: n0(o.rule, 2), wide: !!o.wide,
       last: '', pos: {}, pend: [], fills: [], eq: [], skipped: 0 };
   }
   const posQty = (p) => (p && p.lots ? p.lots.reduce((a, l) => a + l.qty, 0) : 0);
   const posCost = (p) => (p && p.lots ? p.lots.reduce((a, l) => a + l.qty * l.price + (l.fee || 0), 0) : 0);
   const idxAt = (d, date) => { let lo = 0, hi = d.d.length - 1; while (lo <= hi) { const m = (lo + hi) >> 1; if (d.d[m] === date) return m; if (d.d[m] < date) lo = m + 1; else hi = m - 1; } return -1; };
   const closeOn = (d, date) => { let k = -1; for (let j = d.d.length - 1; j >= 0; j--) if (d.d[j] <= date) { k = j; break; } return k >= 0 ? d.c[k] : null; };
+  // 분할 보정 자료(한 번만 계산해 둠): a = 보정된 시세(신호용), ev = 분할 [{date, factor}], m[i] = 그날 실제 가격 ÷ 보정 가격(분할이 없으면 null)
+  const VC = new WeakMap();
+  function viewOf(d) {
+    let v = VC.get(d); if (v && v.n === d.d.length) return v;
+    const r = SM.adjustSplits ? SM.adjustSplits(d) : { data: d, events: [] }, ev = r.events || []; let m = null;
+    if (ev.length) { m = new Array(d.d.length).fill(1); for (const e of ev) for (let i = 0; i < d.d.length && d.d[i] < e.date; i++) m[i] *= e.factor; }
+    v = { n: d.d.length, a: r.data, ev, m }; VC.set(d, v); return v;
+  }
+  const mAt = (v, i) => (v.m ? v.m[i] : 1);
+  /* i일 신호용 시세: 그날까지 일어난 분할만 반영(그 뒤 분할까지 반영하면 ‘거래량 N주 이상’ 같은 조건이 미래를 보게 됨) */
+  function sigData(v, i) {
+    const m = mAt(v, i); if (m === 1) return v.a; const c = v.sc || (v.sc = new Map()); let o = c.get(m); if (o) return o;
+    o = Object.assign({}, v.a); const sc = (a, f) => a.map((x) => (x == null ? x : x * f));
+    for (const k of ['o', 'h', 'l', 'c']) o[k] = sc(v.a[k], m); for (const k of ['v'].concat(v.a.flowUnit !== 'krw' ? ['frgn', 'inst', 'indiv'] : [])) if (v.a[k]) o[k] = sc(v.a[k], 1 / m);
+    c.set(m, o); return o;
+  }
+  const rawAt = (d, v, k, i) => (d.splitAdjusted ? d[k][i] * mAt(v, i) : d[k][i]); /* 그날 실제로 거래된 가격 */
+  const rawOn = (d, date) => { for (let j = d.d.length - 1; j >= 0; j--) if (d.d[j] <= date) return { date: d.d[j], c: rawAt(d, viewOf(d), 'c', j) }; return null; };
+  const facOf = (v, from, to) => v.ev.reduce((f, e) => (e.date > from && e.date <= to ? f * e.factor : f), 1); /* from 다음 날 ~ to 사이의 분할 비율(1주 → f주) */
+  /* 추첨 순서(날짜+종목코드 → 0~1, 언제 어디서 계산해도 같은 값). 거래대금 순으로 하면 물타기 전략이 -33%, 작은 순이면 +28%로 갈려(120거래일·351종목) 순서가 숨은 전략이 되므로 중립인 추첨을 씀 */
+  function drawOf(date, code) { let x = 2166136261; const t = date + '|' + code; for (let i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 16777619); } x ^= x >>> 15; x = Math.imul(x, 2246822507); x ^= x >>> 13; x = Math.imul(x, 3266489909); x ^= x >>> 16; return (x >>> 0) / 4294967296; }
+  /* 보유분을 D일 기준 수량·가격으로 환산. 수집 자료가 나중에 통째로 수정주가로 바뀐 경우(기록해 둔 종가와 25% 넘게 다름)도 맞춤. 1주 미만은 그날 종가로 현금 처리 */
+  function splitPos(acct, code, p, d, i, D) {
+    const v = viewOf(d), from = p.at || acct.last || (p.lots[0] && p.lots[0].date) || D; let f = 1;
+    if (p.at && p.rc > 0) { const k = idxAt(d, p.at), c = k >= 0 ? rawAt(d, v, 'c', k) : 0; if (c > 0 && Math.abs(Math.log(p.rc / c)) > 0.25) f = p.rc / c; }
+    f *= facOf(v, from, D); if (Math.abs(f - 1) < 1e-9) return;
+    const px = rawAt(d, v, 'c', i), q0 = posQty(p);
+    for (const l of p.lots) { const q1 = l.qty * f, q = Math.floor(q1 + 1e-6); if (q1 - q > 1e-6) acct.cash += (q1 - q) * px; l.fee = (l.fee || 0) * (q1 > 0 ? q / q1 : 0); l.qty = q; l.price /= f; }
+    p.lots = p.lots.filter((l) => l.qty > 0); p.at = D; p.rc = px;
+    acct.fills.push({ d: D, sd: D, code, name: p.name || code, side: 'X', st: 'split', qty: posQty(p), px: null, why: '', note: `${f > 1 ? '액면분할' : '병합'} 반영: ${q0}주 → ${posQty(p)}주` });
+    if (!p.lots.length) delete acct.pos[code];
+  }
   // 처리할 마지막 날: 종목 대부분(80%)이 그날까지 수집된 날(수집이 반쯤 된 날을 처리해 ‘거래정지’로 잘못 보는 것 방지)
   function paEndDate(univ) {
     const ls = [...univ.values()].map((d) => d && d.d && d.d[d.d.length - 1]).filter(Boolean).sort(); if (!ls.length) return '';
@@ -34,15 +68,17 @@
     const days = [...cal].sort(); if (!days.length) return 0;
     const nm = (code) => (opt.names && opt.names.get(code)) || code;
     for (const D of days) {
+      // ⓪ 보유분 액면분할 반영
+      for (const [code, p] of Object.entries(acct.pos)) { const d = univ.get(code), i = d ? idxAt(d, D) : -1; if (i >= 0) splitPos(acct, code, p, d, i, D); }
       // ① 어제 주문 체결(D 시가)
       for (const od of acct.pend || []) {
         const d = univ.get(od.code), i = d ? idxAt(d, D) : -1, base = { d: D, sd: od.d, code: od.code, name: od.name || nm(od.code), side: od.side, why: od.why || '' };
         if (i < 0 || !(d.o[i] > 0)) { acct.fills.push(Object.assign(base, { st: 'cancel', note: '그날 시세 없음(거래정지?)', qty: od.qty })); continue; }
-        const o = d.o[i], p = acct.pos[od.code];
+        const v = viewOf(d), o = rawAt(d, v, 'o', i), p = acct.pos[od.code], sf = facOf(v, od.d, D); if (sf !== 1) od.qty = Math.floor(od.qty * sf + 1e-6);
         if (od.side === 'B') {
-          const pc = i > 0 ? d.c[i - 1] : 0; if (pc > 0 && o >= pc * (1 + LIMIT_UP)) { acct.fills.push(Object.assign(base, { st: 'cancel', note: '상한가로 시작(매수 불가)', qty: od.qty })); continue; }
+          const pc = i > 0 ? v.a.c[i - 1] : 0; if (pc > 0 && v.a.o[i] >= pc * (1 + LIMIT_UP)) { acct.fills.push(Object.assign(base, { st: 'cancel', note: '상한가로 시작(매수 불가)', qty: od.qty })); continue; }
           const px = o * (1 + slip), unit = px * (1 + rates.buyFee / 100), room = acct.per > 0 ? acct.per - posCost(p) : Infinity;
-          let q = Math.floor(n0(od.qty, 0)); const vc = d.v && d.v[i] > 0 ? Math.floor(d.v[i] * VOL_CAP) : Infinity; let note = '';
+          let q = Math.floor(n0(od.qty, 0)); const vol = d.v ? v.a.v[i] / mAt(v, i) : 0, vc = vol > 0 ? Math.floor(vol * VOL_CAP) : Infinity; let note = '';
           if (q > vc) { q = vc; note = '거래량 1%로 줄임'; }
           const qc = Math.floor(Math.min(acct.cash, room) / unit); if (q > qc) { q = qc; note = note || '자금·종목 한도로 줄임'; }
           if (!(q > 0)) { acct.fills.push(Object.assign(base, { st: 'cancel', note: '자금·한도 부족', qty: od.qty })); continue; }
@@ -60,28 +96,33 @@
       }
       acct.pend = [];
       // ② D 종가로 다음 날 주문 만들기: 매도(보유분) 먼저, 그다음 매수
-      const selling = new Set();
+      const selling = new Set(); let budget = acct.cash;
       for (const [code, p] of Object.entries(acct.pos)) {
-        const d = univ.get(code), i = d ? idxAt(d, D) : -1; if (i < 0) continue;
-        let sg = null; try { sg = SM.exitSignalsAt(d, cfg, p.lots.map((l) => ({ date: l.date, qty: l.qty, price: l.price })), i); } catch (e) { sg = null; }
+        const d = univ.get(code), i = d ? idxAt(d, D) : -1; if (i < 0) continue; const v = viewOf(d);
+        let sg = null; try { sg = SM.exitSignalsAt(sigData(v, i), cfg, p.lots.map((l) => ({ date: l.date, qty: l.qty, price: l.price })), i); } catch (e) { sg = null; }
         if (!sg || !sg.signals || !sg.signals.length) continue;
         const dates = new Set(); let all = false; sg.signals.forEach((x) => { if (x.lots === 'all') all = true; else (x.lots || []).forEach((k) => dates.add(k)); });
         const q = p.lots.filter((l) => all || dates.has(l.date)).reduce((a, l) => a + l.qty, 0); if (!(q > 0)) continue;
         acct.pend.push({ d: D, code, name: p.name, side: 'S', qty: q, why: [...new Set(sg.signals.map((x) => x.why))].join(' · ') }); if (q >= posQty(p)) selling.add(code);
+        budget += q * rawAt(d, v, 'c', i) * (1 - slip) * (1 - (rates.sellFee + rates.sellTax) / 100);
       }
-      const maxLots = Math.max(0, Math.floor(n0(cfg.maxLots, 0)));
+      const cands = [], maxLots = Math.max(0, Math.floor(n0(cfg.maxLots, 0)));
       for (const [code, d] of univ) {
-        if (selling.has(code)) continue; const i = idxAt(d, D); if (i < 0 || !(d.c[i] > 0)) continue;
+        if (selling.has(code)) continue; const i = idxAt(d, D); if (i < 0 || !(d.c[i] > 0)) continue; const v = viewOf(d);
         const p = acct.pos[code], held = posQty(p) > 0;
         if (held && maxLots && p.lots.length >= maxLots) continue;
-        let sigs = []; try { sigs = SM.entrySignalsAt(d, cfg, i); } catch (e) { sigs = []; }
+        let sigs = []; try { sigs = SM.entrySignalsAt(sigData(v, i), cfg, i); } catch (e) { sigs = []; }
         const s = sigs.find((x) => (held ? x.rule > 0 : x.rule === 0)); if (!s) continue; // 새로 사기 = 기본 매수 조건, 보유 중 = 추가 매수 규칙
-        const c = d.c[i], amt0 = cfg.qtyMode === 'amount' ? n0(s.qty, 0) : n0(s.qty, 0) * c, room = acct.per > 0 ? acct.per - posCost(p) : Infinity, q = Math.floor(Math.min(amt0, room) / c);
+        const c = rawAt(d, v, 'c', i), amt0 = cfg.qtyMode === 'amount' ? n0(s.qty, 0) : n0(s.qty, 0) * c, room = acct.per > 0 ? acct.per - posCost(p) : Infinity, q = Math.floor(Math.min(amt0, room) / c);
         if (!(q > 0)) continue;
-        acct.pend.push({ d: D, code, name: nm(code), side: 'B', qty: q, px: c, why: (s.why || []).map((x) => x.type).join('+') || '매수 조건' });
+        cands.push({ val: drawOf(D, code), od: { d: D, code, name: nm(code), side: 'B', qty: q, px: c, why: (s.why || []).map((x) => x.type).join('+') || '매수 조건' } });
       }
+      if (acct.rule >= 2) { /* 추첨 순서로, 쓸 수 있는 돈(현금 + 내일 팔 금액)까지만 주문. 못 넣은 신호는 개수만 셈 */
+        cands.sort((x, y) => y.val - x.val || (x.od.code < y.od.code ? -1 : 1));
+        for (const { od } of cands) { const unit = od.px * (1 + slip) * (1 + rates.buyFee / 100), q = Math.min(od.qty, Math.floor(budget / unit)); if (!(q > 0)) { acct.skipped = (acct.skipped || 0) + 1; continue; } od.qty = q; budget -= q * unit; acct.pend.push(od); }
+      } else for (const { od } of cands) acct.pend.push(od);
       // ③ 평가금
-      let mv = 0; for (const [code, p] of Object.entries(acct.pos)) { const d = univ.get(code), c = d ? closeOn(d, D) : null; mv += posQty(p) * (c || (p.lots[0] ? p.lots[0].price : 0)); }
+      let mv = 0; for (const [code, p] of Object.entries(acct.pos)) { const d = univ.get(code), c = d ? rawOn(d, D) : null; if (c && c.c > 0) { p.at = c.date; p.rc = c.c; } mv += posQty(p) * ((c && c.c) || p.rc || (p.lots[0] ? p.lots[0].price : 0)); }
       acct.eq.push([D, Math.round(acct.cash + mv)]); acct.last = D;
     }
     if (acct.eq.length > EQ_MAX) acct.eq.splice(0, acct.eq.length - EQ_MAX);
@@ -97,9 +138,18 @@
     const eq = acct.eq || [], lastEq = eq.length ? eq[eq.length - 1][1] : acct.cash0; let pk = acct.cash0, mdd = 0;
     for (const [, v] of eq) { pk = Math.max(pk, v); mdd = Math.min(mdd, v / pk - 1); }
     const sells = (acct.fills || []).filter((f) => f.st === 'ok' && f.side === 'S'), buys = (acct.fills || []).filter((f) => f.st === 'ok' && f.side === 'B'), cancels = (acct.fills || []).filter((f) => f.st === 'cancel');
-    const pos = Object.entries(acct.pos || {}).map(([code, p]) => { const q = posQty(p), cost = posCost(p), d = univ && univ.get(code), c = d && acct.last ? closeOn(d, acct.last) : null; return { code, name: p.name || code, qty: q, avg: q ? cost / q : 0, close: c, ret: c && cost ? (q * c) / cost - 1 : null, since: p.lots[0] && p.lots[0].date }; });
+    const pos = Object.entries(acct.pos || {}).map(([code, p]) => { const q = posQty(p), cost = posCost(p), d = univ && univ.get(code), c = p.rc > 0 ? p.rc : d && acct.last ? closeOn(d, acct.last) : null; return { code, name: p.name || code, qty: q, avg: q ? cost / q : 0, close: c, ret: c && cost ? (q * c) / cost - 1 : null, since: p.lots[0] && p.lots[0].date }; });
     const g = aggOf(acct), nS = sells.length + g.nw + g.nl, nW = sells.filter((f) => f.pnl > 0).length + g.nw;
     return { equity: lastEq, ret: lastEq / acct.cash0 - 1, mdd, days: eq.length, buys: buys.length + g.b, sells: nS, wins: nW, winRate: nS ? nW / nS : null, realized: sells.reduce((a, f) => a + (f.pnl || 0), 0) + g.ws + g.ls, cancels: cancels.length + g.c, pos, pend: (acct.pend || []).slice() };
+  }
+  // ‘같은 기간 백테스트’(앱 버튼·서버 공용): 종목 하나 결과, 그리고 계좌 하나로 합치기(살 순서는 계좌와 같은 기준)
+  function paBtItem(acct, code, d, name, settings) {
+    const a = viewOf(d).a; let res = null; try { res = SM.runBacktest(a, Object.assign(clone(acct.cfg), { from: acct.start, to: acct.last || '' }), settings); } catch (e) { res = null; }
+    return res && !res.error ? { code, name: name || code, data: a, res, market: 'KR' } : null;
+  }
+  function paBtSum(acct, items, settings) {
+    const rank = acct.rule >= 2 ? (it, date) => { const i = idxAt(it.data, date); return i > 0 ? drawOf(it.data.d[i - 1], it.code) : 0; } : null;
+    const r = SM.portfolioReplay(items, { capital: acct.cash0, perStock: acct.per, rank }, settings); return r && !r.error && Number.isFinite(r.ret) ? r.ret : null;
   }
   // 실전 전환 점검 기준(사용자가 바꿀 수 있음)
   const GO_DEF = { days: 60, trades: 30, mdd: 15, edge: 5, btGap: 5 };
@@ -120,7 +170,7 @@
     items.push({ k: 'edge', label: '승률·손익비 우위', val: wr == null ? '-' : `승률 ${Math.round(wr * 100)}% · 손익비 ${payoff === Infinity ? '∞' : payoff == null ? '-' : payoff.toFixed(2)}`, goal: `우위 ${cr.edge}%p 이상`, ok: edge == null ? null : edge * 100 >= cr.edge, tip: '승률이 높아도 한 번 크게 잃으면 소용없음(우위 = 승률 − 패율 ÷ 손익비)', extra: edge == null ? '' : '우위 ' + (edge * 100).toFixed(1) + '%p' });
     items.push({ k: 'mdd', label: '최대 낙폭(MDD)', val: pct(sm.mdd), goal: `-${cr.mdd}% 이내`, ok: sm.days >= 2 ? sm.mdd >= -cr.mdd / 100 : null, tip: '실전에서 중간에 포기하게 만드는 가장 큰 원인' });
     const bt = acct.bt && Number.isFinite(acct.bt.ret) ? acct.bt : null;
-    items.push({ k: 'bt', label: '같은 기간 백테스트와 차이', val: bt ? `가상 ${pct(sm.ret)} · 백테스트 ${pct(bt.ret)}${bt.last && bt.last !== acct.last ? ` (${bt.last} 기준)` : ''}` : '비교 안 함', goal: `백테스트보다 ${cr.btGap}%p 넘게 나쁘지 않음`, ok: bt ? sm.ret >= bt.ret - cr.btGap / 100 : null, tip: '크게 나쁘면 과거에만 맞춘 전략(과최적화)을 의심', act: 'paCompare' });
+    items.push({ k: 'bt', label: '같은 기간 백테스트와 차이', val: bt ? `가상 ${pct(sm.ret)} · 백테스트 ${pct(bt.ret)}${bt.last && bt.last !== acct.last ? ` (${bt.last} 기준)` : ''}` : '비교 안 함', goal: `백테스트보다 ${cr.btGap}%p 넘게 나쁘지 않음`, ok: bt ? sm.ret >= bt.ret - cr.btGap / 100 : null, tip: '크게 나쁘면 과거에만 맞춘 전략(과최적화)을 의심', act: acct.wide ? '' : 'paCompare' });
     let mk = null; const K = opt.kospi;
     if (K && K.d && K.c && acct.start && acct.last) { const at = (dt) => { let k = -1; for (let j = K.d.length - 1; j >= 0; j--) if (K.d[j] <= dt) { k = j; break; } return k >= 0 ? K.c[k] : null; }; const a0 = at(acct.start), a1 = at(acct.last); if (a0 > 0 && a1 > 0) mk = a1 / a0 - 1; }
     items.push({ k: 'mkt', label: '같은 기간 코스피 대비', val: mk == null ? '지수 없음' : `가상 ${pct(sm.ret)} · 코스피 ${pct(mk)}`, goal: '코스피보다 높음', ok: mk == null || sm.days < 2 ? null : sm.ret > mk, tip: '지수를 그냥 사는 것보다 나아야 직접 매매할 이유가 있음' });
@@ -129,7 +179,7 @@
   }
   function paNormalize(o) {
     const a = o && Array.isArray(o.accts) ? o.accts : [];
-    return { crit: o && o.crit && typeof o.crit === 'object' ? goCrit(o.crit) : undefined, accts: a.filter((x) => x && typeof x === 'object' && x.id && x.cfg && typeof x.cfg === 'object' && ymd(x.start)).slice(0, PA_MAX).map((x) => Object.assign({ last: '', pos: {}, pend: [], fills: [], eq: [], skipped: 0, slip: 0.2, per: 0 }, x, { pos: x.pos && typeof x.pos === 'object' ? x.pos : {}, pend: Array.isArray(x.pend) ? x.pend : [], fills: Array.isArray(x.fills) ? x.fills : [], eq: Array.isArray(x.eq) ? x.eq : [] })) };
+    return { crit: o && o.crit && typeof o.crit === 'object' ? goCrit(o.crit) : undefined, accts: a.filter((x) => x && typeof x === 'object' && x.id && x.cfg && typeof x.cfg === 'object' && ymd(x.start)).slice(0, PA_MAX).map((x) => Object.assign({ last: '', pos: {}, pend: [], fills: [], eq: [], skipped: 0, slip: 0.2, per: 0, rule: 1, wide: false }, x, { pos: x.pos && typeof x.pos === 'object' ? x.pos : {}, pend: Array.isArray(x.pend) ? x.pend : [], fills: Array.isArray(x.fills) ? x.fills : [], eq: Array.isArray(x.eq) ? x.eq : [] })) };
   }
   // 내 신호(2단계 알림·앱 미리보기 공용): 보유 종목의 매도 신호 + 내 전략의 매수 후보. univ: Map(code → 자료), names: Map(code → 이름)
   // 반환 {date, sells:[{code,name,sname,qty,close,avg,why}], buys:[{code,name,close,n,strats:[이름], qty}], stale:[code]}
@@ -159,14 +209,17 @@
       const open = (stock.lots || []).map((l) => ({ l, rem: SM.lotRem(stock, l) })).filter((x) => x.rem > 0); if (!open.length) continue;
       heldCodes.add(code);
       const d = univ.get(code), i = d ? idxAt(d, date) : -1; if (i < 0) { res.stale.push(code); continue; }
+      const v = viewOf(d); /* 액면분할: 앱에서 ‘액면분할 조정’을 아직 안 한 매수분만 환산해 가짜 손절 신호를 막음 */
+      const done = (e) => (stock.splits || []).some((s) => Math.abs(Math.log((s.ratio || 1) / e.factor)) < 0.1 && (Date.parse(s.date) || 0) >= Date.parse(e.date) - 14 * 864e5);
+      const fac = (l) => v.ev.reduce((f, e) => (e.date > l.date && e.date <= date && !done(e) ? f * e.factor : f), 1);
       for (const q of stock.strats) {
         const sv = (q.id && saved.get(q.id)) || null, cfg = (sv && sv.cfg) || q.cfg; if (!cfg) continue;
-        const lots = open.filter((x) => (SM.lotStrats(x.l).length ? sameStrat(q, SM.lotMain(x.l)) : true)).map((x) => ({ date: x.l.date, qty: x.rem, price: x.l.price })); if (!lots.length) continue;
-        let r = null; try { r = SM.exitSignalsAt(d, cfg, lots, i); } catch (e) { r = null; }
+        const lots = open.filter((x) => (SM.lotStrats(x.l).length ? sameStrat(q, SM.lotMain(x.l)) : true)).map((x) => { const f = fac(x.l); return { date: x.l.date, qty: x.rem * f, price: x.l.price / f }; }); if (!lots.length) continue;
+        let r = null; try { r = SM.exitSignalsAt(sigData(v, i), cfg, lots, i); } catch (e) { r = null; }
         if (!r || !r.signals || !r.signals.length) continue;
         const dates = new Set(); let all = false; r.signals.forEach((x) => { if (x.lots === 'all') all = true; else (x.lots || []).forEach((k) => dates.add(k)); });
-        const qty = lots.filter((l) => all || dates.has(l.date)).reduce((a, l) => a + l.qty, 0); if (!(qty > 0)) continue;
-        res.sells.push({ code, name: stock.name || nm(code), sname: short(q.name), qty, close: d.c[i], avg: r.avg || null, why: [...new Set(r.signals.map((x) => x.why))].join(' · ') });
+        const qty = Math.round(lots.filter((l) => all || dates.has(l.date)).reduce((a, l) => a + l.qty, 0) * 1e6) / 1e6; if (!(qty > 0)) continue;
+        res.sells.push({ code, name: stock.name || nm(code), sname: short(q.name), qty, close: rawAt(d, v, 'c', i), avg: r.avg || null, why: [...new Set(r.signals.map((x) => x.why))].join(' · ') });
       }
     }
     /* 매수 후보 전략: 앱과 같은 기준. 앱에서 범위를 ‘전체’로 두었거나 기준 전략이 하나도 없으면 전체 */
@@ -174,14 +227,14 @@
     const strats = [...saved.values()].filter((x) => (mine ? my.ids.has(x.id) : !hidden.has(x.id)) && x.folder !== SM.CAUTION_FOLDER && (x.cfg.market || 'KR') === 'KR' && (!opt.sids || opt.sids.includes(x.id)));
     res.stratN = strats.length;
     for (const [code, d] of univ) {
-      if (heldCodes.has(code)) continue; const i = idxAt(d, date); if (i < 0 || !(d.c[i] > 0)) continue;
+      if (heldCodes.has(code)) continue; const i = idxAt(d, date); if (i < 0 || !(d.c[i] > 0)) continue; const v = viewOf(d), px = rawAt(d, v, 'c', i);
       const names = []; let qty = 0;
       for (const sv of strats) {
-        let sg = []; try { sg = SM.entrySignalsAt(d, sv.cfg, i); } catch (e) { sg = []; }
+        let sg = []; try { sg = SM.entrySignalsAt(sigData(v, i), sv.cfg, i); } catch (e) { sg = []; }
         const s0 = sg.find((x) => x.rule === 0); if (!s0) continue;
-        names.push(short(sv.name)); const q = sv.cfg.qtyMode === 'amount' ? Math.floor(n0(s0.qty, 0) / d.c[i]) : n0(s0.qty, 0); qty = Math.max(qty, q);
+        names.push(short(sv.name)); const q = sv.cfg.qtyMode === 'amount' ? Math.floor(n0(s0.qty, 0) / px) : n0(s0.qty, 0); qty = Math.max(qty, q);
       }
-      if (names.length) res.buys.push({ code, name: nm(code), close: d.c[i], n: names.length, strats: names, qty });
+      if (names.length) res.buys.push({ code, name: nm(code), close: px, n: names.length, strats: names, qty });
     }
     res.buys.sort((a, b) => b.n - a.n || (a.name < b.name ? -1 : 1));
     if (opt.top > 0) res.buys = res.buys.slice(0, opt.top);
@@ -224,6 +277,6 @@
     const bad = rows.filter((r) => r.kind === 'qty' || r.kind === 'onlyApp' || r.kind === 'onlyBk').length;
     return { ok: !bad && !props.length, rows, props, n: bad + props.length };
   }
-  Object.assign(SM, { PA_MAX, paNew, paStep, paSummary, paEndDate, paNormalize, usedStratIds, coreStratIds, myStratScope, myPlan, brokerRecon, paCheck, goCrit, GO_DEF });
+  Object.assign(SM, { PA_MAX, paBtItem, paBtSum, paNew, paStep, paSummary, paEndDate, paNormalize, usedStratIds, coreStratIds, myStratScope, myPlan, brokerRecon, paCheck, goCrit, GO_DEF });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof window !== 'undefined' ? window : globalThis);

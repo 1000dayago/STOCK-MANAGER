@@ -742,7 +742,8 @@
       for (const t of r.trades) mk(t.buyDate, t.buyPrice, t.qty, t.sellDate, t.sellPrice, t.pnl);
       for (const l of r.openLots || []) mk(l.date, l.price, l.qty, null, null, null);
     }
-    pos.sort((a, b) => (a.buyDate < b.buyDate ? -1 : a.buyDate > b.buyDate ? 1 : a.ord - b.ord));
+    if (typeof opt.rank === 'function') for (const p of pos) p.rk = opt.rank(p, p.buyDate); // 같은 날 살 순서(큰 값 먼저) — 자동 가상매매와 같은 기준
+    pos.sort((a, b) => (a.buyDate < b.buyDate ? -1 : a.buyDate > b.buyDate ? 1 : (b.rk || 0) - (a.rk || 0) || a.ord - b.ord));
     const dates = [...new Set(items.flatMap((it) => (it.res && !it.res.error ? it.data.d.filter((d) => d >= (it.res.cfg.from || it.data.d[it.res.startIdx]) && d <= it.data.d[it.res.endIdx]) : [])))].sort();
     if (!dates.length) return { error: '계산할 데이터가 없습니다.' };
     let cash = capital, accepted = [], rejected = { cash: 0, count: 0, per: 0, slots: 0 }, nextBuy = 0, peakUse = 0, maxHeld = 0, useSum = 0;

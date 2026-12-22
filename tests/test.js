@@ -545,6 +545,48 @@ t('3단계 계좌 대사(brokerRecon): 수량 차이·앱에만·증권사에만
   assert.ok(['ok', 'avg'].includes(R.rows.find((r) => r.code === 'B').kind)); assert.ok(R.ok, JSON.stringify(R)); // 5+3+2 = 10주로 맞춰지면 일치
   assert.equal(SM.normalizeState(JSON.parse(JSON.stringify(st))).brokerIgn.length, 1);
 });
+t('가상 계좌 정확도: 액면분할 환산(보유·주문·신호)·돈이 모자랄 때 추첨 순서·예전 계좌는 그대로·넓은 종목은 서버만', () => {
+  const L = (t, o) => { const x = { type: t }; SM.COND_DEFS[t].params.forEach((q) => { x[q.k] = q.def; }); return Object.assign(x, o || {}); };
+  const days = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString().slice(0, 10));
+  const mk = (sig, split, f) => { const d = { d: days.slice(), o: [], h: [], l: [], c: [], v: [], hasVol: true }; days.forEach((_, i) => { const m = split != null && i >= split ? 1 / f : 1, c = 10000 * m; d.o.push(c); d.h.push(c * 1.01); d.l.push(c * 0.99); d.c.push(c); d.v.push((i === sig ? 2000000 : 900000) / m); }); return d; };
+  const cfg = SM.blankCfg(); Object.assign(cfg, { qtyMode: 'amount', qty: 1000000, maxLots: 1, growth: 1, fill: 'nextOpen' }); const e = [L('vol', { n: 1500000 })]; cfg.entries = { mode: 'AND', conds: e, expr: { op: 'AND', items: e } };
+  const x = [L('sl', { pct: 10 })]; cfg.exits = { mode: 'OR', conds: x, expr: { op: 'OR', items: x } };
+  const S0 = Object.assign(SM.DEFAULT_SETTINGS(), { kr: { buyFee: 0, sellFee: 0, sellTax: 0 } });
+  const run = (univ, o, end) => { const a = SM.paNew(Object.assign({ sid: 's', name: '시험', cfg, start: days[15], cash: 1e7, per: 2e6, slip: 0 }, o)); SM.paStep(a, univ, S0, { end: end || days[30] }); return a; };
+  // 1:5 분할(25일째): 거래량 조건이 분할로 늘어난 거래량에 속지 않고, 보유 100주 → 500주, 손절 신호·가짜 손실 없음
+  const U = new Map([['A', mk(20, 25, 5)]]), a = run(U), p = a.pos.A;
+  assert.equal(p.lots.reduce((s, l) => s + l.qty, 0), 500); assert.ok(Math.abs(p.lots[0].price - 2000) < 1e-6); assert.ok(a.eq.every((q) => Math.abs(q[1] - 1e7) < 2)); assert.equal(a.fills.filter((f) => f.side === 'S').length, 0);
+  assert.equal(a.fills.filter((f) => f.st === 'split').length, 1); assert.ok(/100주 → 500주/.test(a.fills.find((f) => f.st === 'split').note)); assert.equal(SM.paSummary(a, U).cancels, 0);
+  // 하루씩 나눠 처리해도(분할을 모르는 자료로 먼저 처리한 뒤 이어서) 결과가 같음
+  const cut = (d, n) => { const o = {}; for (const k in d) o[k] = Array.isArray(d[k]) ? d[k].slice(0, n) : d[k]; return o; }, b = SM.paNew({ sid: 's', name: '시험', cfg, start: days[15], cash: 1e7, per: 2e6, slip: 0 });
+  for (let n = 17; n <= 31; n++) SM.paStep(b, new Map([['A', cut(U.get('A'), n)]]), S0, {});
+  assert.deepEqual(b.eq, a.eq); assert.deepEqual(b.fills, a.fills);
+  // 이전 기준(rule 1) 계좌도 분할 환산은 받음 · 주문한 다음 날이 분할일이면 주문 수량도 환산
+  assert.equal(run(U, { rule: 1 }).pos.A.lots[0].qty, 500);
+  const c = run(new Map([['A', mk(20, 21, 5)]])); assert.equal(c.fills.find((f) => f.st === 'ok').qty, 500);
+  // 10:1 병합에서 남는 1주 미만은 현금으로: 평가금 그대로
+  const rv = run(new Map([['A', mk(20, 25, 0.1)]]), { cash: 1e7, per: 250000 }); assert.equal(rv.pos.A.lots[0].qty, 2); assert.ok(Math.abs(rv.eq[rv.eq.length - 1][1] - 1e7) < 2, rv.eq[rv.eq.length - 1][1]);
+  // 수집 자료가 나중에 통째로 수정주가로 바뀌어도 맞춤
+  const h = run(new Map([['A', cut(U.get('A'), 25)]]), {}, days[24]), adj = SM.adjustSplits(U.get('A')).data, plain = {}; for (const k of ['d', 'o', 'h', 'l', 'c', 'v']) plain[k] = adj[k]; SM.paStep(h, new Map([['A', plain]]), S0, { end: days[30] });
+  assert.equal(h.pos.A.lots[0].qty, 500); assert.ok(Math.abs(h.eq[h.eq.length - 1][1] - 1e7) < 2);
+  // 돈이 모자랄 때: 12종목이 같은 날 신호, 자금 300만 → 3종목. 목록 순서를 뒤집어도 같은 종목, 예전 계좌는 목록 순서
+  const codes = 'ABCDEFGHIJKL'.split(''), W = new Map(codes.map((k) => [k, mk(20)])), Wr = new Map([...W].reverse()), buys = (z) => z.fills.filter((f) => f.st === 'ok' && f.side === 'B').map((f) => f.code).sort().join('');
+  const w1 = run(W, { cash: 3e6, per: 1e6 }), w2 = run(Wr, { cash: 3e6, per: 1e6 }); assert.equal(buys(w1).length, 3); assert.equal(buys(w1), buys(w2)); assert.equal(w1.skipped, 9); assert.equal(w1.fills.filter((f) => f.st === 'cancel').length, 0);
+  assert.equal(buys(run(W, { cash: 3e6, per: 1e6, rule: 1 })), 'ABC'); assert.equal(buys(run(Wr, { cash: 3e6, per: 1e6, rule: 1 })), 'JKL');
+  const old = SM.paNormalize({ accts: [{ id: 'o', cfg: {}, start: days[0] }, w1] }).accts; assert.equal(old[0].rule, 1); assert.equal(old[1].rule, 2);
+  // 백테스트 비교도 같은 추첨 순서 → 같은 종목을 사 결과가 같음
+  const items = [...Wr].map(([k, d]) => SM.paBtItem(w1, k, d, k, S0)).filter(Boolean); assert.equal(items.length, 12); assert.ok(Number.isFinite(SM.paBtSum(w1, items, S0)));
+  { const mv = new Map([...Wr].map(([k, d], j) => [k, Object.assign({}, d, { c: d.c.map((q, i) => (i > 22 ? q * (1 + j / 100) : q)), h: d.h.map((q) => q * 1.2) })])), z = run(mv, { cash: 3e6, per: 1e6 }), it = [...mv].map(([k, d]) => SM.paBtItem(z, k, d, k, S0)), rt = SM.paSummary(z, mv).ret; assert.ok(rt > 0 && Math.abs(SM.paBtSum(z, it, S0) - rt) < 1e-6, rt); }
+  assert.ok(Math.abs(SM.paBtSum(w1, items, S0) - SM.paSummary(w1, W).ret) < 1e-3);
+  // 서버: wide 계좌는 넓은 자료로만 처리하고 비교도 저장. 자료가 덜 읽혔으면 처리하지 않음
+  const N = require('../tools/notify.js'), st = SM.newState(), wa = SM.paNew({ id: 'w', sid: 's', name: '넓은', cfg, start: days[15], cash: 3e6, per: 1e6, slip: 0, wide: true }), one = new Map([['A', mk(20)]]);
+  const r1 = N.runOnce(st, null, one, new Map(), { paper: [wa], wide: () => ({ univ: W, names: new Map() }), wideMin: 5 }); assert.equal(r1.paOut.length, 1); assert.equal(r1.paOut[0].un, 12); assert.ok(Number.isFinite(r1.paOut[0].bt.ret)); assert.ok(/넓은 \(넓은 종목\)/.test(r1.text));
+  assert.equal(N.runOnce(st, null, one, new Map(), { paper: [wa], wide: () => ({ univ: W, names: new Map() }) }).paOut.length, 0); assert.equal(N.runOnce(st, null, one, new Map(), { paper: [wa] }).paOut.length, 0);
+  // 텔레그램: 분할 뒤 앱에서 아직 조정 안 한 보유분에 가짜 손절 신호를 보내지 않음. 조정한 뒤에도 같음
+  const s2 = SM.newState(), h2 = SM.newStock({ name: '분할주', code: 'A' }); h2.strats = [{ id: 's', name: '손절', cfg }]; h2.lots = [{ id: 'l', no: 1, date: days[10], qty: 10, price: 10000 }]; h2.sales = []; s2.stocks.push(h2); s2.strategies = [{ id: 's', name: '손절', cfg }];
+  const nS = SM.normalizeState(s2); assert.equal(SM.myPlan(nS, U, { date: days[30] }).sells.length, 0); SM.splitAdjust(nS.stocks[0], 5, days[27]); assert.equal(SM.myPlan(nS, U, { date: days[30] }).sells.length, 0);
+  nS.stocks[0].lots[0].price = 2500; const sl = SM.myPlan(nS, U, { date: days[30] }).sells; assert.equal(sl.length, 1); assert.equal(sl[0].qty, 50); assert.equal(sl[0].close, 2000);
+});
 t('실전 전환 점검표(paCheck): 기간·횟수·기대값·승률·손익비 우위·MDD·백테스트 차이·코스피 대비, 기준 바꾸기', () => {
   const days = Array.from({ length: 70 }, (_, i) => new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString().slice(0, 10));
   const a = SM.paNew({ sid: 's', name: '시험', cfg: SM.blankCfg(), start: days[0], cash: 1e7, per: 2e6, slip: 0 });

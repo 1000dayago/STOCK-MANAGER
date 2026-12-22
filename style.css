@@ -2128,6 +2128,7 @@ body.pxopen .pxtog { transform: rotate(180deg); }
 .paspark polyline.up { stroke: var(--up); } .paspark polyline.down { stroke: var(--down); }
 .paspark .base { stroke: var(--line); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 .patab td, .patab th { white-space: nowrap; font-size: 12.5px; }
+.pauniv { display: grid; gap: 6px; margin: 4px 0 8px; } .pauniv .chk { align-items: flex-start; } .pcwide { font-size: 10px; padding: 0 5px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; margin-left: 4px; }
 .palist { display: grid; gap: 2px; max-height: 40vh; overflow: auto; margin: 6px 0 10px; }
 .paacct .s1 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 #paCard table.patab, #sigLogCard table.sigtab { table-layout: auto; width: max-content; min-width: 100%; }
@@ -2252,3 +2253,9 @@ body.pxopen .pxtog { transform: rotate(180deg); }
 body[data-view=home] main .evline.paline { display: flex; }
 /* 휴대폰 폭에서는 키보드 단축키 설정을 숨김(PC·덱스 넓은 화면에서만) */
 @media (max-width: 700px) { #keysCard { display: none; } }
+/* v1.203 고르는 창의 체크 단추 크기 고정 · 점검표가 휴대폰 폭에 맞게(표시 칸은 좁게, 글은 왼쪽 정렬로 줄바꿈) */
+.palist .chk input, .pauniv .chk input { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 3px; } .palist .chk { align-items: flex-start; }
+@media (max-width: 700px) {
+  #paCard table.gotab { table-layout: fixed; width: 100%; min-width: 0; } #paCard .gotab th, #paCard .gotab td { text-align: left; white-space: normal; min-width: 0; max-width: none; padding: 6px 4px; font-size: 12.5px; word-break: keep-all; overflow-wrap: anywhere; }
+  #paCard .gotab th:first-child, #paCard .gotab td:first-child { width: 24px !important; min-width: 0 !important; text-align: center; padding: 6px 0; } #paCard .gotab th:nth-child(2) { width: 44%; } #paCard .gotab th:nth-child(4) { width: 24%; }
+}

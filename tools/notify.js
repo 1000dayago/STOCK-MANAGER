@@ -24,7 +24,7 @@ function messageOf(plan, paper, opt) {
   for (const b of plan.buys.slice(0, top)) L.push(`• ${esc(b.name)} ${won(b.close)}원 — 전략 ${b.n}개: ${esc(b.strats.slice(0, 3).join(', '))}${b.strats.length > 3 ? ' 외' : ''}`);
   if (paper && paper.length) {
     L.push('', '🧪 <b>자동 가상매매</b>');
-    for (const p of paper) L.push(`• ${esc(p.name)}: ${pct(p.sum.ret)} · 보유 ${p.sum.pos.length} · 내일 주문 ${p.sum.pend.length}`);
+    for (const p of paper) L.push(`• ${esc(p.name)}${p.wide ? ' (넓은 종목)' : ''}: ${pct(p.sum.ret)} · 보유 ${p.sum.pos.length} · 내일 주문 ${p.sum.pend.length}`);
   }
   if (plan.stale && plan.stale.length) L.push('', `⚠️ 보유 종목 ${plan.stale.length}개는 이날 시세가 없어 계산하지 못했습니다.`);
   L.push('', '체결은 다음 거래일 시가 기준입니다. 주문은 직접 확인 후 넣으세요.', `<a href="${APP_URL}">앱 열기</a>`);
@@ -73,6 +73,18 @@ function loadUniverse(root) {
   return { univ, names };
 }
 
+// 넓은 종목(data/uni) + 자동 수집 종목 → 넓은 종목 가상 계좌용. 분할 보정은 paStep이 함
+function loadWide(root, base) {
+  const univ = new Map(base.univ), names = new Map(base.names), dir = path.join(root, 'data/uni'); let st = {};
+  try { st = JSON.parse(fs.readFileSync(path.join(dir, 'status.json'), 'utf8')).stocks || {}; } catch (e) { return { univ: new Map(), names }; }
+  for (const code of Object.keys(st).sort()) {
+    if (univ.has(code)) continue; const f = path.join(dir, 'prices', code + '.csv'); if (!fs.existsSync(f)) continue;
+    try { const t = SM.splitTable(withFlow(fs.readFileSync(f, 'utf8'), path.join(dir, 'flow', code + '.csv'))); if (t.error) continue; const r = SM.buildDataset(t, SM.analyzeTable(t).cols, { unit: 'shares', useAdj: false }); if (r.error || r.data.c.length <= 60) continue; univ.set(code, r.data); names.set(code, st[code].name || code); } catch (e) { /* 건너뜀 */ }
+  }
+  return { univ, names };
+}
+const WIDE_MIN = 150; // 이보다 적게 읽히면 자료가 덜 된 것 — 처리하지 않고 다음 실행으로 미룸(처리한 날은 고치지 않으므로)
+
 // 한 번 실행: state(내 자료) + 이전 server 문서 → 새 server 문서와 보낼 메시지
 function runOnce(state, prev, univ, names, opt) {
   opt = opt || {}; state = SM.normalizeState(state || {}); prev = prev || {};
@@ -83,9 +95,14 @@ function runOnce(state, prev, univ, names, opt) {
   const prevPaper = prev.paper || {}, paper = {}, sums = [], paOut = [], fresh = SM.paNormalize({ accts: opt.paper || [] }).accts, freshIds = new Set(fresh.map((a) => a.id)), gone = opt.paperIds || new Set();
   for (const a0 of fresh) {
     const a = JSON.parse(JSON.stringify(a0)), before = a.last || '';
-    try { SM.paStep(a, univ, state.settings, { names, end: plan.date }); } catch (e) { continue; }
+    if (a.wide) { /* 넓은 종목 계좌: 서버만 처리. 끝나면 ‘같은 기간 백테스트’도 같이 계산(앱에는 자료가 없음) */
+      const W = opt.wide && opt.wide(); if (W && W.univ.size >= (opt.wideMin || WIDE_MIN)) {
+        try { SM.paStep(a, W.univ, state.settings, { names: W.names }); } catch (e) { continue; }
+        if ((a.last || '') !== before) { try { const items = []; for (const [code, d] of W.univ) { const it = SM.paBtItem(a, code, d, W.names.get(code), state.settings); if (it) items.push(it); } const ret = SM.paBtSum(a, items, state.settings); if (ret != null) a.bt = { ret, last: a.last, at: Date.now() }; } catch (e) { /* 비교만 건너뜀 */ } a.un = W.univ.size; }
+      }
+    } else try { SM.paStep(a, univ, state.settings, { names, end: plan.date }); } catch (e) { continue; }
     if ((a.last || '') !== before) { a.upd = Date.now(); paOut.push(a); }
-    sums.push({ name: a.name, sum: SM.paSummary(a, univ) });
+    sums.push({ name: a.name, wide: !!a.wide, sum: SM.paSummary(a, univ) });
   }
   for (const a0 of (state.paperAuto && state.paperAuto.accts) || []) {
     if (freshIds.has(a0.id) || gone.has(a0.id)) continue;
@@ -124,7 +141,8 @@ async function main() {
     const { univ, names } = loadUniverse(root);
     const pix = await readDoc(sa, tok, uid, 'paper').catch(() => null), pas = [], skipIds = new Set(Object.keys((pix && pix.del) || {}));
     if (pix) { for (const id of pix.ids || []) skipIds.add(id); for (const id of pix.ids || []) { if ((pix.del || {})[id]) continue; const a = await readDoc(sa, tok, uid, 'pa_' + id).catch(() => null); if (a && a.id === id) pas.push(a); } }
-    const r = runOnce(st, prev, univ, names, { force: !!process.env.FORCE_NOTIFY, paper: pas, paperIds: skipIds });
+    let W = null; const wide = () => W || (W = loadWide(root, { univ, names }));
+    const r = runOnce(st, prev, univ, names, { force: !!process.env.FORCE_NOTIFY, paper: pas, paperIds: skipIds, wide });
     if (r.paOut.length) { /* 가상 계좌 문서에 저장한 뒤 목록 문서의 진행 표시(meta)도 갱신 — 앱은 meta를 보고 바뀐 계좌만 읽음 */
       for (const a of r.paOut) await writeDoc(sa, tok, uid, 'pa_' + a.id, a);
       const ix = (await readDoc(sa, tok, uid, 'paper').catch(() => null)) || pix; if (ix) { ix.meta = ix.meta || {}; for (const a of r.paOut) if ((ix.ids || []).includes(a.id)) ix.meta[a.id] = [a.last || '', a.upd || 0]; ix.at = Date.now(); await writeDoc(sa, tok, uid, 'paper', ix); }
@@ -143,5 +161,5 @@ async function main() {
     process.exitCode = 1;
   }
 }
-module.exports = { messageOf, jwtOf, runOnce, loadUniverse, tokenOf, readDoc, writeDoc, sendTg, esc, won };
+module.exports = { messageOf, jwtOf, runOnce, loadUniverse, loadWide, tokenOf, readDoc, writeDoc, sendTg, esc, won };
 if (require.main === module) main().catch((e) => { console.log('오류: ' + e.message); process.exitCode = 1; });
