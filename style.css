@@ -2259,3 +2259,18 @@ body[data-view=home] main .evline.paline { display: flex; }
   #paCard table.gotab { table-layout: fixed; width: 100%; min-width: 0; } #paCard .gotab th, #paCard .gotab td { text-align: left; white-space: normal; min-width: 0; max-width: none; padding: 6px 4px; font-size: 12.5px; word-break: keep-all; overflow-wrap: anywhere; }
   #paCard .gotab th:first-child, #paCard .gotab td:first-child { width: 24px !important; min-width: 0 !important; text-align: center; padding: 6px 0; } #paCard .gotab th:nth-child(2) { width: 44%; } #paCard .gotab th:nth-child(4) { width: 24%; }
 }
+
+/* 자료 현황 한 줄 + 위험 전략 느낌표 (v1.206) */
+.dstat { margin: 8px 0; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); border-left-width: 4px; background: var(--bg); font-size: 13px; }
+.dstat.ok { border-left-color: var(--tone-emerald); } .dstat.flow { border-left-color: var(--warn); } .dstat.old { border-left-color: var(--muted); }
+.dstat summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 9px; min-height: 44px; padding: 6px 18px 6px 0; position: relative; cursor: pointer; list-style: none; }
+.dstat summary::-webkit-details-marker { display: none; }
+.dstat summary::after { content: '▾'; position: absolute; right: 0; top: 50%; transform: translateY(-50%); color: var(--muted); } .dstat[open] summary::after { transform: translateY(-50%) rotate(180deg); }
+.dstat summary span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.dstat i { font-style: normal; font-weight: 800; } .dstat i.y { color: var(--tone-emerald); } .dstat i.n { color: var(--warn); }
+.dsnote { margin: 0 0 8px; line-height: 1.5; }
+.dsrow { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 0 8px; padding: 6px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.dsrow small { grid-column: 2 / -1; } .dsrow small:empty { display: none; }
+.dstat .btns { margin: 8px 0 12px; }
+.rmark { vertical-align: middle; font-weight: 800; }
+.trow .rdot { display: inline-block; width: 16px; height: 16px; border-radius: 50%; background: var(--tone-rose); color: #fff; font-size: 11px; font-weight: 800; line-height: 16px; text-align: center; margin-right: 4px; }

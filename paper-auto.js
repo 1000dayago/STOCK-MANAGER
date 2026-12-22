@@ -74,6 +74,21 @@
     const cal = [...new Set([...univ.values()].flatMap((d) => ((d && d.d) || []).slice(-15)))].filter((x) => x < end).sort();
     while (cal.length) { end = cal.pop(); if (ok(end)) return end; } return '';
   }
+  // 화면의 ‘자료 현황’: 시세·수급이 며칠 것까지 들어왔는지. closed = 장이 끝난 가장 최근 평일(D.closedDay), at = 마지막 전체 수집 시각
+  // state: ok(다 들어옴) / flow(시세는 최신, 그날 수급 대기) / old(시세가 아직 지난 거래일). 휴일은 그날 18:00 뒤에 수집했는데도 시세가 없으면 휴장으로 봄
+  function dataStatus(univ, closed, at) {
+    const px = paEndDate(univ); if (!px) return { px: '', flow: '', state: 'none', late: 0, n: 0 };
+    const ds = [...univ.values()].filter((d) => d && d.d && d.d.length), has = ds.some((d) => d.frgn || d.inst), late = ds.filter((d) => d.d[d.d.length - 1] < px).length;
+    const cal = has ? [...new Set(ds.flatMap((d) => d.d.slice(-15)))].filter((x) => x <= px).sort().reverse() : [], flow = cal.find((D) => flowIn(univ, D)) || '';
+    const off = closed && px < closed && Date.parse(at || '') >= Date.parse(closed + 'T18:00:00+09:00');
+    return { px, flow, state: closed && px < closed && !off ? 'old' : has && flow < px ? 'flow' : 'ok', late, n: ds.length };
+  }
+  // 내릴수록 금액을 늘려 사는데(증가 배수 > 1) 손절 조건이 없는 전략인지 → 매수 후보에서 느낌표로 알림
+  const STOPS = ['sl', 'trail', 'atrStop', 'atrTrail'];
+  function riskyAvgDown(cfg) {
+    if (!cfg || Number(cfg.maxLots) === 1 || !(Number(cfg.growth) > 1 || (cfg.rules || []).some((r) => Number(r.growth) > 1))) return false;
+    return !SM.exprLeaves(SM.exprOf(cfg.exits)).some((x) => STOPS.includes(x.type) || (x.type === 'avgPct' && x.dir === 'down'));
+  }
   // 계좌를 end 날짜까지 이어서 처리. univ: Map(code → {d,o,h,l,c,v}), names: Map(code → 이름)(선택). 처리한 날 수를 돌려줌
   function paStep(acct, univ, settings, opt) {
     opt = opt || {}; const end = opt.end || paEndDate(univ); if (!end || !acct || !acct.cfg) return 0;
@@ -291,6 +306,6 @@
     const bad = rows.filter((r) => r.kind === 'qty' || r.kind === 'onlyApp' || r.kind === 'onlyBk').length;
     return { ok: !bad && !props.length, rows, props, n: bad + props.length };
   }
-  Object.assign(SM, { PA_MAX, paBtItem, paBtSum, paNew, paStep, paSummary, paEndDate, paSettled, paNormalize, usedStratIds, coreStratIds, myStratScope, myPlan, brokerRecon, paCheck, goCrit, GO_DEF });
+  Object.assign(SM, { PA_MAX, paBtItem, paBtSum, paNew, paStep, paSummary, paEndDate, paSettled, dataStatus, riskyAvgDown, paNormalize, usedStratIds, coreStratIds, myStratScope, myPlan, brokerRecon, paCheck, goCrit, GO_DEF });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1054,6 +1054,8 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.evaluate(() => { const A = SM.app; A.ui.view = 'home'; A.render(); });
         await page.waitForFunction(() => /매도/.test((document.getElementById('todoSum') || {}).textContent || '') && /매수 후보/.test(document.getElementById('todoSum').textContent), null, { timeout: 30000 });
         ok('홈은 간단히: 자산 한 장 + 오늘 할 일 요약(매도·매수 건수)만, 전체 주문표·내 종목 카드는 없음', (await page.$('.card.hero')) !== null && (await page.$('#todoCard')) === null && (await page.$('.scards')) === null && /전체 보기/.test(await page.textContent('#todoSum')));
+        { const d = await page.evaluate(() => { const q = document.querySelector('#todoSum .dstat'); if (!q) return null; q.querySelector('summary').click(); const o = q.open, n = q.querySelectorAll('.dsrow').length, t = q.querySelector('summary').textContent; q.querySelector('summary').click(); return { o, n, t, c: q.open }; });
+          ok('홈 자료 현황: 시세·수급 날짜 한 줄, 누르면 자료별로 펼치고 다시 누르면 접힘', !!d && d.o && !d.c && d.n >= 5 && /시세·차트 \d+\/\d+/.test(d.t) && /수급/.test(d.t), JSON.stringify(d)); }
         await page.click('#todoSum [data-act=stockTab][data-v=rec]'); await page.waitForSelector('#todoCard .todo', { timeout: 30000 });
         ok('홈 요약의 ‘전체 보기’ → 종목 › 추천 탭에 오늘 할 일 전체(주문표·종목별·전략별)', await page.evaluate(() => SM.app.ui.view === 'stocks' && SM.app.ui.stockTab === 'rec' && !!document.querySelector('#todoCard [data-act=todoView][data-v=strat]')));
         await page.evaluate(() => { SM.app.setBadge(3); SM.app.ui.view = 'pnl'; SM.app.render(); });

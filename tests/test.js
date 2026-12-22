@@ -608,6 +608,14 @@ t('수급 확정: 그날 수급이 들어오기 전에는 확정하지 않음, 8
   assert.equal(N.runOnce(st, { sent: { date: days[2], ok: true } }, uni(0), new Map(), { at: E }).doSend, false); assert.equal(N.runOnce(st, null, uni(0), new Map(), { paper: r2.paOut, at: E }).paOut.length, 0);
   const ctl = B.ctlOf({ strats: [{ sid: 's', cfg: SM.blankCfg() }] }); assert.equal(B.makePlan(B.newBot(), ctl, uni(0), new Map(), 0, {}, E).date, days[1]);
 });
+t('자료 현황(dataStatus)과 위험 전략 판별(riskyAvgDown)', () => {
+  const mk = (days, last) => ({ d: days, c: days.map(() => 1), frgn: days.map((_, i) => (i === days.length - 1 ? last : 1)) }), D = ['2026-12-18', '2026-12-21', '2026-12-22'], u = (last, days) => new Map([['A', mk(days || D, last)], ['B', mk(days || D, last)]]), f = (a, b, c) => { const s = SM.dataStatus(a, b, c); return [s.state, s.px, s.flow]; };
+  assert.deepEqual(f(u(null), D[2], '2026-12-22T10:06:00Z'), ['flow', D[2], D[1]]); assert.deepEqual(f(u(5), D[2], '2026-12-22T12:06:00Z'), ['ok', D[2], D[2]]);
+  assert.deepEqual(f(u(5, D.slice(0, 2)), D[2], '2026-12-21T12:06:00Z'), ['old', D[1], D[1]]); assert.equal(f(u(5, D.slice(0, 2)), D[2], '2026-12-22T12:06:00Z')[0], 'ok'); // 그날 저녁에 수집했는데 시세가 없으면 휴장
+  assert.equal(SM.dataStatus(new Map(), D[2], '').state, 'none'); assert.equal(SM.dataStatus(new Map([['A', { d: D, c: [1, 1, 1] }]]), D[2], '').state, 'ok');
+  assert.deepEqual(SM.EXAMPLES.filter((e) => SM.riskyAvgDown(e.mk())).map((e) => e.id), ['mg-hi']);
+  const c = SM.EXAMPLES.find((e) => e.id === 'mg-hi').mk(), sl = { type: 'avgPct', dir: 'down', pct: 10 }; c.exits.conds.push(sl); c.exits.expr.items.push(sl); assert.equal(SM.riskyAvgDown(c), false);
+});
 t('실전 전환 점검표(paCheck): 기간·횟수·기대값·승률·손익비 우위·MDD·백테스트 차이·코스피 대비, 기준 바꾸기', () => {
   const days = Array.from({ length: 70 }, (_, i) => new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString().slice(0, 10));
   const a = SM.paNew({ sid: 's', name: '시험', cfg: SM.blankCfg(), start: days[0], cash: 1e7, per: 2e6, slip: 0 });
