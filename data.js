@@ -124,6 +124,8 @@
   D.uniStatus = (force) => memo('uniStatus', () => get('data/uni/status.json'), force);
   D.uniPricesCsv = (c, force) => memo('upx' + c, () => get(`data/uni/prices/${c}.csv`, true), force);
   D.uniFin = (c, force) => memo('ufin' + c, () => get(`data/uni/fin/${c}.json`), force);
+  D.uniFinOld = (c, force) => memo('ufinh' + c, () => get(`data/uni/finh/${c}.json`), force); // 과거 실적(2016년~), 없을 수 있음
+  D.joinQuarters = (old, cur) => { const m = new Map(); for (const q of [].concat(old || [], cur || [])) if (q && q.ym) m.set(q.ym, q); return [...m.values()].sort((a, b) => (a.ym < b.ym ? -1 : 1)); }; // 같은 분기는 최근에 받은 쪽
   D.uniFlowCsv = (c, force) => memo('ufl' + c, () => get(`data/uni/flow/${c}.csv`, true), force);
   D.cand = (force) => memo('cand', () => get('data/cand.json'), force);
   D.scorecard = (force) => memo('scorecard', () => get('data/scorecard-summary.json'), force); // 신호 성적표 요약(매일 GitHub Actions가 갱신)

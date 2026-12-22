@@ -1,0 +1,43 @@
+name: 10년 실적 수집
+
+# 넓은 종목(약 300개)의 2016년부터 3년 전까지 분기 실적을 DART에서 한 번만 받아 data/uni/finh 에 저장합니다(최근 3년은 ‘자료 수집’이 받음).
+# 한 번에 최대 300종목(약 20~40분). 남은 종목·새로 들어온 종목은 다음 실행에서 이어받고, 다 받았으면 바로 끝납니다.
+on:
+  schedule:
+    - cron: '23 17 * * 6' # 일요일 새벽 2:23(한국시간)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fin-history
+  cancel-in-progress: false
+
+jobs:
+  history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 과거 실적 받기
+        env:
+          DART_API_KEY: ${{ secrets.DART_API_KEY }}
+        run: node tools/universe.js fin10
+      - name: 저장
+        if: always()
+        run: |
+          git config user.name "자료 수집 봇"
+          git config user.email "actions@users.noreply.github.com"
+          mkdir -p data/uni/finh
+          git add data/uni/finh
+          if git diff --cached --quiet; then echo "변경 사항 없음"; exit 0; fi
+          git commit -q -m "10년 실적 수집 $(date -u +%F)"
+          for i in 1 2 3 4 5; do
+            git pull -q --rebase --autostash origin "${GITHUB_REF_NAME}" && git push -q origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep $((i * 5))
+          done
+          exit 1

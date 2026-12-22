@@ -10,6 +10,7 @@
  *   node tools/universe.js fetch <폴더> [년수]    → <폴더>/prices, <폴더>/flow 에 CSV (기본 research-data, 10년). 저장소에는 올리지 않습니다(.gitignore)
  *   node tools/universe.js update [data 폴더]   → data/uni/prices·flow 이어받기(앱 자동 수집에 없는 종목만, GitHub Actions ‘자료 수집’에서 매일 실행)
  *   node tools/universe.js fin [data 폴더]      → data/uni/fin 영업이익(DART 3년, 하루 최대 UNI_FIN_MAX=100종목, 종목당 14일에 한 번)
+ *   node tools/universe.js fin10 [data 폴더]    → data/uni/finh 과거 실적(2016년~, 한 번만 받음). GitHub Actions ‘10년 실적 수집’에서 실행
  *   환경 변수 UNIVERSE_CURL=1 이면 Node fetch 대신 curl 로 받습니다(프록시 환경용). UNIVERSE_CONC=동시 종목 수(기본 6)
  */
 'use strict';
@@ -110,7 +111,9 @@ async function finUpdate(dataDir, opt = {}) {
       let filings = {}; try { filings = C.filingDates(await C.fetchFilings(corp[code], y - years, key, fetchFn, today)); } catch (e) { /* 공시일 없이 저장(추정 표시) */ }
       const ann = Object.keys(filings).filter((x) => filings[x].type === '사업보고서').sort().pop(), quarters = C.buildQuarters(periods, filings, ann ? +ann.slice(5) : 12);
       if (!quarters.length) throw new Error('분기 실적 없음');
-      fs.writeFileSync(path.join(out, 'fin', code + '.json'), JSON.stringify({ v: 2, updatedAt: at, periods, quarters }) + '\n');
+      let prevQ = []; try { prevQ = JSON.parse(fs.readFileSync(path.join(out, 'fin', code + '.json'), 'utf8')).quarters || []; } catch (e) { /* 처음 받는 종목 */ }
+      const all = prevQ.filter((q) => q.ym < quarters[0].ym).concat(quarters); // 해가 바뀌어 3년 범위에서 밀려난 분기도 지우지 않음
+      fs.writeFileSync(path.join(out, 'fin', code + '.json'), JSON.stringify({ v: 2, updatedAt: at, periods, quarters: all }) + '\n');
       S[code].fin = quarters[quarters.length - 1].ym; S[code].finAt = at; delete S[code].finErr; ok++;
     } catch (e) { S[code].finAt = at; S[code].finErr = String(e.message || e).replace(key, '***').slice(0, 100); if (!fs.existsSync(path.join(out, 'fin', code + '.json'))) S[code].fin = null; fail++; }
     if ((ok + fail) % 20 === 0) log(`영업이익 ${ok + fail}/${due.length} (실패 ${fail}) ${Math.round((Date.now() - t0) / 1000)}초`);
@@ -122,6 +125,37 @@ async function finUpdate(dataDir, opt = {}) {
   return { ok, fail, have };
 }
 
+/* 과거 실적(10년 시험용): finUpdate가 받는 최근 3년보다 앞선 분기를 종목마다 한 번만 받아 data/uni/finh/<코드>.json 에 둡니다.
+   지난 실적은 바뀌지 않으므로 파일이 있으면 다시 받지 않습니다(그때 상장 전이라 실적이 없으면 빈 목록으로 저장). 매일 도는 수집과 같은 파일을 쓰지 않아 동시에 돌아도 충돌하지 않습니다.
+   하루 요청 한도(DART 020)를 넘으면 그 자리에서 멈추고, 실패한 종목은 파일을 만들지 않아 다음 실행에서 이어받습니다. */
+const FIN10_FROM = 2016; // 2017년 실적을 전년과 비교하려면 2016년부터 필요
+async function finHistory(dataDir, opt = {}) {
+  const dir = dataDir || path.join(ROOT, 'data'), out = path.join(dir, 'uni', 'finh'), log = opt.log || ((m) => console.log(m));
+  const key = opt.key || process.env.DART_API_KEY; if (!key) { log('DART 키(DART_API_KEY)가 없어 건너뜁니다'); return { ok: 0, fail: 0, left: 0, skipped: true }; }
+  const fetchFn = opt.fetch || (process.env.UNIVERSE_CURL ? curlFetch : fetch), max = opt.max || Number(process.env.FIN10_MAX) || 300, budget = opt.budgetMs || 40 * 60000, now = opt.now || Date.now(), t0 = Date.now();
+  const mask = (m) => String(m).split(key).join('***').slice(0, 100), read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
+  const st = read(path.join(dir, 'uni', 'status.json')); if (!st) { log('data/uni/status.json 이 없어 건너뜁니다(먼저 update)'); return { ok: 0, fail: 0, left: 0, skipped: true }; }
+  const today = new Date(now + 9 * 3600000), y = today.getUTCFullYear(), years = []; for (let k = y - 3; k >= FIN10_FROM; k--) years.push(k);
+  const ownLong = (c) => { const f = read(path.join(dir, 'fin', c + '.json')), q = f && f.quarters; return !!(q && q.length && q[0].ym < `${FIN10_FROM + 2}-01`); }; // 자동 수집 종목은 이미 10년치가 있음
+  const all = Object.keys(st.stocks || {}).filter((c) => !ownLong(c)).sort(), miss = all.filter((c) => !fs.existsSync(path.join(out, c + '.json'))), due = miss.slice(0, max);
+  if (!due.length) { log(`과거 실적: ${all.length}종목 모두 받음`); return { ok: 0, fail: 0, left: 0 }; }
+  let corp = {}; try { corp = await C.loadCorpMap(dir, due, key, fetchFn); } catch (e) { log('DART 고유번호 오류: ' + mask(e.message)); return { ok: 0, fail: due.length, left: miss.length }; }
+  fs.mkdirSync(out, { recursive: true }); let k = 0, ok = 0, fail = 0, stop = ''; const why = {};
+  const one = async (code) => {
+    try {
+      if (!corp[code]) throw new Error('DART 고유번호 없음');
+      const periods = await C.fetchFinancials(corp[code], years, key, fetchFn), filings = C.filingDates(await C.fetchFilings(corp[code], FIN10_FROM, key, fetchFn, today)); // 공시일은 시험에 꼭 필요해 못 받으면 저장하지 않음
+      const ann = Object.keys(filings).filter((x) => filings[x].type === '사업보고서').sort().pop();
+      fs.writeFileSync(path.join(out, code + '.json'), JSON.stringify({ v: 1, at: new Date(now).toISOString(), from: FIN10_FROM, to: y - 3, quarters: C.buildQuarters(periods, filings, ann ? +ann.slice(5) : 12) }) + '\n'); ok++;
+    } catch (e) { const m = mask(e.message || e); if (/DART 오류 (020|010|011|012|901)/.test(m)) stop = stop || m; else { fail++; why[m] = (why[m] || 0) + 1; } }
+    if ((ok + fail) % 20 === 0 && ok + fail) log(`과거 실적 ${ok + fail}/${due.length} (실패 ${fail}) ${Math.round((Date.now() - t0) / 1000)}초`);
+  };
+  await Promise.all(Array.from({ length: opt.conc || 3 }, async () => { while (k < due.length && !stop && Date.now() - t0 < budget) await one(due[k++]); }));
+  const left = miss.length - ok; for (const [m, n] of Object.entries(why)) log(`실패 이유: ${m} (${n}종목)`);
+  log(`과거 실적: 이번 ${ok}종목, 실패 ${fail} · 전체 ${all.length - left}/${all.length}종목 · 남음 ${left}${stop ? ' · 중단: ' + stop : ''}`);
+  return { ok, fail, left, stop };
+}
+
 if (require.main === module) {
   const [cmd, dir, yrs] = process.argv.slice(2);
   if (cmd === 'list') {
@@ -130,7 +164,8 @@ if (require.main === module) {
     console.log(`코스피 ${u.counts.kospi} + 코스닥 ${u.counts.kosdaq} = ${u.stocks.length}종목 → data/universe.json`);
   } else if (cmd === 'fetch') fetchAll(path.resolve(dir || path.join(ROOT, 'research-data')), Number(yrs) || 10).catch((e) => { console.error(e.message); process.exitCode = 1; });
   else if (cmd === 'fin') finUpdate(dir ? path.resolve(dir) : null).catch((e) => { console.error(e.message); process.exitCode = 1; });
+  else if (cmd === 'fin10') finHistory(dir ? path.resolve(dir) : null).then((r) => { if (!r.ok && (r.fail || r.stop)) process.exitCode = 1; }).catch((e) => { console.error(e.message); process.exitCode = 1; });
   else if (cmd === 'update') update(dir ? path.resolve(dir) : null).then((r) => { if (r.ok === 0 && r.fail > 0) process.exitCode = 2; }).catch((e) => { console.error(e.message); process.exitCode = 1; });
-  else console.log('사용: node tools/universe.js list | fetch <폴더> [년수] | update [data 폴더] | fin [data 폴더]');
+  else console.log('사용: node tools/universe.js list | fetch <폴더> [년수] | update [data 폴더] | fin [data 폴더] | fin10 [data 폴더]');
 }
-module.exports = { buildUniverse, fetchAll, curlFetch, update, finUpdate };
+module.exports = { buildUniverse, fetchAll, curlFetch, update, finUpdate, finHistory };

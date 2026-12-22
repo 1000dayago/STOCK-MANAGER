@@ -148,9 +148,9 @@
     }
     earnWhy = { kind: info ? 'fail' : 'none', err: info && info.fin && info.fin.error };
     if (info) return null; // 자동 수집 대상인데 재무가 없음
-    try { const us = await SM.data.uniStatus(), u = us && us.stocks && us.stocks[code]; // 넓은 수집 종목: data/uni/fin (3년)
+    try { const us = await SM.data.uniStatus(), u = us && us.stocks && us.stocks[code]; // 넓은 수집 종목: data/uni/fin (최근 3년) + data/uni/finh (그 전, 있으면)
       if (u) { earnWhy = { kind: u.fin ? 'uni' : u.finErr ? 'uniErr' : 'uniWait', err: u.finErr };
-        if (u.fin) { const d = await SM.data.uniFin(code); if (d && Array.isArray(d.quarters) && d.quarters.length) { earnWhy = null; return d.quarters; } } } } catch (e) { /* 안내만 */ }
+        if (u.fin) { const d = await SM.data.uniFin(code); if (d && Array.isArray(d.quarters) && d.quarters.length) { earnWhy = null; let old = null; try { old = await SM.data.uniFinOld(code); } catch (e) { /* 과거 실적이 아직 없음 */ } return SM.data.joinQuarters(old && old.quarters, d.quarters); } } } } catch (e) { /* 안내만 */ }
     return null;
   }
   // 이슈(유상증자·무상증자·감자·분할/병합·합병/분할·CB): 수집된 DART 주요사항보고 + 가격에서 감지한 액면분할(보정) 내역

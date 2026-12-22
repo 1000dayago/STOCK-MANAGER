@@ -460,5 +460,21 @@ const KEYS = { DATA_GO_KR_KEY: 'pub+key/with=chars', DART_API_KEY: 'dartSecret12
     const f3 = mockFetch({ finData, filings: [['20261114', '분기보고서 (2026.09)']] }), r3 = await U.finUpdate(dir, { key: 'k', fetch: f3, now: now + 86400000, codes: ['222220'], log: () => {} }); // 종목별 자료 업데이트: 14일 규칙 없이 고른 종목만
     assert.equal(r3.ok, 1); assert(fs.existsSync(path.join(dir, 'uni', 'fin', '222220.json'))); assert(!f3.calls.some((u) => /corp_code=00000001/.test(u)));
   });
+  await t('10년 실적(universe fin10): 과거분만 한 번 받고, 자동 수집 종목은 빼고, 한도 초과면 멈춰 이어받고, 해가 바뀌어도 예전 분기를 지우지 않음', async () => {
+    const U = require('../tools/universe.js'), dir = tmp(), rd = (...p) => JSON.parse(fs.readFileSync(path.join(dir, ...p), 'utf8')), has = (c) => fs.existsSync(path.join(dir, 'uni', 'finh', c + '.json')); fs.mkdirSync(path.join(dir, 'uni', 'fin'), { recursive: true }); fs.mkdirSync(path.join(dir, 'fin'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'dart-corp-map.json'), JSON.stringify({ '111110': '00000001', '222220': '00000002', '333330': '00000003' }));
+    fs.writeFileSync(path.join(dir, 'uni', 'status.json'), JSON.stringify({ v: 1, stocks: { '111110': {}, '222220': {}, '333330': {} } })); const stBefore = fs.readFileSync(path.join(dir, 'uni', 'status.json'), 'utf8');
+    fs.writeFileSync(path.join(dir, 'fin', '333330.json'), JSON.stringify({ v: 2, quarters: [{ ym: '2017-03', op: 1 }] }));
+    const finData = {}; for (let y = 2016; y <= 2027; y++) { finData[y + ':11013'] = { rev: 100, op: y, net: 5, revAdd: 100, opAdd: y, netAdd: 5 }; finData[y + ':11012'] = { rev: 110, op: 20, net: 6, revAdd: 210, opAdd: y + 20, netAdd: 11 }; finData[y + ':11014'] = { rev: 120, op: 30, net: 7, revAdd: 330, opAdd: y + 50, netAdd: 18 }; finData[y + ':11011'] = { rev: 500, op: y + 100, net: 40 }; }
+    const now = Date.parse('2026-12-22T10:00:00Z'), f = mockFetch({ finData, filings: [['20170515', '분기보고서 (2017.03)'], ['20170331', '사업보고서 (2016.12)']] }), logs = [];
+    const lim = async (u, o) => (/corp_code=00000001/.test(String(u)) ? { ok: true, status: 200, headers: { get: () => 'application/json' }, text: async () => '{"status":"020","message":"요청 제한 초과 k3y"}', arrayBuffer: async () => new TextEncoder().encode('{"status":"020","message":"요청 제한 초과 k3y"}').buffer } : f(u, o));
+    const r0 = await U.finHistory(dir, { key: 'k3y', fetch: lim, now, conc: 1, log: (m) => logs.push(m) }); assert(r0.stop && r0.ok === 0 && r0.left === 2 && !has('111110') && !has('222220'), JSON.stringify(r0)); assert(!/k3y/.test(logs.join()), '키가 기록에 남지 않음');
+    const r = await U.finHistory(dir, { key: 'k3y', fetch: f, now, max: 1, log: () => {} }); assert.equal(r.ok, 1); assert.equal(r.left, 1); const h = rd('uni', 'finh', '111110.json');
+    assert.equal(h.quarters[0].ym, '2016-03'); assert.equal(h.quarters[h.quarters.length - 1].ym, '2023-12'); assert.equal(h.quarters.length, 32); assert.equal(h.quarters.find((q) => q.ym === '2017-03').filed, '2017-05-15'); assert.equal(h.quarters.find((q) => q.ym === '2017-12').op, 50);
+    const n1 = f.calls.length; await U.finHistory(dir, { key: 'k3y', fetch: f, now, log: () => {} }); assert(has('222220') && !has('333330')); assert(!f.calls.slice(n1).some((u) => /corp_code=0000000[13]/.test(u)), '받은 종목·자동 수집 종목은 다시 묻지 않음');
+    const n2 = f.calls.length; assert.equal((await U.finHistory(dir, { key: 'k3y', fetch: f, now, log: () => {} })).left, 0); assert.equal(f.calls.length, n2); assert.equal(fs.readFileSync(path.join(dir, 'uni', 'status.json'), 'utf8'), stBefore, '매일 수집의 상태 파일은 건드리지 않음');
+    await U.finUpdate(dir, { key: 'k3y', fetch: f, now, codes: ['111110'], log: () => {} }); assert.equal(rd('uni', 'fin', '111110.json').quarters[0].ym, '2024-03');
+    await U.finUpdate(dir, { key: 'k3y', fetch: f, now: now + 200 * 86400000, codes: ['111110'], log: () => {} }); const q = rd('uni', 'fin', '111110.json').quarters; assert.equal(q[0].ym, '2024-03', '2027년이 되어도 2024년 분기가 남음'); assert.equal(new Set(q.map((x) => x.ym)).size, q.length);
+  });
   console.log(`${ok} passed${bad ? ', ' + bad + ' failed' : ''}`);
 })();
