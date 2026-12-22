@@ -361,6 +361,12 @@
   // 종목 화면 위쪽 전환: 전체 보드 · 보유 종목 · 관심 종목
   const segHtml = (group) => { const nWatch = state.stocks.filter((x) => x.watch).length, nSold = state.stocks.filter(SM.isClosed).length, nHeld = state.stocks.length - nWatch - nSold, bd = (A.badgeN || 0) + (A.badgeB || 0); const b = (v, t, extra) => `<button class="${group === v ? 'on' : ''}" data-act="stockTab" data-v="${v}">${t}${extra || ''}</button>`; return `<div class="grpseg-wrap stopseg"><div class="seg2 grpseg">${b('held', '보유', ` <span class="count">${nHeld}</span>`)}${b('watch', '관심', ` <span class="count">${nWatch}</span>`)}${nSold || group === 'sold' ? b('sold', '청산', ` <span class="count">${nSold}</span>`) : ''}${b('rec', '추천', bd ? ` <span class="count hot">${bd}</span>` : '')}${b('find', '탐색')}</div></div>`; };
   /* 종목 상세로 이동한 뒤: 좁은 화면이면 ‘‹ 목록’ 줄이 위 고정 머리줄 바로 아래 오게, 아니면 맨 위로 */
+  /* 상세로 들어가기 직전에 온 곳을 기억: 목록이면 스크롤 위치까지. 휴대폰 ‘뒤로’와 ‘‹ 목록’이 씀 */
+  A.stkEnter = () => {
+    if (document.getElementById('stkBack')) return; // 상세에서 다른 종목으로: 온 곳은 그대로
+    const inList = ui.view === 'stocks' && ['held', 'watch', 'sold'].includes(ui.stockTab);
+    ui.stkFrom = inList ? 'list' : ui.view === 'stocks' && ui.stockTab === 'rec' ? 'rec' : 'out'; ui.listY = inList || ui.stkFrom === 'rec' ? window.scrollY : 0;
+  };
   A.focusDetail = () => { const b = !A.wideLayout() && document.getElementById('stkBack'); if (!b) { window.scrollTo(0, 0); return; } const hd = document.querySelector('header.top'), off = hd && getComputedStyle(hd).position === 'sticky' && hd.offsetParent ? hd.offsetHeight : 0; window.scrollTo(0, Math.max(0, b.getBoundingClientRect().top + window.scrollY - off - 6)); };
   A.renderers.stocks = function () {
     if (ui.stockTab === 'all') ui.stockTab = 'rec'; // 예전 ‘전체 보드’는 ‘추천’으로
@@ -375,8 +381,8 @@
     let st = curStock();
     if (!isTemp && (!st || !G.includes(st))) { st = G[0] || null; ui.stockId = st ? st.id : null; }
     let h = segHtml(isTemp ? 'find' : group);
-    /* 휴대폰·좁은 화면: 종목을 고르면 목록 대신 얇은 ‘‹ 목록 · 이전/다음’ 줄만 두고 상세를 화면 맨 위로 */
-    const fold = !isTemp && !!st && !A.wideLayout() && (group === 'watch' ? ui.watchOpen === false : ui.heldOpen === false);
+    /* 휴대폰·좁은 화면(1400px 미만)은 목록 화면과 상세 화면을 따로: 메뉴·탭·‘‹ 목록’으로 들어오면 목록만, 종목을 고르면 ‘‹ 목록 · 이전/다음’ 줄 + 상세만 */
+    const narrow = !isTemp && !!st && !A.wideLayout(), listOnly = narrow && (group === 'watch' ? ui.watchOpen : ui.heldOpen) === true, fold = narrow && !listOnly;
     const backBar = (label, order) => { const n = order.length; let i = order.findIndex((x) => x.id === st.id); if (i < 0) i = 0; return `<div class="stkback" id="stkBack"><button type="button" class="btn sm sbl" data-act="stkList">‹ ${label} <span class="count">${n}</span></button>${n > 1 ? `<span class="sbnav"><button type="button" class="btn sm" data-act="stkStep" data-id="${order[(i - 1 + n) % n].id}" aria-label="이전 종목">‹</button><span class="sbpos">${i + 1} / ${n}</span><button type="button" class="btn sm" data-act="stkStep" data-id="${order[(i + 1) % n].id}" aria-label="다음 종목">›</button></span>` : ''}</div>`; };
     if (isTemp) h += `<div class="tempbar"><button class="btn sm" data-act="stockTab" data-v="find">‹ 검색</button><span class="muted">미리보기 · 아직 내 종목이 아닙니다(저장 안 됨)</span></div>`;
     else if (group === 'watch') h += fold ? backBar('관심 목록', A.watchOrder ? A.watchOrder(G) : G) : `<div class="stkside">${A.watchList(G)}</div>`; // 넓은 화면: 왼쪽 목록 · 오른쪽 상세(보유와 같은 배치)
@@ -386,7 +392,7 @@
       h += `<section class="card hlist"><div class="sec-h"><h2>청산한 종목 <span class="count">${G.length}</span></h2></div><p class="hint keep">전량 매도한 종목입니다. 기록은 그대로 남아 있고 손익 화면의 수익률에 계속 반영됩니다. 다시 사면 보유로 돌아갑니다.</p><div class="hhead"><span>종목</span><span>실현손익</span><span>수익률</span></div><div class="hrows">${rows.join('')}</div></section>`;
     } else {
       /* 보유 종목: 가로로 넘기는 칩 대신 세로 목록(종목 · 현재가 · 평가손익). 고르면 목록은 접혀 선택한 줄만 남고, ‘종목 바꾸기’로 다시 펼침 */
-      const ent = SM.orderedList(state, 'held'), open = ui.heldOpen !== false || A.wideLayout();
+      const ent = SM.orderedList(state, 'held');
       let tVw = 0; for (const x of G) { const q = SM.stockSummary(x, state.settings); if (q.valueKRW != null) tVw += q.valueKRW; } // 비중 계산용(현재가 있는 종목 평가금 합)
       const nfmt = (v, us2) => (v == null ? '-' : (us2 ? '$' : '') + (+v).toLocaleString('en-US', { maximumFractionDigits: us2 ? 2 : 0 }));
       const row = (st2) => { const sm2 = SM.stockSummary(st2, state.settings), us2 = st2.market === 'US', r2 = sm2.unrlRetKRW, pr = st2.price; return `<button type="button" class="hrow ${st2.id === ui.stockId ? 'on' : ''}" data-act="tab" data-id="${st2.id}"><span class="hn"><b>${esc(st2.name)}</b>${us2 ? ' <small>US</small>' : ''}<small class="muted"> ${esc(String(st2.code || ''))}</small>${(() => { const q = A.heldScoreOf && A.heldScoreOf(st2); return q ? `<small class="hsc" title="후보 비교와 같은 참고 점수(100점) · 보유 ${q.n}종목 중 ${q.rank}위">${Math.round(q.sc)}점 · ${q.rank}위</small>` : ''; })()}</span><span class="hx hq">${fmtNum(sm2.qty, 0)}주</span><span class="hx ha">${nfmt(sm2.avg, us2)}</span><span class="hp">${pr ? nfmt(pr, us2) : '-'}</span><span class="hx hv">${sm2.valueKRW != null ? fmtMoney(sm2.valueKRW, 'KRW') : '-'}</span><span class="hx hw">${sm2.valueKRW != null && tVw > 0 ? ((sm2.valueKRW / tVw) * 100).toFixed(1) + '%' : '-'}</span><span class="hr ${cls(r2)}">${r2 != null ? fmtPct(r2) : '-'}${sm2.unrlKRW != null && sm2.value != null ? `<small class="hamt">${(sm2.unrlKRW > 0 ? '+' : '') + fmtMoney(sm2.unrlKRW, 'KRW')}</small>` : ''}</span></button>`; };
@@ -396,12 +402,12 @@
         score: (x) => (A.heldScoreOf ? (A.heldScoreOf(x) || { sc: null }).sc : null) }[hs0],
       ent2 = hs0 === 'name' ? ent.filter((e) => !e.sep).sort((x, y) => dir * String(y.st.name).localeCompare(String(x.st.name), 'ko'))
         : colOf && (hs0 !== 'score' || bySc) ? ent.filter((e) => !e.sep).map((e) => ({ e, v: colOf(e.st) })).sort((a, b) => (a.v == null) - (b.v == null) || dir * (b.v - a.v)).map((q) => q.e) : ent;
-      const body = open ? ent2.map((e) => (e.sep ? `<div class="hgrp">${esc(e.name || '그룹')}</div>` : row(e.st))).join('') : (st ? row(st) + (G.length > 1 ? `<button type="button" class="hmore" data-act="heldToggle">▾ 보유 ${G.length}종목 모두 보기</button>` : '') : '');
+      const body = ent2.map((e) => (e.sep ? `<div class="hgrp">${esc(e.name || '그룹')}</div>` : row(e.st))).join('');
       // 보유 전체 평가손익(현재가가 있는 종목, 원화) — 매도 수수료·세금 전
       let tU = 0, tC = 0, tV = 0, miss = 0; for (const x of G) { const q = SM.stockSummary(x, state.settings); if (q.unrlKRW != null && q.valueKRW != null) { tU += q.unrlKRW; tC += q.costKRW; tV += q.valueKRW; } else miss++; }
       const tot = tC > 0 ? `<div class="htot"><span>보유 전체 평가손익</span><b class="${cls(tU)}">${(tU > 0 ? '+' : '') + fmtMoney(tU, 'KRW')}</b><b class="${cls(tU)}">${fmtPct(tU / tC)}</b><small class="muted">매입 ${fmtMoney(tC, 'KRW')} → 평가 ${fmtMoney(tV, 'KRW')}${miss ? ` · 현재가 없는 ${miss}종목 제외` : ''} · 매도 수수료·세금 전</small></div>` : '';
       if (fold) h += backBar('보유 목록', ent2.filter((e) => !e.sep).map((e) => e.st));
-      else if (G.length) h += `<section class="card hlist hheld"><div class="sec-h"><h2>보유 종목 <span class="count">${G.length}</span></h2><div class="sec-tools"><button class="btn sm" data-act="heldToggle">${open ? '접기 ▴' : '종목 바꾸기 ▾'}</button><button class="btn sm" data-act="addStock">${ic('plus')}종목</button><button class="btn sm" data-act="ordEdit" data-kind="held" title="순서·그룹 편집">⇅</button></div></div>${tot}${open ? `<div class="hsort"><button type="button" class="chip ${!hs0 ? 'on' : 'off'}" data-act="heldSort" data-v="">내 순서</button><button type="button" class="chip ${hs0 === 'ret' ? 'on' : 'off'}" data-act="heldSort" data-v="ret">수익률순</button>${A.heldScoreOf ? `<button type="button" class="chip ${bySc ? 'on' : 'off'}" data-act="heldSort" data-v="score">점수순</button>` : ''}<small class="muted">${A.heldScoreBusy && A.heldScoreBusy() ? '점수 계산 중…' : '점수는 추천과 같은 참고용(100점)'}</small></div>` : ''}<div class="hhead">${[['name', '종목', ''], ['qty', '수량', 'hx'], ['avg', '평단', 'hx'], ['price', '현재가', ''], ['val', '평가금', 'hx'], ['w', '비중', 'hx'], ['ret', '평가손익', '']].map(([k, t, c]) => `<span class="${c}"><button type="button" class="hcol ${hs0 === k ? 'on' : ''}" data-act="heldSort" data-col="1" data-v="${k}" title="눌러서 정렬 · 다시 누르면 반대로">${t}${hs0 === k ? (ui.heldDir === 'asc' ? ' ▲' : ' ▼') : ''}</button></span>`).join('')}</div><div class="hrows">${body}</div></section>`;
+      else if (G.length) h += `<section class="card hlist hheld"><div class="sec-h"><h2>보유 종목 <span class="count">${G.length}</span></h2><div class="sec-tools"><button class="btn sm" data-act="addStock">${ic('plus')}종목</button><button class="btn sm" data-act="ordEdit" data-kind="held" title="순서·그룹 편집">⇅</button></div></div>${tot}<div class="hsort"><button type="button" class="chip ${!hs0 ? 'on' : 'off'}" data-act="heldSort" data-v="">내 순서</button><button type="button" class="chip ${hs0 === 'ret' ? 'on' : 'off'}" data-act="heldSort" data-v="ret">수익률순</button>${A.heldScoreOf ? `<button type="button" class="chip ${bySc ? 'on' : 'off'}" data-act="heldSort" data-v="score">점수순</button>` : ''}<small class="muted">${A.heldScoreBusy && A.heldScoreBusy() ? '점수 계산 중…' : '점수는 추천과 같은 참고용(100점)'}</small></div><div class="hhead">${[['name', '종목', ''], ['qty', '수량', 'hx'], ['avg', '평단', 'hx'], ['price', '현재가', ''], ['val', '평가금', 'hx'], ['w', '비중', 'hx'], ['ret', '평가손익', '']].map(([k, t, c]) => `<span class="${c}"><button type="button" class="hcol ${hs0 === k ? 'on' : ''}" data-act="heldSort" data-col="1" data-v="${k}" title="눌러서 정렬 · 다시 누르면 반대로">${t}${hs0 === k ? (ui.heldDir === 'asc' ? ' ▲' : ' ▼') : ''}</button></span>`).join('')}</div><div class="hrows">${body}</div></section>`;
       if (G.length && !fold) { // PC 옆 칸: 최근 매매 · 다가오는 일정(넓은 화면에서만 보임)
         const tr = recentTrades(6), evs = SM.upcomingEvents(state, todayStr(), 45, 0).slice(0, 4);
         h += `<section class="card pcside"><h3>최근 매매</h3>${tr.length ? `<div class="ptrs">${tradeRows(tr, 'tab')}</div>` : '<p class="muted">기록이 없습니다.</p>'}${evs.length ? `<h3>다가오는 일정</h3><div class="ptrs">${evs.map((e) => `<button type="button" class="ptr" data-act="tab" data-id="${esc(e.stock.id)}"><span class="ptd">${esc(String(e.ev.date).slice(2).replace(/-/g, '.'))}</span><span class="tag">${esc(e.ev.kind)}</span><b>${esc(e.stock.name)}</b><span class="ptq">${esc(e.ev.title || '')}</span></button>`).join('')}</div>` : ''}</section></div>`;
@@ -409,6 +415,7 @@
       }
       if (A.heldScoreKick) setTimeout(() => A.heldScoreKick(G), 0);
     }
+    if (listOnly) return h.replace(/(<(?:button|div)[^>]*class="(?:hrow|wrow)) on"/g, '$1"'); // 상세가 없는 화면이라 ‘선택됨’ 색을 빼서 헷갈리지 않게
     if (!st) return h + (group === 'watch' || group === 'sold' ? '' : `<section class="card empty"><h2>보유 종목이 없습니다</h2><p><button class="btn primary" data-act="addStock">첫 종목 추가</button></p></section>`);
     const cur = SM.curOf(st), us = st.market === 'US';
     const sm = SM.stockSummary(st, state.settings);
@@ -586,7 +593,7 @@
       if (fd.get('market') === 'KR' && code && !/^[0-9A-Z]{6}$/.test(code) && !confirm(`국내 종목코드는 6자리(숫자·영문 대문자)입니다. “${code}”는 가격이 아닌가요?\n이대로 저장하면 자동 수집 대상에서 빠집니다. 그래도 저장할까요?`)) return;
       const target = fd.has('target') && String(fd.get('target')).trim() !== '' ? num(fd.get('target')) : null;
       if (st) { st.name = name; st.code = code; if (!st.lots.length) st.market = fd.get('market'); if (fd.has('target')) st.target = target; }
-      else { const ns = SM.newStock({ name, code, market: fd.get('market'), watch }); if (watch) ns.target = target; state.stocks.push(ns); ui.stockId = ns.id; if (ns.market === 'KR' && /^[0-9A-Z]{6}$/.test(code)) setTimeout(() => toast('자동 수집이 기본으로 켜져 있습니다. 설정 › 자동 수집에서 “수집 대상 반영”을 누르면 시세·수급이 수집됩니다(종목 ⋯ 메뉴에서 끌 수 있음).'), 300); }
+      else { const ns = SM.newStock({ name, code, market: fd.get('market'), watch }); if (watch) ns.target = target; state.stocks.push(ns); ui.stockId = ns.id; ui.heldOpen = false; ui.watchOpen = false; if (ns.market === 'KR' && /^[0-9A-Z]{6}$/.test(code)) setTimeout(() => toast('자동 수집이 기본으로 켜져 있습니다. 설정 › 자동 수집에서 “수집 대상 반영”을 누르면 시세·수급이 수집됩니다(종목 ⋯ 메뉴에서 끌 수 있음).'), 300); }
       save(); closeModal(); render();
     });
   }
@@ -722,8 +729,8 @@
         save(); closeModal(); render(); return toast(lot ? '수정했습니다' : '가상 매수를 기록했습니다');
       }
       let moved = false;
-      if (!lot && st.watch) { st.watch = false; ui.stockTab = 'held'; moved = true; }
-      if (!lot) ui.heldOpen = true; // 매수 직후에는 보유 목록을 펼친 채로 보여 줌(한 줄만 남아 ‘안 펼쳐진’ 것처럼 보이는 것 방지)
+      if (!lot && st.watch) { st.watch = false; ui.stockTab = 'held'; ui.stockId = st.id; moved = true; }
+      if (!lot) ui.heldOpen = false; // 좁은 화면: 매수 직후에는 방금 기록한 종목 상세에 머무름
       if (step) { step.done = true; step.realLot = saved.id; }
       if (!lot && SM.lotStrats(saved).length && A.buyWhy) setTimeout(() => A.buyWhy(st, saved), 0); // 체크한 전략들의 매수 조건이 그날 어떻게 참이었는지 자동 문장으로 남김
       if (opt.fromPaper) { const pl = st.paper.lots.find((x) => x.id === opt.fromPaper); if (pl) pl.realLot = saved.id; }
@@ -942,7 +949,7 @@
       <p class="hint">평가손익은 아직 확정되지 않은 값이며 매도 수수료·세금은 반영되지 않았습니다. 실현손익과 합치지 않고 따로 보는 것을 권합니다.</p></section>`;
     if (pt === 'strat') return `${ledgerHtml() || '<section class="card"><h2>전략별 실제 성과</h2><p class="muted">전략을 연결해 기록한 매수·매도가 쌓이면 전략별 성과와 매도 사유별 손익이 여기 나옵니다.</p></section>'}${qualityHtml()}${A.sigLogHtml ? A.sigLogHtml() : ''}`;
     if (pt === 'paper') return A.paHtml ? A.paHtml() : '';
-    if (pt === 'broker') return `${A.bkHtml ? A.bkHtml() : ''}${A.botHtml ? A.botHtml() : ''}`;
+    if (pt === 'broker') return `${bkCards()}`;
     const noSale = !state.stocks.some((s) => (s.sales || []).length || (s.dividends || []).length), filt = f.stockId !== 'all' || f.from || f.to;
     if (noSale) return `<section class="card"><h2>실현 손익</h2><p class="muted pnlnone">아직 매도 기록이 없습니다. 종목에서 <b>매도</b>를 기록하면 월별·종목별 손익이 여기 나옵니다.</p>
       <details class="perfbox pnlpick" ${filt ? 'open' : ''}><summary>아래 목록의 종목·기간 고르기</summary><div class="filters pnlfilters"><label>종목<select data-change="pnlf" data-k="stockId">${opts(stockOpts, f.stockId)}</select></label><label>시작일<input type="date" data-change="pnlf" data-k="from" value="${f.from}"></label><label>종료일<input type="date" data-change="pnlf" data-k="to" value="${f.to}"></label></div></details></section>${stockTotalsHtml(f)}${tradeListHtml(f)}`;
@@ -1036,11 +1043,14 @@ service cloud.firestore {
   }
 }`;
   /* 손익 화면 탭: 실현 · 평가 · 전략 · 가상 계좌 · 증권사(계좌 대사·모의 주문). 마지막 탭은 기기에 기억 */
+  /* 증권사 탭: 서버 조회 기록·모의 주문이 한 번이라도 있었던 기기에서만. 그 전에는 설정 › 도구에 설정 안내가 있음 */
+  const bkOn = () => !!(A.bkSeen && A.bkSeen()), bkCards = () => `${A.bkHtml ? A.bkHtml() : ''}${A.botHtml ? A.botHtml() : ''}`;
+  const pnlTabs = () => PNL_TABS.filter((x) => x[0] !== 'broker' || bkOn());
   const PNL_TABS = [['real', '실현'], ['unrl', '평가'], ['strat', '전략'], ['paper', '가상 계좌'], ['broker', '증권사']];
-  A.pnlTab = () => { let t = ui.pnlTab; if (!t) { try { t = localStorage.getItem('stockmgr.pnlTab'); } catch (e) { t = null; } } if (!PNL_TABS.some((x) => x[0] === t)) { /* 고른 적이 없으면 기록이 있는 탭부터: 매도 기록 → 보유(평가) → 가상 계좌 → 실현 */ const hasSale = state.stocks.some((x) => (x.sales || []).length), hasHold = state.stocks.some((x) => !x.watch && !x.temp && SM.stockSummary(x, state.settings).qty > 0), hasPa = A.paAccts ? A.paAccts().length > 0 : false; t = hasSale ? 'real' : hasHold ? 'unrl' : hasPa ? 'paper' : 'real'; } ui.pnlTab = t; return t; };
+  A.pnlTab = () => { let t = ui.pnlTab; if (!t) { try { t = localStorage.getItem('stockmgr.pnlTab'); } catch (e) { t = null; } } if (!pnlTabs().some((x) => x[0] === t)) { /* 고른 적이 없으면 기록이 있는 탭부터: 매도 기록 → 보유(평가) → 가상 계좌 → 실현 */ const hasSale = state.stocks.some((x) => (x.sales || []).length), hasHold = state.stocks.some((x) => !x.watch && !x.temp && SM.stockSummary(x, state.settings).qty > 0), hasPa = A.paAccts ? A.paAccts().length > 0 : false; t = hasSale ? 'real' : hasHold ? 'unrl' : hasPa ? 'paper' : 'real'; } ui.pnlTab = t; return t; };
   A.pnlGo = (tab) => { ui.pnlTab = tab; try { localStorage.setItem('stockmgr.pnlTab', tab); } catch (e) { /* 기억은 선택 */ } ui.view = 'pnl'; render(); window.scrollTo(0, 0); };
   A.handlers.pnlTab = (el) => A.pnlGo(el.dataset.v);
-  { const P = A.renderers.pnl; A.renderers.pnl = function () { const t = A.pnlTab(), n = A.paAccts ? A.paAccts().length : 0; return `<div class="grpseg-wrap pnltabs"><div class="seg2 grpseg" role="tablist" aria-label="손익 보기">${PNL_TABS.map(([v, l]) => `<button type="button" role="tab" class="${t === v ? 'on' : ''}" aria-selected="${t === v}" data-act="pnlTab" data-v="${v}">${l}${v === 'paper' && n ? ` <span class="count">${n}</span>` : ''}</button>`).join('')}</div></div><div class="pcols">${P.apply(this, arguments)}</div>`; }; } // PC 넓은 화면은 카드를 2단으로
+  { const P = A.renderers.pnl; A.renderers.pnl = function () { const t = A.pnlTab(), n = A.paAccts ? A.paAccts().length : 0; return `<div class="grpseg-wrap pnltabs"><div class="seg2 grpseg" role="tablist" aria-label="손익 보기">${pnlTabs().map(([v, l]) => `<button type="button" role="tab" class="${t === v ? 'on' : ''}" aria-selected="${t === v}" data-act="pnlTab" data-v="${v}">${l}${v === 'paper' && n ? ` <span class="count">${n}</span>` : ''}</button>`).join('')}</div></div><div class="pcols">${P.apply(this, arguments)}</div>`; }; } // PC 넓은 화면은 카드를 2단으로
   A.renderers.settings = function () {
     const s = state.settings;
     const f = (path, label, step) => `<label>${label}<input class="inp" data-setting="${path}" value="${path.split('.').reduce((o, k) => o[k], s)}" inputmode="decimal"></label>`;
@@ -1057,7 +1067,7 @@ service cloud.firestore {
       <p class="hint">종목 화면에 보이는 링크입니다. 주소에 <code>{code}</code>(종목코드/티커)와 <code>{name}</code>(종목명)을 넣으면 종목마다 자동으로 바뀝니다. 사이트 주소 형식이 바뀌면 여기서 직접 고치세요.</p>
       ${s.links.map((l, i) => `<div class="linkrow"><input class="inp" data-link="${i}.label" value="${esc(l.label)}" placeholder="이름"><input class="inp wide" data-link="${i}.url" value="${esc(l.url)}" placeholder="https://..."><select class="inp" data-link="${i}.market" aria-label="시장">${opts([['ALL', '전체'], ['KR', '국내'], ['US', '해외']], l.market || 'ALL')}</select><select class="inp" data-link="${i}.open" aria-label="열기 방식">${opts([['default', '기본 방식'], ['tab', '새 창'], ['browser', '브라우저로'], ['app', '앱 안에서']], l.open || 'default')}</select><button class="btn sm danger" data-act="linkDel" data-i="${i}" aria-label="삭제">${ic('x')}</button></div>`).join('')}
       <div class="btns"><button class="btn" data-act="linkAdd">${ic('plus')}링크 추가</button><button class="btn sm" data-act="linkReset">기본값으로</button></div></section>`;
-    T.auto = (A.autoCard ? A.autoCard() : '') + (A.quoteCard ? A.quoteCard() : '');
+    T.auto = (A.autoCard ? A.autoCard() : '') + (A.notifyCard ? A.notifyCard() : '') + (A.quoteCard ? A.quoteCard() : ''); // 신호 알림은 수집이 끝나면 돌기 때문에 자동 수집 옆에
     if (A.storeLine) setTimeout(A.storeLine, 0);
     T.sync = `<section class="card" id="syncCard">${syncCard()}</section>
       <section class="card"><h2>백업 / 복원</h2><p class="hint">동기화를 쓰더라도 정기적으로 백업 파일을 받아두세요. (브라우저 데이터 삭제, 로그인 문제에 대비)</p>
@@ -1074,7 +1084,7 @@ service cloud.firestore {
       <li>프로젝트 설정(톱니바퀴) → <b>일반 → 내 앱 → 웹 앱(&lt;/&gt;) 추가</b> 후 나오는 <code>firebaseConfig</code> 블록을 위 칸에 붙여 넣습니다.</li></ol></details></section>`;
     T.about = `${A.updateCard ? A.updateCard() : ''}
       <section class="card"><h2>이 앱에 대하여</h2><p class="hint">휴대폰에서는 브라우저 메뉴의 “홈 화면에 추가”로 앱처럼 설치할 수 있습니다. 백테스트용 가격 데이터는 용량 때문에 동기화되지 않고 기기별로 저장됩니다. 이 앱의 계산 결과는 참고용이며 투자 판단과 세금 신고의 책임은 사용자에게 있습니다.</p></section>`;
-    T.tools = `<section class="card"><h2>도구</h2><p class="hint">자주 쓰지 않는 계산 도구는 아래 메뉴에서 열립니다(데이터에는 영향이 없습니다).</p><div class="row gap wrap"><button class="btn primary" data-act="nav" data-v="calc">${ic('calc')}평단가 계산기 · 목표 평단 역산 · 손익분기 매도가</button></div></section>${A.keysCard ? A.keysCard() : ''}${A.notifyCard ? A.notifyCard() : ''}`;
+    T.tools = `<section class="card"><h2>도구</h2><p class="hint">자주 쓰지 않는 계산 도구는 아래 메뉴에서 열립니다(데이터에는 영향이 없습니다).</p><div class="row gap wrap"><button class="btn primary" data-act="nav" data-v="calc">${ic('calc')}평단가 계산기 · 목표 평단 역산 · 손익분기 매도가</button></div></section>${A.keysCard ? A.keysCard() : ''}${bkOn() ? '<section class="card"><div class="row between wrap"><h2>증권사</h2><button type="button" class="btn sm" data-act="pnlTab" data-v="broker">손익 › 증권사 열기</button></div><p class="muted">연결되어 손익 화면에 탭으로 나옵니다.</p></section>' : bkCards()}`;
     T.strat = A.stratSettingsHtml ? A.stratSettingsHtml() : '';
     const tabs = [['basic', '기본 설정'], ['strat', '전략'], ['auto', '자동 수집'], ['sync', '동기화 · 백업'], ['tools', '도구'], ['about', '앱 정보']];
     const cur = T[ui.setTab] !== undefined ? ui.setTab : 'basic';
@@ -1094,10 +1104,9 @@ service cloud.firestore {
     sideToggle: () => { ui.sideRail = !ui.sideRail; try { localStorage.setItem('stockmgr.sideRail', ui.sideRail ? '1' : '0'); } catch (e) { /* ignore */ } render(); },
     goSettings: (el) => { ui.view = 'settings'; if (el && el.dataset && el.dataset.tab) ui.setTab = el.dataset.tab; render(); window.scrollTo(0, 0); },
     setTab: (el) => { ui.setTab = el.dataset.v; render(); window.scrollTo(0, 0); },
-    tab: (el) => { ui.stockId = el.dataset.id; ui.selected.clear(); ui.heldOpen = false; render(); A.focusDetail(); },
-    stkList: () => { if (ui.stockTab === 'watch') ui.watchOpen = true; else ui.heldOpen = true; render(); window.scrollTo(0, 0); }, // 접힌 목록 다시 펼치기
+    tab: (el) => { A.stkEnter(); ui.stockId = el.dataset.id; ui.selected.clear(); ui.heldOpen = false; ui.watchOpen = false; render(); A.focusDetail(); },
+    stkList: () => { if (ui.stockTab === 'watch') ui.watchOpen = true; else ui.heldOpen = true; render(); window.scrollTo(0, ui.listY || 0); }, // 목록 화면으로(보던 위치로)
     stkStep: (el) => { ui.stockId = el.dataset.id; ui.selected.clear(); render(); A.focusDetail(); }, // 이전·다음 종목
-    heldToggle: () => { ui.heldOpen = ui.heldOpen === false; render(); const sec = document.querySelector('.hheld'); if (sec) { const top = sec.getBoundingClientRect().top; if (top < 0 || top > window.innerHeight * 0.6) sec.scrollIntoView({ block: 'start' }); } }, // 펼친 목록이 화면 밖에 있어 ‘안 펼쳐진’ 것처럼 보이는 것 방지
     heldSort: (el) => { const v = el.dataset.v || ''; if (el.dataset.col && ui.heldSort === v) ui.heldDir = ui.heldDir === 'asc' ? 'desc' : 'asc'; else ui.heldDir = el.dataset.col && v === 'name' ? 'asc' : 'desc'; ui.heldSort = v; render(); }, // 칸 제목을 다시 누르면 오름/내림 전환
     addStock: () => stockForm(null),
     editStock: () => stockForm(curStock()),
@@ -1106,7 +1115,7 @@ service cloud.firestore {
       if (!confirm(`“${st.name}” 종목을 삭제할까요?\n\n매수 ${st.lots.length}건과 매도 기록 ${st.sales.length}건, 이 종목의 실현손익 기록이 모두 삭제됩니다. 되돌릴 수 없습니다.`)) return;
       delNotes(SM.noteKeysOfStock(st));
       state.stocks = state.stocks.filter((s) => s.id !== st.id);
-      ui.stockId = state.stocks[0] ? state.stocks[0].id : null; ui.selected.clear();
+      ui.stockId = state.stocks[0] ? state.stocks[0].id : null; ui.selected.clear(); ui.heldOpen = true; ui.watchOpen = true; // 지운 뒤에는 목록으로
       save(); render();
     },
     addLot: () => lotForm(curStock(), null),
@@ -1162,11 +1171,11 @@ service cloud.firestore {
       if (held.some((l) => ui.selected.has(l.id))) ui.selected.clear(); else held.forEach((l) => ui.selected.add(l.id));
       render();
     },
-    goStock: (el) => { ui.temp = null; ui.stockId = el.dataset.id; const t = state.stocks.find((x) => x.id === ui.stockId); ui.stockTab = t && t.watch ? 'watch' : (t && SM.isClosed(t) ? 'sold' : 'held'); ui.selected.clear(); ui.heldOpen = false; ui.watchOpen = false; ui.view = 'stocks'; render(); A.focusDetail(); },
+    goStock: (el) => { A.stkEnter(); ui.temp = null; ui.stockId = el.dataset.id; const t = state.stocks.find((x) => x.id === ui.stockId); ui.stockTab = t && t.watch ? 'watch' : (t && SM.isClosed(t) ? 'sold' : 'held'); ui.selected.clear(); ui.heldOpen = false; ui.watchOpen = false; ui.view = 'stocks'; render(); A.focusDetail(); },
     stockTab: (el) => { if (el.dataset.go) ui.view = 'stocks'; ui.temp = null; ui.stockTab = el.dataset.v; const first = ['held', 'watch', 'sold'].includes(ui.stockTab) ? state.stocks.find((x) => ui.stockTab === 'watch' ? !!x.watch : ui.stockTab === 'sold' ? SM.isClosed(x) : (!x.watch && !SM.isClosed(x))) : null; ui.stockId = first ? first.id : null; ui.selected.clear(); ui.heldOpen = true; ui.watchOpen = true; render(); window.scrollTo(0, 0); },
     dTab: (el) => { ui.dTab = el.dataset.v; render(); if (ui.dTab === 'chart' && A.wideLayout()) { const c = document.getElementById('chartCard'); if (c) { window.scrollTo(0, c.getBoundingClientRect().top + window.scrollY - 8); return; } } const t = document.querySelector('.dtabs'); if (t) { const y = t.getBoundingClientRect().top + window.scrollY - 8; if (window.scrollY > y) window.scrollTo(0, y); } }, // 넓은 화면의 차트 탭은 차트가 화면 맨 위에 오게
-    toWatch: () => { const st = curStock(); if (st.lots.length) return toast('매수 기록이 있는 종목은 관심 종목으로 옮길 수 없습니다', true); st.watch = true; st.watchAt = Date.now(); ui.stockTab = 'watch'; save(); render(); toast('관심 종목으로 옮겼습니다'); },
-    toHeld: () => { const st = curStock(); st.watch = false; ui.stockTab = 'held'; save(); render(); toast('보유 종목으로 옮겼습니다 (실제 매수 기록을 추가하세요)'); },
+    toWatch: () => { const st = curStock(); if (st.lots.length) return toast('매수 기록이 있는 종목은 관심 종목으로 옮길 수 없습니다', true); st.watch = true; st.watchAt = Date.now(); ui.stockTab = 'watch'; ui.watchOpen = false; save(); render(); toast('관심 종목으로 옮겼습니다'); },
+    toHeld: () => { const st = curStock(); st.watch = false; ui.stockTab = 'held'; ui.heldOpen = false; save(); render(); toast('보유 종목으로 옮겼습니다 (실제 매수 기록을 추가하세요)'); },
     collectToggle: () => { const st = curStock(); st.collect = st.collect === false; st.collectSet = true; save(); render(); // 사용자가 직접 켜고 끈 것은 기억(꺼 둔 종목은 다시 켜지지 않음)
       const code = String(st.code || '').trim();
       if (st.collect && st.market !== 'KR') return toast('해외 종목은 자동 수집을 지원하지 않아 수집 대상 목록에 들어가지 않습니다.', true);
@@ -1459,6 +1468,10 @@ service cloud.firestore {
       if (!e.state || e.state.sm !== 0) return;
       const open = !!document.querySelector('#modal-root .overlay');
       if (open) { if (modalDirty && !confirm('입력 중인 내용이 있습니다. 닫을까요?')) { arm(); return; } closeModal(); arm(); return; }
+      if (ui.view === 'stocks' && ui.stkFrom !== 'out' && document.getElementById('stkBack')) { // 상세 → 목록(추천에서 왔으면 추천)
+        if (ui.stkFrom === 'rec') { ui.stockTab = 'rec'; render(); window.scrollTo(0, ui.listY || 0); } else H.stkList();
+        arm(); return;
+      }
       if (ui.view !== 'home') { ui.view = 'home'; render(); window.scrollTo(0, 0); arm(); return; }
       if (confirm('앱을 종료할까요?')) { try { history.back(); } catch (x) { /* 무시 */ } } else arm();
     });

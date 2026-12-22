@@ -1871,7 +1871,6 @@ body.has-sb header.top { top: var(--sbh); padding-top: 8px; }
 /* 보유 목록: 전체 평가손익 · 모두 보기 · 점수 */
 .htot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 2px 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--bg); }
 .htot > span { font-size: 12.5px; color: var(--muted); font-weight: 700; } .htot b { font-size: 16px; } .htot small { flex-basis: 100%; font-size: 11.5px; }
-.hmore { display: block; width: 100%; margin-top: 2px; padding: 10px; border: 1px dashed var(--line); border-radius: 10px; background: transparent; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
 .hsc { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; font-size: 11px; font-weight: 700; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .hsort { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 6px; } .hsort small { font-size: 11.5px; }
 
@@ -1948,7 +1947,6 @@ body { background: linear-gradient(180deg, #fff1de 0, var(--bg) 240px) no-repeat
   .hlist.hheld .hrow { padding: 7px 12px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
   .hlist.hheld .hrow:last-child { border-bottom: 0; } .hlist.hheld .hrow:nth-child(even):not(.on) { background: color-mix(in srgb, var(--line) 35%, var(--card)); }
   .hlist.hheld .hrow .hn .hsc { display: inline-block; margin: 0 0 0 8px; vertical-align: 1px; }
-  .hlist.hheld .hrow .hr { flex-direction: row; align-items: baseline; justify-content: flex-end; gap: 6px; }
   .hlist.hheld .hhead { padding: 4px 12px; font-size: 12px; }
 }
 @media (min-width: 1200px) {
@@ -1985,7 +1983,6 @@ body { background: linear-gradient(180deg, #fff1de 0, var(--bg) 240px) no-repeat
   body[data-view=stocks] main:has(> .stkside) > .grpseg-wrap, body[data-view=stocks] main:has(> .stkside) > .ptitle { grid-column: 1 / -1; }
   body[data-view=stocks] main > .stkside { grid-column: 1; grid-row: 3 / span 40; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; scrollbar-width: thin; }
   .stkside .pcside { display: block; }
-  .stkside .hheld [data-act=heldToggle] { display: none; }
   .stkside .hlist.hheld .hhead, .stkside .hlist.hheld .hrow { grid-template-columns: minmax(92px, 1.5fr) minmax(62px, .8fr) minmax(82px, 1fr) 42px minmax(84px, 1fr); gap: 6px; }
   .stkside .hlist.hheld .hrow { padding: 7px 8px; } .stkside .hlist.hheld .hrow .hx { font-size: 13px; white-space: nowrap; letter-spacing: -.2px; } .stkside .hlist.hheld .hrow > * { min-width: 0; }
   .stkside .hlist.hheld .hrow .hn b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

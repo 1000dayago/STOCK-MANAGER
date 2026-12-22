@@ -152,8 +152,8 @@
   /* ---------- 핸들러 ---------- */
   const H = A.handlers, C = A.changeHandlers;
   Object.assign(H, {
-    goWatch: (el, e) => { if (e && e.target.closest('input,select,button')) return; ui.stockTab = 'watch'; ui.stockId = el.dataset.id; ui.watchOpen = false; ui.view = 'stocks'; A.render(); A.focusDetail(); },
-    goWatchTab: () => { ui.stockTab = 'watch'; ui.view = 'stocks'; const f = S().stocks.find((x) => x.watch); ui.stockId = f ? f.id : null; A.render(); window.scrollTo(0, 0); },
+    goWatch: (el, e) => { if (e && e.target.closest('input,select,button')) return; A.stkEnter(); ui.stockTab = 'watch'; ui.stockId = el.dataset.id; ui.watchOpen = false; ui.view = 'stocks'; A.render(); A.focusDetail(); },
+    goWatchTab: () => { ui.stockTab = 'watch'; ui.view = 'stocks'; const f = S().stocks.find((x) => x.watch); ui.stockId = f ? f.id : null; ui.watchOpen = true; A.render(); window.scrollTo(0, 0); },
     paperBuy: () => { const st = curStock(); if (!st) return; const ids = (st.strats || []).filter((q) => q.cfg).map((q) => 'r:' + q.id); A.lotForm(st, null, { paper: true, stratSels: ids.length === 1 ? ids : [], prefill: { price: st.price || '', qty: '' }, hint: st.price ? `최근 종가(${SM.fmtNum(st.price, 0)})로 채웠습니다. 가상 매수이므로 실제 계좌에는 아무 영향이 없습니다.` : '' }); },
     paperEdit: (el) => { const st = curStock(); A.lotForm(st, st.paper.lots.find((l) => l.id === el.dataset.id), { paper: true }); },
     paperDel: (el) => {

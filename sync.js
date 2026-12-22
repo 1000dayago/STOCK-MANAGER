@@ -104,7 +104,7 @@
         if ((remote.updatedAt || 0) > (S.getState().updatedAt || 0) && remote.updatedAt !== S.lastPushed) applyRemote(remote);
       }, (e) => setStatus('error', '동기화 오류: ' + e.message));
       if (SM.media) SM.media.onLogin(); // 매매 사유(글·사진) 동기화
-      if (SM.app && SM.app.paOnLogin) SM.app.paOnLogin(); /* 가상 계좌(별도 문서) 합치기 */
+      if (SM.app && SM.app.bkOnLogin) SM.app.bkOnLogin(); if (SM.app && SM.app.paOnLogin) SM.app.paOnLogin(); /* 가상 계좌(별도 문서) 합치기 */
     } catch (e) {
       console.error(e);
       setStatus('error', '동기화 오류: ' + (e.message || e) + ' (Firestore 데이터베이스와 보안 규칙을 확인하세요)');

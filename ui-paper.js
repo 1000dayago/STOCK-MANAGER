@@ -254,7 +254,7 @@
   A.paPaint = paint;
   A.afterRender.pnl = ((o) => function () { if (o) o(); if (!document.getElementById('paCard')) return; if (accts().length) A.paRun(); else pSync(false).then((n) => { if (n) { paint(); A.paRun(); } }).catch(() => {}); })(A.afterRender.pnl);
 
-  // ── 2단계: 신호 알림 카드(설정 › 도구) ──
+  // ── 2단계: 신호 알림 카드(설정 › 자동 수집) ──
   let nPrev = null, nBusy = false;
   const ago = (iso) => { const t = Date.parse(iso || ''); if (!t) return '-'; const m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + '분 전' : m < 1440 ? Math.round(m / 60) + '시간 전' : Math.round(m / 1440) + '일 전'; };
   function planList(pl) {

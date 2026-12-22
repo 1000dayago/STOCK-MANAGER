@@ -10,10 +10,15 @@
   const ago = (iso) => { const t = Date.parse(iso || ''); if (!t) return '-'; const m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + '분 전' : m < 1440 ? Math.round(m / 60) + '시간 전' : Math.round(m / 1440) + '일 전'; };
   async function load(force) {
     if (busy || (!force && at && Date.now() - at < 60000)) return doc;
-    busy = true; try { const r = SM.sync && SM.sync.readBroker ? await SM.sync.readBroker().catch(() => null) : null; at = Date.now(); if (r) doc = r; } finally { busy = false; }
+    busy = true; try { const r = SM.sync && SM.sync.readBroker ? await SM.sync.readBroker().catch(() => null) : null; at = Date.now(); if (r) { doc = r; A.bkMark(); } } finally { busy = false; }
     return doc;
   }
-  A.bkSetDoc = (d) => { doc = d; at = Date.now(); paint(); }; // 시험·외부 주입용
+  /* 연결된 적이 있는지(기기에 기억): 있으면 손익에 ‘증권사’ 탭, 없으면 설정 › 도구에 안내 */
+  const BK = 'stockmgr.bkOn'; let on = null;
+  A.bkSeen = () => { if (on == null) { try { on = localStorage.getItem(BK) === '1'; } catch (e) { on = false; } } return on; };
+  A.bkMark = () => { if (A.bkSeen()) return; on = true; try { localStorage.setItem(BK, '1'); } catch (e) { /* 기억은 선택 */ } if (A.ui.view === 'pnl') A.render(); };
+  A.bkOnLogin = () => { if (!A.bkSeen()) load().then(() => (A.bkSeen() || !A.botLoad ? null : A.botLoad())).catch(() => {}); }; // 새 기기에서도 이미 연결했으면 탭이 나오게
+  A.bkSetDoc = (d) => { doc = d; if (d) A.bkMark(); at = Date.now(); paint(); }; // 시험·외부 주입용
   A.bkRecon = () => (doc ? SM.brokerRecon(A.getState(), doc, { since: doc.from || '' }) : null);
   const KIND = { qty: ['down', '수량 다름'], onlyApp: ['warnc', '앱에만 있음'], onlyBk: ['warnc', '증권사에만 있음'], avg: ['off', '평단 1%↑ 차이'], ok: ['neu', '일치'] };
   const guide = () => `<details class="perfbox"><summary>설정 방법 (처음 한 번)</summary><ol class="nsteps">
@@ -36,7 +41,7 @@
   }
   A.bkHtml = () => `<section class="card" id="bkCard">${inner()}</section>`;
   const paint = () => { const el = document.getElementById('bkCard'); if (el) el.innerHTML = inner(); };
-  A.afterRender.pnl = ((o) => function () { if (o) o(); if (document.getElementById('bkCard') && SM.sync && SM.sync.S && SM.sync.S.user) load().then(paint); })(A.afterRender.pnl);
+  for (const v of ['pnl', 'settings']) A.afterRender[v] = ((o) => function () { if (o) o(); if (document.getElementById('bkCard') && SM.sync && SM.sync.S && SM.sync.S.user) load().then(paint); })(A.afterRender[v]);
   const ignAdd = (k) => { const S = A.getState(); S.brokerIgn = (S.brokerIgn || []).filter((x) => x !== k).concat([k]).slice(-1000); A.save(); paint(); };
   Object.assign(A.handlers, {
     bkReload: async () => { await load(true); paint(); toast(doc ? '증권 계좌 조회 기록을 읽었습니다' : '조회 기록이 아직 없습니다'); },

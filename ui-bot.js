@@ -13,14 +13,16 @@
   async function load(force) {
     if (busy || (!force && at && Date.now() - at < 60000)) return;
     busy = true;
-    try { if (SM.sync && SM.sync.readDocJson) { const [c, b] = await Promise.all([SM.sync.readDocJson('control').catch(() => null), SM.sync.readDocJson('bot').catch(() => null)]); ctl = c; bot = b; } at = Date.now(); } finally { busy = false; }
+    try { if (SM.sync && SM.sync.readDocJson) { const [c, b] = await Promise.all([SM.sync.readDocJson('control').catch(() => null), SM.sync.readDocJson('bot').catch(() => null)]); ctl = c; bot = b; mark(); } at = Date.now(); } finally { busy = false; }
   }
+  const mark = () => { if ((bot || (ctl && ctl.on)) && A.bkMark) A.bkMark(); }; // 모의 주문을 켰으면 손익에 ‘증권사’ 탭
+  A.botLoad = () => load();
   // 시험·외부 주입용(로그인 없이 화면 확인)
   A.botSetDocs = (c, b) => { ctl = c; bot = b; at = Date.now(); paint(); };
   A.botWrite = async (obj) => { if (A.botWriteHook) return A.botWriteHook(obj); await SM.sync.writeDocJson('control', obj); };
   async function writeCtl(patch, msg) {
     const next = Object.assign({}, DEF, ctl || {}, patch, { updatedAt: Date.now() });
-    try { await A.botWrite(next); ctl = next; paint(); if (msg) toast(msg); return true; } catch (e) { toast('저장하지 못했습니다: ' + (e.message || e), true); return false; }
+    try { await A.botWrite(next); ctl = next; mark(); paint(); if (msg) toast(msg); return true; } catch (e) { toast('저장하지 못했습니다: ' + (e.message || e), true); return false; }
   }
   const ST = { sent: ['neu', '주문 들어감'], filled: ['up', '체결'], partial: ['warnc', '일부 체결'], cancel: ['off', '취소·거부'], error: ['down', '실패'], skip: ['off', '승인 안 됨'] };
   function formHtml(c) {
@@ -66,7 +68,7 @@
   }
   A.botHtml = () => `<section class="card" id="botCard">${inner()}</section>`;
   const paint = () => { const el = document.getElementById('botCard'); if (el) el.innerHTML = inner(); };
-  A.afterRender.pnl = ((o) => function () { if (o) o(); if (document.getElementById('botCard') && user()) load().then(paint); })(A.afterRender.pnl);
+  for (const v of ['pnl', 'settings']) A.afterRender[v] = ((o) => function () { if (o) o(); if (document.getElementById('botCard') && user()) load().then(paint); })(A.afterRender[v]);
   const numIn = (f, k, d, lo, hi) => { const v = Number(String((f.querySelector(`[name=${k}]`) || {}).value || '').replace(/,/g, '')); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
   Object.assign(A.handlers, {
     botSave: async () => {
