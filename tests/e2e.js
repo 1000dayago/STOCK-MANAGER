@@ -593,8 +593,8 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           const n = await page.evaluate(() => SM.app.paAccts().length), open = !!(await page.$('.modal [name=paSid]'));
           ok('가상 계좌 중복 경고: 이미 있는 전략은 ‘이미 계좌 1개’ 표시, 다시 고르면 확인 창(취소 → 안 만들어지고 창 유지)', /이미 계좌 1개/.test(lab) && /이미 있습니다/.test(msg) && /자금·한도·슬리피지까지 같음/.test(msg) && n === 1 && open, { lab: lab.slice(0, 80), msg: msg.slice(0, 120), n, open });
           await page.evaluate(() => SM.app.closeModal()); await page.waitForTimeout(150);
-          const dup = await page.evaluate(() => { const A = SM.app, a = A.paAccts()[0], b = Object.assign(JSON.parse(JSON.stringify(a)), { id: 'padup' }); A.paAccts().push(b); A.render(); const r = document.querySelectorAll('#paCard .pcdup').length; A.paAccts().splice(1, 1); A.render(); return r; });
-          ok('비교표: 전략·설정·시작일·자금이 모두 같은 계좌 두 개에 ‘중복’ 표시', dup === 2, dup);
+          const dup = await page.evaluate(() => { const A = SM.app, a = A.paAccts()[0], b = Object.assign(JSON.parse(JSON.stringify(a)), { id: 'padup' }); A.paAccts().push(b); A.render(); const d = [...document.querySelectorAll('#paCard .pcdup')], r = d.length, rs = new Set(d.map((e) => Math.round(e.getBoundingClientRect().right))).size, sep = d.every((e) => { const tr = e.closest('tr'), v = tr.children[1].getBoundingClientRect(); return e.getBoundingClientRect().right <= v.left; }); A.paAccts().splice(1, 1); A.render(); return { r, rs, sep }; });
+          ok('비교표: 전략·설정·시작일·자금이 모두 같은 계좌 두 개에 ‘중복’ 표시 · 오른쪽 끝 가지런히 · 수익률 칸과 안 겹침', dup.r === 2 && dup.rs === 1 && dup.sep, dup);
         }
         const pr = await page.evaluate(async () => { const A = SM.app, S = A.getState(), sv = S.strategies.find((x) => x.cfg && x.cfg.entries && SM.exprLeaves(SM.exprOf(x.cfg.entries)).length), a0 = A.paAccts()[0];
           const past = SM.paNew({ sid: sv.id, name: sv.name + ' (과거 시작 시험)', cfg: sv.cfg, start: '2026-01-02', cash: 10000000, per: 2000000, slip: 0.2 }); A.paAccts().push(past); await A.paRun();
