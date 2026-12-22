@@ -21,8 +21,10 @@
  *   이미 수집이 진행 중이거나 10분 안에 시작된 수집이 있으면 새로 시작하지 않습니다(연타·남용 방지).
  * 수집 대상 자동 반영(선택): POST <주소>/watchlist  본문 {pass, body} → 암호가 맞으면 GitHub “수집 대상 자동 반영”(watchlist-sync.yml)을 실행(목록 갱신 + 수집).
  *   추가 설정: SYNC_PASS (Secret) = 8자 이상 암호(앱 설정 › 자동 수집에 같은 암호를 한 번 입력). 암호는 코드·채팅에 넣지 말고 이 Secret 칸과 앱 입력칸에만 쓰세요. 토큰 권한은 그대로(Actions)입니다.
- * 예약 수집(선택): Worker › Settings › Trigger Events › Cron Triggers 에 “5 10 * * MON-FRI”, “5 11 * * MON-FRI”(UTC, 한국시간 19:05·20:05). Cloudflare는 일요일=1 이라 숫자 1-5 대신 MON-FRI 로 쓰세요
- *   → 오늘 장 마감 뒤 성공한 수집이 이미 있으면 건너뜁니다. GitHub 예약 실행이 밀리거나 빠질 때 대신 확실히 시작합니다.
+ * 예약 실행(선택): Worker › Settings › Trigger Events › Cron Triggers (UTC로 적음). Cloudflare는 일요일=1 이라 숫자 대신 요일 이름으로 쓰세요
+ *   저녁 수집: “5 10 * * MON-FRI”, “5 11 * * MON-FRI” (한국시간 19:05·20:05) → 오늘 18:00 뒤에 시작해 성공한 전체 수집이 있으면 건너뜀(수급은 18:00에 확정)
+ *   아침 모의 주문: “31 23 * * SUN-THU”, “41 23 * * SUN-THU” (한국시간 평일 08:31·08:41) → GitHub “모의 자동 주문”(bot.yml)을 시작. 앱에서 켜지 않았으면 아무 주문도 하지 않음
+ *   GitHub 예약 실행은 몇 시간씩 밀릴 수 있어 시각이 중요한 일은 여기서 시작합니다.
  * 주의: 네이버 모바일 증권의 비공식 주소를 씁니다. 주소·형식이 바뀌면 동작하지 않을 수 있고, 투자 판단·주문의 근거로 쓰기 전에 증권사 화면으로 확인하세요.
  */
 const SRC = 'https://m.stock.naver.com/api/stock/';
@@ -67,29 +69,46 @@ export function flowRows(list, nowMs) {
 
 /* ---------- GitHub 수집 실행 ---------- */
 function ghHeaders(env) { return { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'stock-manager-worker' }; }
-const ghBase = (env) => `https://api.github.com/repos/${env.GH_REPO}/actions/workflows/collect.yml`;
+const WORKER_V = 3; // 앱이 ‘붙여 넣은 코드가 최신인지’ 확인할 때 씀(ui-data.js WORKER_V와 같이 올림)
+const ghBase = (env, wf) => `https://api.github.com/repos/${env.GH_REPO}/actions/workflows/${wf || 'collect.yml'}`;
+const ACTIVE = ['queued', 'in_progress', 'waiting', 'requested', 'pending'];
 const ghReady = (env) => !!(env && env.GH_TOKEN && /^[\w.-]+\/[\w.-]+$/.test(String(env.GH_REPO || '')));
-export async function latestRun(env) {
-  const r = await fetch(`${ghBase(env)}/runs?per_page=1`, { headers: ghHeaders(env) });
+export async function recentRuns(env, n, wf) {
+  const r = await fetch(`${ghBase(env, wf)}/runs?per_page=${n || 1}`, { headers: ghHeaders(env) });
   if (!r.ok) throw new Error(`GitHub 응답 HTTP ${r.status}${r.status === 401 || r.status === 403 || r.status === 404 ? ' (GH_TOKEN 권한·GH_REPO 이름 확인)' : ''}`);
-  const x = ((await r.json()).workflow_runs || [])[0];
-  return x ? { id: x.id, status: x.status, conclusion: x.conclusion, event: x.event, created: x.created_at, updated: x.updated_at, url: x.html_url } : null;
+  return ((await r.json()).workflow_runs || []).map((x) => ({ id: x.id, status: x.status, conclusion: x.conclusion, event: x.event, title: x.display_title || '', created: x.created_at, updated: x.updated_at, url: x.html_url }));
 }
-// opt.cron: 예약 실행이면 오늘 장 마감 뒤 성공한 수집이 있으면 건너뜀
+export async function latestRun(env, wf) { return (await recentRuns(env, 1, wf))[0] || null; }
+// opt.cron: 예약 실행이면 오늘 18:00(수급 확정) 뒤에 시작해 성공한 ‘전체’ 수집이 있으면 건너뜀(종목·일부 수집은 제목이 ‘자료 수집 (…)’)
 export async function startCollect(env, nowMs, opt) {
   if (!ghReady(env)) return { ok: false, setup: true, error: 'Worker에 GH_TOKEN(Secret)과 GH_REPO(계정/저장소) 설정이 없습니다' };
-  const now = nowMs == null ? Date.now() : nowMs, last = await latestRun(env);
-  if (last && (last.status === 'queued' || last.status === 'in_progress' || last.status === 'waiting' || last.status === 'requested' || last.status === 'pending')) return { ok: true, started: false, reason: '이미 수집이 진행 중입니다', run: last };
+  const now = nowMs == null ? Date.now() : nowMs, runs = await recentRuns(env, opt && opt.cron ? 20 : 1), last = runs[0] || null;
+  if (last && ACTIVE.includes(last.status)) return { ok: true, started: false, reason: '이미 수집이 진행 중입니다', run: last };
   const codes = opt && opt.codes && opt.codes.length ? opt.codes : null; // 종목별 수집은 더 짧은 간격(2분)만 막음
-  if (last && now - Date.parse(last.created) < (codes ? 2 : 10) * 60000) return { ok: true, started: false, reason: codes ? '2분 안에 시작된 수집이 있습니다' : '10분 안에 시작된 수집이 있습니다', run: last };
-  if (opt && opt.cron && last && last.conclusion === 'success') {
-    const k = kstParts(now), close = Date.parse(k.ymd + 'T15:40:00+09:00');
-    if (Date.parse(last.created) >= close) return { ok: true, started: false, reason: '오늘 장 마감 뒤 수집을 이미 마쳤습니다', run: last };
+  if (last && !(opt && opt.cron) && now - Date.parse(last.created) < (codes ? 2 : 10) * 60000) return { ok: true, started: false, reason: codes ? '2분 안에 시작된 수집이 있습니다' : '10분 안에 시작된 수집이 있습니다', run: last };
+  if (opt && opt.cron) {
+    const fin = Date.parse(kstParts(now).ymd + 'T18:00:00+09:00'), done = runs.find((x) => x.conclusion === 'success' && !/\(/.test(x.title) && Date.parse(x.created) >= fin);
+    if (done) return { ok: true, started: false, reason: '오늘 18:00 뒤 전체 수집을 이미 마쳤습니다', run: done };
   }
   const r = await fetch(`${ghBase(env)}/dispatches`, { method: 'POST', headers: { ...ghHeaders(env), 'Content-Type': 'application/json' }, body: JSON.stringify(codes ? { ref: env.GH_REF || 'main', inputs: { codes: codes.join(',') } } : { ref: env.GH_REF || 'main' }) });
   if (r.status !== 204) throw new Error(`수집을 시작하지 못했습니다(GitHub HTTP ${r.status}${r.status === 401 || r.status === 403 || r.status === 404 ? ', GH_TOKEN 권한·GH_REPO 이름 확인' : ''})`);
   return { ok: true, started: true, at: new Date(now).toISOString(), run: last };
 }
+
+/* ---------- 아침 모의 주문 시작(예약 전용 — 밖에서 부르는 주소는 없음) ---------- */
+// 평일 08:28~08:52(KST)에만. 오늘 08:28 뒤에 성공했거나 진행 중인 실행이 있으면 건너뜀(실패했으면 다시 시도)
+export async function startBot(env, nowMs) {
+  if (!ghReady(env)) return { ok: false, setup: true };
+  const now = nowMs == null ? Date.now() : nowMs, k = kstParts(now), dow = new Date(now + 9 * H).getUTCDay();
+  if (dow === 0 || dow === 6 || k.min < 8 * 60 + 28 || k.min > 8 * 60 + 52) return { ok: true, started: false, reason: '주문 시간이 아님' };
+  const from = Date.parse(k.ymd + 'T08:28:00+09:00'), runs = await recentRuns(env, 5, 'bot.yml');
+  if (runs.some((x) => ACTIVE.includes(x.status) || (x.conclusion === 'success' && Date.parse(x.created) >= from))) return { ok: true, started: false, reason: '이미 실행함' };
+  const r = await fetch(`${ghBase(env, 'bot.yml')}/dispatches`, { method: 'POST', headers: { ...ghHeaders(env), 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: env.GH_REF || 'main' }) });
+  if (r.status !== 204) throw new Error(`아침 주문을 시작하지 못했습니다(GitHub HTTP ${r.status})`);
+  return { ok: true, started: true };
+}
+// 예약 하나가 부를 일: 한국시간 오전이면 모의 주문, 그 밖이면 저녁 수집
+export function cronJob(env, nowMs) { const now = nowMs == null ? Date.now() : nowMs; return kstParts(now).min < 12 * 60 ? startBot(env, now) : startCollect(env, now, { cron: true }); }
 
 /* ---------- 수집 대상 자동 반영(암호) ---------- */
 const WATCH_MARKER = '<!-- stock-manager:watchlist -->'; // tools/watchlist-issue.js·data.js 와 같아야 함
@@ -117,7 +136,7 @@ async function naverJson(url) { const r = await fetch(url, { headers: NAVER_H, c
 
 export default {
   async scheduled(event, env, ctx) {
-    const job = startCollect(env, Date.now(), { cron: true }).catch((e) => ({ ok: false, error: e.message }));
+    const job = cronJob(env, Date.now()).catch((e) => ({ ok: false, error: e.message }));
     if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
   },
   async fetch(request, env) {
@@ -139,7 +158,7 @@ export default {
     }
     if (route === '/collect/status') {
       if (!ghReady(env)) return json({ ok: false, setup: true, error: 'Worker에 GH_TOKEN(Secret)과 GH_REPO 설정이 없습니다' });
-      try { return json({ ok: true, at: new Date().toISOString(), run: await latestRun(env) }); } catch (e) { return json({ ok: false, error: e.message }, 502); }
+      try { const more = url.searchParams.get('full') === '1' ? { bot: await latestRun(env, 'bot.yml').catch(() => null) } : {}; return json({ ok: true, v: WORKER_V, at: new Date().toISOString(), run: await latestRun(env), ...more }); } catch (e) { return json({ ok: false, error: e.message }, 502); }
     }
     if (route === '/bars') {
       const codes = cleanCodes(url.searchParams.get('codes')).slice(0, 24), idx = String(url.searchParams.get('idx') || '').split(',').filter((s) => s === 'KOSPI' || s === 'KOSDAQ');

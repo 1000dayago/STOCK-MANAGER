@@ -587,6 +587,15 @@ t('가상 계좌 정확도: 액면분할 환산(보유·주문·신호)·돈이 
   const nS = SM.normalizeState(s2); assert.equal(SM.myPlan(nS, U, { date: days[30] }).sells.length, 0); SM.splitAdjust(nS.stocks[0], 5, days[27]); assert.equal(SM.myPlan(nS, U, { date: days[30] }).sells.length, 0);
   nS.stocks[0].lots[0].price = 2500; const sl = SM.myPlan(nS, U, { date: days[30] }).sells; assert.equal(sl.length, 1); assert.equal(sl[0].qty, 50); assert.equal(sl[0].close, 2000);
 });
+t('수집 확정 시각: 18:00 전 수집분은 그날을 확정하지 않음(가상 계좌·텔레그램·주문 계획), 전체 수집만 인정', () => {
+  const N = require('../tools/notify.js'), days = ['2026-12-14', '2026-12-15', '2026-12-16'], d = () => ({ d: days.slice(), o: [1, 1, 1], h: [1, 1, 1], l: [1, 1, 1], c: [100, 100, 100], v: [9, 9, 9], hasVol: true }), U = new Map([['A', d()], ['B', d()]]);
+  assert.equal(SM.paSettled(U, ''), '2026-12-16'); assert.equal(SM.paSettled(U, '2026-12-16T09:00:00Z'), '2026-12-16'); assert.equal(SM.paSettled(U, '2026-12-16T07:26:57Z'), '2026-12-15'); assert.equal(SM.paSettled(U, '2026-12-15T10:05:00Z'), '2026-12-15'); assert.equal(SM.paSettled(U, '2026-12-01T10:00:00Z'), '');
+  const st = SM.newState(), a = SM.paNew({ id: 'p', sid: 's', cfg: SM.blankCfg(), start: days[0] }), w = SM.paNew({ id: 'w', sid: 's', cfg: SM.blankCfg(), start: days[0], wide: true }), o = (at) => ({ paper: [a, w], wide: () => ({ univ: U, names: new Map() }), wideMin: 1, at });
+  const r1 = N.runOnce(st, null, U, new Map(), o('2026-12-16T07:30:00Z')); assert.equal(r1.plan.date, days[1]); assert.deepEqual(r1.paOut.map((x) => x.last), [days[1], days[1]]);
+  const r2 = N.runOnce(st, Object.assign({}, r1.doc, { sent: { date: days[1], ok: true } }), U, new Map(), Object.assign(o('2026-12-16T10:05:00Z'), { paper: r1.paOut })); assert.ok(r2.doSend); assert.deepEqual(r2.paOut.map((x) => [x.last, x.eq.length]), [[days[2], 3], [days[2], 3]]);
+  const B = require('../tools/bot.js'), ctl = B.ctlOf({ strats: [{ sid: 's', cfg: SM.blankCfg() }] }); assert.equal(B.makePlan(B.newBot(), ctl, U, new Map(), 0, {}, '2026-12-16T07:30:00Z').date, days[1]);
+  const none = N.runOnce(st, null, U, new Map(), o('2026-12-01T10:00:00Z')); assert.equal(none.doSend === true && !none.plan.date, false);
+});
 t('실전 전환 점검표(paCheck): 기간·횟수·기대값·승률·손익비 우위·MDD·백테스트 차이·코스피 대비, 기준 바꾸기', () => {
   const days = Array.from({ length: 70 }, (_, i) => new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString().slice(0, 10));
   const a = SM.paNew({ sid: 's', name: '시험', cfg: SM.blankCfg(), start: days[0], cash: 1e7, per: 2e6, slip: 0 });
@@ -1536,7 +1545,7 @@ t('버전 비교', () => {
   r = await BT.runExec({ ctl: ctlA, bot: bb, kis, univ, now: at(835), wait: 0 }); assert.equal(r.sent, 2); assert.equal(bb.plan.done, '2026-02-02');
   const ords = calls.filter((c) => /order-cash/.test(c.url)); assert.equal(ords[0].tr, 'VTTC0011U'); assert.equal(JSON.parse(ords[0].body).ORD_DVSN, '01'); assert.equal(ords[1].tr, 'VTTC0012U'); assert.equal(JSON.parse(ords[1].body).ORD_UNPR, String(buys[0].price));
   assert.ok(ords.every((c) => c.url.startsWith('https://openapivts.koreainvestment.com:29443/')));
-  r = await BT.runExec({ ctl: ctlA, bot: bb, kis, univ, now: at(840), wait: 0 }); assert.equal(r.sent, 0); assert.ok(/이미 실행/.test(bb.msg)); // 같은 계획 두 번 실행 안 함
+  r = await BT.runExec({ ctl: ctlA, bot: bb, kis, univ, now: at(840), wait: 0 }); assert.equal(r.sent, 0); assert.ok(/^주문 \d+건/.test(bb.msg), bb.msg) /* 같은 날 다시 돌아도 아침 결과 문구 유지 */; // 같은 계획 두 번 실행 안 함
   bb = mkBot(); exist = [{ ord_dt: '20260202', odno: '77', sll_buy_dvsn_cd: '01', pdno: 'H', ord_qty: '5', tot_ccld_qty: '0' }]; calls.length = 0;
   r = await BT.runExec({ ctl: Object.assign({}, ctl, { mode: 'auto' }), bot: bb, kis, univ, now: at(835), wait: 0 }); assert.equal(r.sent, 2); assert.ok(!calls.some((c) => /order-cash/.test(c.url) && JSON.parse(c.body).PDNO === 'H')); // 이미 낸 매도는 다시 안 냄
   exist = [];

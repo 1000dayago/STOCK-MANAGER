@@ -59,8 +59,8 @@ function safety(bot, ctl, bal, today) {
   return null;
 }
 // 다음 거래일 주문 계획(D = 마지막 수집일 종가 기준). 매도 먼저, 그다음 매수(자금·종목당 한도·건수·하루 총액·거래량 1%)
-function makePlan(bot, ctl, univ, names, cash, settings) {
-  const D = SM.paEndDate(univ), orders = [], miss = []; if (!D) return { date: '', orders, miss };
+function makePlan(bot, ctl, univ, names, cash, settings, at) {
+  const D = SM.paSettled(univ, at), orders = [], miss = []; if (!D) return { date: '', orders, miss };
   let rates = null; try { rates = SM.ratesOf(Object.assign(SM.DEFAULT_SETTINGS(), settings || {}), 'KR'); } catch (e) { rates = null; } rates = rates || { buyFee: 0.015 }; const selling = new Set();
   const sOf = (sid) => ctl.strats.find((s) => s.sid === sid) || ctl.strats[0];
   for (const [code, p] of Object.entries(bot.pos)) {
@@ -128,7 +128,7 @@ async function runPlan(ctx) {
   const bal = await kis.balance();
   if (!bot.halt) { const h = safety(bot, ctl, bal, today); if (h) { bot.halt = Object.assign(h, { at: Date.now() }); out.halted = true; } } else safety({ pos: bot.pos, eq: bot.eq }, ctl, bal, today);
   if (bot.halt) { bot.status = 'halt'; bot.msg = bot.halt.reason; return out; }
-  const pl = makePlan(bot, ctl, univ, names, bal.cash && bal.cash.d2, settings);
+  const pl = makePlan(bot, ctl, univ, names, bal.cash && bal.cash.d2, settings, ctx.at);
   if (!pl.date) { bot.status = 'warn'; bot.msg = '시세 자료를 읽지 못함'; return out; }
   if (bot.plan && bot.plan.date === pl.date) { bot.status = 'ok'; bot.msg = '같은 기준일 계획 유지(새 시세 없음)'; return out; } // 아침 보완 수집 등 — 승인 상태를 지우지 않음
   bot.plan = { date: pl.date, at: Date.now(), mode: ctl.mode, orders: pl.orders, miss: pl.miss, done: '' };
@@ -139,9 +139,10 @@ async function runExec(ctx) {
   const { ctl, bot, kis, univ, now, ignoreTime } = ctx, today = kstNow(now).date, out = { sent: 0, skipped: 0, errors: 0 };
   const pl = bot.plan;
   if (bot.halt) { bot.msg = '정지 상태: ' + bot.halt.reason; return out; }
+  if (pl && pl.done && pl.done === today) return out; // 오늘 이미 실행함: 늦게 도는 GitHub 예약이 아침 결과 문구를 덮어쓰지 않게
   if (!pl || !pl.orders || pl.done) { bot.msg = pl && pl.done ? '이미 실행한 계획' : '실행할 계획 없음'; return out; }
   if (!ignoreTime && !timeOk(now)) { bot.msg = '주문 시간(평일 08:30~08:58)이 아님 — 시가 체결 전제와 달라 건너뜀'; pl.missed = today; return out; }
-  const latest = univ ? SM.paEndDate(univ) : ''; if (latest && pl.date < latest) { bot.msg = '계획이 최신 시세보다 오래됨 — 건너뜀'; return out; }
+  const latest = univ ? SM.paSettled(univ, ctx.at) : ''; if (latest && pl.date < latest) { bot.msg = '계획이 최신 시세보다 오래됨 — 건너뜀'; return out; }
   const ok = ctl.mode === 'auto' ? new Set(pl.orders.map((o) => o.key)) : new Set(ctl.approve && ctl.approve.date === pl.date ? ctl.approve.keys || [] : []);
   const ex = await kis.orders(today), exSet = new Set(ex.filter((r) => !r.cancel).map((r) => r.code + '|' + r.side));
   const ord = pl.orders.slice().sort((a, b) => (a.side === b.side ? 0 : a.side === 'S' ? -1 : 1));
@@ -170,7 +171,7 @@ async function main() {
   const kis = B.kisClient(cr), root = env.SIGNALS_ROOT || path.join(__dirname, '..');
   try {
     const { univ, names } = N.loadUniverse(root), st = await N.readDoc(sa, tok, uid, 'stock').catch(() => null), settings = st ? SM.normalizeState(st).settings : {};
-    const ctx = { ctl, bot, kis, univ, names, settings, now: Date.now(), ignoreTime: !!env.BOT_IGNORE_TIME };
+    const ctx = { ctl, bot, kis, univ, names, settings, now: Date.now(), at: N.collectedAt(root), ignoreTime: !!env.BOT_IGNORE_TIME };
     const out = mode === 'exec' ? await runExec(ctx) : await runPlan(ctx);
     bot.runAt = new Date().toISOString(); bot.lastRun = mode;
     await N.writeDoc(sa, tok, uid, 'bot', bot);

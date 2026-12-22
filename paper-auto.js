@@ -60,6 +60,13 @@
     const ls = [...univ.values()].map((d) => d && d.d && d.d[d.d.length - 1]).filter(Boolean).sort(); if (!ls.length) return '';
     return ls[Math.floor((ls.length - 1) * 0.2)];
   }
+  // 확정된 마지막 날: end일 18:00(수급 확정) 뒤에 한 전체 수집이 아니면 그 전 거래일까지만(처리한 날은 고치지 않으므로 잠정 수급으로 확정하지 않음). at = 마지막 전체 수집 시각
+  function paSettled(univ, at) {
+    let end = paEndDate(univ); const t = Date.parse(at || ''); if (!end || !Number.isFinite(t)) return end;
+    if (t >= Date.parse(end + 'T18:00:00+09:00')) return end;
+    const cal = [...new Set([...univ.values()].flatMap((d) => ((d && d.d) || []).slice(-15)))].filter((x) => x < end).sort();
+    while (cal.length) { end = cal.pop(); if (t >= Date.parse(end + 'T18:00:00+09:00')) return end; } return '';
+  }
   // 계좌를 end 날짜까지 이어서 처리. univ: Map(code → {d,o,h,l,c,v}), names: Map(code → 이름)(선택). 처리한 날 수를 돌려줌
   function paStep(acct, univ, settings, opt) {
     opt = opt || {}; const end = opt.end || paEndDate(univ); if (!end || !acct || !acct.cfg) return 0;
@@ -277,6 +284,6 @@
     const bad = rows.filter((r) => r.kind === 'qty' || r.kind === 'onlyApp' || r.kind === 'onlyBk').length;
     return { ok: !bad && !props.length, rows, props, n: bad + props.length };
   }
-  Object.assign(SM, { PA_MAX, paBtItem, paBtSum, paNew, paStep, paSummary, paEndDate, paNormalize, usedStratIds, coreStratIds, myStratScope, myPlan, brokerRecon, paCheck, goCrit, GO_DEF });
+  Object.assign(SM, { PA_MAX, paBtItem, paBtSum, paNew, paStep, paSummary, paEndDate, paSettled, paNormalize, usedStratIds, coreStratIds, myStratScope, myPlan, brokerRecon, paCheck, goCrit, GO_DEF });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof window !== 'undefined' ? window : globalThis);

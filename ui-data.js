@@ -162,6 +162,7 @@
   A.cnView = (code) => { const c = A.cn; return { on: !!c.busy && (!c.codes || (code != null && c.codes.includes(String(code).toUpperCase()))), short: '수집 중…' }; };
   A.cnPaint = () => { const c = A.cn; document.querySelectorAll('button.upd[data-act=collectStock], button.cnmain').forEach((b) => { const code = b.dataset.code, mine = !!c.busy && (!c.codes ? b.classList.contains('cnmain') : (code != null && c.codes.includes(String(code).toUpperCase()))); if (mine) { b.textContent = '수집 중…'; b.setAttribute('aria-busy', 'true'); } else { b.removeAttribute('aria-busy'); if (b.dataset.label) b.textContent = b.dataset.label; } }); };
   A.cnPollMs = 15000; // 진행 확인 간격(테스트에서 줄임)
+  const WORKER_V = 3; /* tools/quote-worker.mjs 의 WORKER_V 와 같게 */
   const cnBase = () => String(A.getState().settings.quoteUrl || '').trim().replace(/\/+$/, '');
   async function cnJson(url, init) {
     let r; try { r = await fetch(url, Object.assign({ cache: 'no-store' }, init || {})); } catch (e) { throw new Error('시세 서버에 연결하지 못했습니다'); }
@@ -233,7 +234,7 @@
         <li>위 <b>Worker 코드 복사</b> → Cloudflare 의 Worker <b>Edit code</b>에 다시 붙여 넣고 <b>Deploy</b> (새 기능이 들어간 코드).</li>
         <li>GitHub › 오른쪽 위 프로필 › <b>Settings › Developer settings › Personal access tokens › Fine-grained tokens › Generate new token</b>: Repository access 는 <b>Only select repositories</b> 로 이 저장소만, Permissions 의 <b>Actions</b> 를 <b>Read and write</b> 로. 만료일은 1년 정도.</li>
         <li>Cloudflare Worker › <b>Settings › Variables and Secrets › Add</b>: 종류 <b>Secret</b>, 이름 <code>GH_TOKEN</code>, 값에 방금 만든 토큰. 한 번 더 <b>Add</b>: 종류 <b>Text</b>, 이름 <code>GH_REPO</code>, 값 <code>${esc((D.repo() && D.repo().full) || '계정/저장소이름')}</code>. <b>토큰은 이 Secret 칸에만</b> 넣고 앱·채팅·메모에는 넣지 마세요.</li>
-        <li>(권장) Worker › <b>Settings › Trigger Events › Add › Cron Triggers</b>: <code>5 10 * * MON-FRI</code> 와 <code>5 11 * * MON-FRI</code> 두 개(한국시간 평일 19:05·20:05). GitHub 예약이 밀리거나 빠져도 수집이 확실히 시작되고, 이미 끝났으면 건너뜁니다.</li>
+        <li>(권장) Worker › <b>Settings › Trigger Events › Add › Cron Triggers</b>에 네 개를 넣습니다(적는 시각은 UTC).<br>저녁 수집(평일 19:05·20:05): <code>5 10 * * MON-FRI</code> · <code>5 11 * * MON-FRI</code><br>아침 모의 주문(평일 08:31·08:41): <code>31 23 * * SUN-THU</code> · <code>41 23 * * SUN-THU</code><br>GitHub 예약은 몇 시간씩 밀릴 때가 있어 대신 제때 시작합니다. 18:00 뒤 전체 수집이 이미 끝났으면 건너뛰고, 모의 자동 주문을 켜지 않았으면 아침에는 아무 주문도 하지 않습니다.</li>
         <li>여기서 <b>최근 수집 상태</b>를 눌러 마지막 수집이 보이면 완료입니다.</li></ol></details>
       <h3>🔐 수집 대상 자동 반영 <small class="muted">암호 방식</small></h3>
       <p class="hint">종목을 추가하면 <b>수집 대상 목록에 자동으로 더하고</b> 바로 수집합니다(GitHub 이슈 화면을 열 필요 없음). 안전을 위해 <b>추가만 자동</b>이고, 목록에서 빼는 것은 계속 ‘수집 대상 반영’ 버튼으로 합니다. 암호를 모르면 아무도 목록을 바꿀 수 없습니다.</p>
@@ -395,11 +396,12 @@
     collectStatus: async () => {
       const base = cnBase(); if (!base) return;
       try {
-        const j = await cnJson(`${base}/collect/status`);
+        const j = await cnJson(`${base}/collect/status?full=1`);
         if (!j.ok) throw new Error(j.setup ? 'GH_TOKEN·GH_REPO 설정이 아직 없습니다(아래 ⚡ 지금 수집 설정 참고)' : j.error || '상태를 읽지 못했습니다');
-        const r = j.run; if (!r) return A.toast('아직 수집 기록이 없습니다');
+        const old = !(j.v >= WORKER_V), ver = old ? ' · ⚠ Worker 코드가 예전 것입니다 — ‘Worker 코드 복사’로 다시 붙여 넣고 Deploy 하세요' : ' · Worker 코드 최신';
+        const r = j.run; if (!r) return A.toast('아직 수집 기록이 없습니다' + ver, old);
         const st = r.status === 'completed' ? (r.conclusion === 'success' ? '성공' : `실패(${r.conclusion})`) : '진행 중';
-        A.toast(`연결 성공 · 최근 수집 ${new Date(r.created).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} ${st} (${r.event === 'workflow_dispatch' ? '수동·버튼' : r.event === 'schedule' ? '예약' : r.event})`, r.status === 'completed' && r.conclusion !== 'success');
+        A.toast(`연결 성공 · 최근 수집 ${new Date(r.created).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} ${st} (${r.event === 'workflow_dispatch' ? '수동·버튼' : r.event === 'schedule' ? '예약' : r.event})${ver}`, old || (r.status === 'completed' && r.conclusion !== 'success'));
       } catch (e) { A.toast('확인 실패: ' + e.message, true); }
     },
     storeClear: async () => {

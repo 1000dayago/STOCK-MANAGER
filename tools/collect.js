@@ -446,7 +446,8 @@ async function run(opt = {}) {
   const codeSel = new Set(String(env.COLLECT_CODES || '').split(',').map((x) => x.trim().toUpperCase()).filter((c) => /^[0-9A-Z]{6}$/.test(c))); // 종목별 자료 업데이트: 고른 종목만 받음
   const wl = codeSel.size ? Object.assign({}, wlAll, { stocks: wlAll.stocks.filter((s) => codeSel.has(String(s.code).toUpperCase())) }) : wlAll;
   const prevStatus = readJSON(path.join(dir, 'status.json'), {});
-  const status = { updatedAt: new Date().toISOString(), keys: { prices: !!keys.prices, dart: !!keys.dart, news: !!(keys.newsId && keys.newsSecret) }, skipped: wl.skipped, stocks: codeSel.size ? Object.assign({}, prevStatus.stocks || {}) : {} };
+  const nowIso = new Date().toISOString(), fullAt = codeSel.size || only.length ? prevStatus.fullAt || prevStatus.updatedAt || '' : nowIso; // fullAt = 마지막 ‘전체’ 수집을 시작한 시각(가상 계좌·알림이 그날을 확정해도 되는지 판단)
+  const status = { updatedAt: nowIso, fullAt, keys: { prices: !!keys.prices, dart: !!keys.dart, news: !!(keys.newsId && keys.newsSecret) }, skipped: wl.skipped, stocks: codeSel.size ? Object.assign({}, prevStatus.stocks || {}) : {} };
   const log = opt.log || ((m) => console.log(m));
   let changed = 0, attempts = 0, failures = 0;
   const step = async (code, kind, enabled, skipMsg, fn) => {

@@ -97,7 +97,8 @@
     await A.btRepoInit(); await A.btMarketLoad();
     const univ = new Map(), names = new Map();
     for (const w of A.btRepoList ? A.btRepoList() : []) { const c = await A.btRepoLoad(w.code, false, true).catch(() => null); if (c && c.data && c.data.o && c.data.c) { univ.set(w.code, c.data); names.set(w.code, w.name); } }
-    return { univ, names };
+    const st = SM.data && SM.data.status ? await SM.data.status().catch(() => null) : null; /* 마지막 전체 수집 시각: 18:00 전 수집분은 그날을 확정하지 않음 */
+    return { univ, names, at: (st && (st.fullAt || st.updatedAt)) || '' };
   }
   // 서버 문서(2단계 알림이 남긴 users/{uid}/app/server). 로그인 안 했거나 없으면 null
   let srvDoc = null, srvAt = 0;
@@ -117,9 +118,9 @@
       await pSync(false).catch(() => 0); /* 서버·다른 기기가 더 처리한 계좌를 먼저 받음(1분에 한 번) */
       const srv = await readSrv(); /* 넓은 종목 계좌(wide)는 서버만 처리하므로 여기서는 받아 오기만 함 */
       const U = await univLoad(); lastU = U; if (!U.univ.size) { err = '자동 수집 데이터를 읽지 못했습니다'; return; }
-      const S = A.getState(), list = accts(), end = SM.paEndDate(U.univ), mark = (a) => (a.last || '') + '|' + (a.upd || 0), before = new Map(list.map((a) => [a.id, mark(a)]));
+      const S = A.getState(), list = accts(), end = SM.paSettled(U.univ, U.at), mark = (a) => (a.last || '') + '|' + (a.upd || 0), before = new Map(list.map((a) => [a.id, mark(a)]));
       mergeServer(list, srv); /* 예전 방식 서버 기록(server 문서의 paper)도 더 멀리 처리됐으면 받아 이어 감 */
-      for (const a of list) if (!a.wide) SM.paStep(a, U.univ, S.settings, { end, names: U.names });
+      if (end) for (const a of list) if (!a.wide) SM.paStep(a, U.univ, S.settings, { end, names: U.names });
       const ch = list.filter((a) => before.get(a.id) !== mark(a)).map((a) => a.id); if (ch.length) pSave(ch);
     } catch (e) { err = e.message || String(e); } finally { busy = false; paint(); }
   };
@@ -324,7 +325,7 @@
         if ((twin.length || same.length) && !confirm('같은 전략의 가상 계좌가 이미 있습니다.\n' + (twin.length ? '\n· 자금·한도·슬리피지까지 같음(시작일만 다름 — 거의 같은 결과): ' + twin.join(', ') : '') + (same.length ? '\n· 전략 설정이 같음(자금·한도만 다름): ' + same.join(', ') : '') + '\n\n같은 전략을 두 번 돌리면 비교 정보가 거의 늘지 않고 10칸 중 자리만 차지합니다. 그래도 만들까요?')) return;
       }
       A.closeModal(); toast('시작일을 정하는 중…');
-      const U = await univLoad().catch(() => null), start = U && SM.paEndDate(U.univ); if (!start) return toast('자동 수집 데이터를 읽지 못해 시작하지 못했습니다', true);
+      const U = await univLoad().catch(() => null), start = U && SM.paSettled(U.univ, U.at); if (!start) return toast('자동 수집 데이터를 읽지 못해 시작하지 못했습니다', true);
       const S2 = A.getState(), list2 = accts(), made = [];
       const lost = [];
       for (const id of all) { const sv = (S2.strategies || []).find((x) => x.id === id); if (!sv || !sv.cfg) continue; if (list2.length >= SM.PA_MAX) { lost.push(id); continue; } if (SM.cfgVerKeep) SM.cfgVerKeep(S2, sv.cfg); const a = SM.paNew({ sid: sv.id, name: sv.name, cfg: sv.cfg, start, cash, per, slip, wide }); list2.push(a); made.push(a.id); }
