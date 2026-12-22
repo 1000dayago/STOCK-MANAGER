@@ -133,6 +133,20 @@
   }
   // 내 신호(2단계 알림·앱 미리보기 공용): 보유 종목의 매도 신호 + 내 전략의 매수 후보. univ: Map(code → 자료), names: Map(code → 이름)
   // 반환 {date, sells:[{code,name,sname,qty,close,avg,why}], buys:[{code,name,close,n,strats:[이름], qty}], stale:[code]}
+  /* 매수 후보 기준 전략(앱 홈·추천과 서버 텔레그램이 같이 씀)
+     ids = 직접 고른 ‘내 전략’ → 없으면 내 종목에 연결·매수 기록에 쓰인 전략 → 그것도 없으면 검증 전략(core). 가상 계좌에서 시험 중인 전략은 자동으로 넣지 않음
+     검증 전략: 처음 보는 310종목 검증에서 연환산 40% 이상 · 이익 종목 60% 이상 · 앞 70%와 뒤 30% 구간 모두 25% 이상인 기본 전략(물타기 제외) */
+  function usedStratIds(state) { const u = new Set(); for (const st of (state && state.stocks) || []) { (st.strats || []).forEach((q) => q.id && u.add(q.id)); (st.lots || []).forEach((l) => SM.lotStrats(l).forEach((x) => x.id && u.add(x.id))); } return u; }
+  const okStrat = (q) => !!(q && q.cfg && q.folder !== SM.CAUTION_FOLDER && (q.cfg.market || 'KR') === 'KR');
+  function coreStratIds(state, used) {
+    used = used || usedStratIds(state); const hid = new Set(((state && state.settings) || {}).hiddenStrats || []);
+    return new Set(((state && state.strategies) || []).filter((q) => { if (!okStrat(q) || (hid.has(q.id) && !used.has(q.id))) return false; const id = String(q.id || '').replace(/^seed-/, ''), o = (SM.EX_OOS || {})[id]; return !!o && !/^mg-/.test(id) && o[0] >= 40 && o[1] >= 60 && o[3] >= 25 && o[4] >= 25; }).map((q) => q.id));
+  }
+  function myStratScope(state) {
+    const used = usedStratIds(state), ok = new Set(((state && state.strategies) || []).filter(okStrat).map((q) => q.id)), man = ((state && state.settings) || {}).myStrats, manual = Array.isArray(man);
+    const ids = new Set([...(manual ? man : used)].filter((id) => ok.has(id)));
+    return ids.size ? { ids, manual, core: false } : { ids: coreStratIds(state, used), manual: false, core: true };
+  }
   function myPlan(state, univ, opt) {
     opt = opt || {}; const st = state || {}, settings = st.settings || {}, hidden = new Set(settings.hiddenStrats || []);
     const date = opt.date || paEndDate(univ), res = { date, sells: [], buys: [], stale: [] }; if (!date) return res;
@@ -155,7 +169,10 @@
         res.sells.push({ code, name: stock.name || nm(code), sname: short(q.name), qty, close: d.c[i], avg: r.avg || null, why: [...new Set(r.signals.map((x) => x.why))].join(' · ') });
       }
     }
-    const strats = [...saved.values()].filter((x) => x.folder !== SM.CAUTION_FOLDER && !hidden.has(x.id) && (x.cfg.market || 'KR') === 'KR' && (!opt.sids || opt.sids.includes(x.id)));
+    /* 매수 후보 전략: 앱과 같은 기준. 앱에서 범위를 ‘전체’로 두었거나 기준 전략이 하나도 없으면 전체 */
+    const my = myStratScope(st), mine = settings.candScope !== 'all' && my.ids.size > 0; res.scope = mine ? (my.core ? 'core' : 'mine') : 'all';
+    const strats = [...saved.values()].filter((x) => (mine ? my.ids.has(x.id) : !hidden.has(x.id)) && x.folder !== SM.CAUTION_FOLDER && (x.cfg.market || 'KR') === 'KR' && (!opt.sids || opt.sids.includes(x.id)));
+    res.stratN = strats.length;
     for (const [code, d] of univ) {
       if (heldCodes.has(code)) continue; const i = idxAt(d, date); if (i < 0 || !(d.c[i] > 0)) continue;
       const names = []; let qty = 0;
@@ -207,6 +224,6 @@
     const bad = rows.filter((r) => r.kind === 'qty' || r.kind === 'onlyApp' || r.kind === 'onlyBk').length;
     return { ok: !bad && !props.length, rows, props, n: bad + props.length };
   }
-  Object.assign(SM, { PA_MAX, paNew, paStep, paSummary, paEndDate, paNormalize, myPlan, brokerRecon, paCheck, goCrit, GO_DEF });
+  Object.assign(SM, { PA_MAX, paNew, paStep, paSummary, paEndDate, paNormalize, usedStratIds, coreStratIds, myStratScope, myPlan, brokerRecon, paCheck, goCrit, GO_DEF });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof window !== 'undefined' ? window : globalThis);

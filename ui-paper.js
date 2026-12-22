@@ -129,11 +129,25 @@
     const last = eq[eq.length - 1][1];
     return `<svg class="paspark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${sy(a.cash0)}" y2="${sy(a.cash0)}" class="base"/><polyline points="${eq.map((x, i) => `${sx(i).toFixed(1)},${sy(x[1]).toFixed(1)}`).join(' ')}" class="${last >= a.cash0 ? 'up' : 'down'}"/></svg>`;
   }
+  let openPa = ''; /* 계좌가 2개 이상이면 비교표에서 누른 계좌 하나만 펼침 */
+  /* 계좌 전체 요약: 마지막 처리일 · 밀린 계좌 · 그날 체결 · 다음 주문(결과가 똑같은 중복 계좌는 한 번만 셈) */
+  const paAll = () => {
+    const list = accts(); if (!list.length) return null; const seen = new Set(), uniq = list.filter((a) => { const k = dupKey(a); if (seen.has(k)) return false; seen.add(k); return true; });
+    const last = list.reduce((m, a) => ((a.last || '') > m ? a.last : m), ''), end = (A.todo && A.todo.res && A.todo.res.date) || last, S = uniq.map((a) => ({ a, r: SM.paSummary(a, null).ret })).sort((x, y) => y.r - x.r);
+    return { n: list.length, last, late: list.filter((a) => (a.last || '') < end).length, fills: last ? uniq.reduce((t, a) => t + (a.fills || []).filter((f) => f.d === last && f.st === 'ok').length, 0) : 0, pend: uniq.reduce((t, a) => t + (a.pend || []).length, 0), top: S[0] };
+  };
+  A.paAll = paAll;
+  A.paHomeHtml = () => {
+    const x = paAll(); if (!x) return '';
+    const md = x.last ? x.last.slice(5).replace('-', '.') : '';
+    return `<button type="button" class="evline paline" id="paLine" data-act="goPaper"><span class="evk">가상 계좌</span><span class="evt"><b>${esc(nick(x.top.a.name))}</b> <span class="${cls(x.top.r)}">${pc(x.top.r)}</span><br><small class="muted">${x.n > 1 ? `${x.n}개 중 1위 · ` : ''}${x.last ? `${md} 처리 · 체결 ${x.fills}건 · 다음 주문 ${x.pend}건` : '아직 처리한 날이 없습니다'}</small></span>${x.late ? `<small class="palate">${x.late}개 처리 대기</small>` : ''}<span class="muted">›</span></button>`;
+  };
+  A.handlers.goPaper = () => A.pnlGo('paper');
   function acctHtml(a) {
     const S = A.getState(), sm = SM.paSummary(a, lastU && lastU.univ), sv = (S.strategies || []).find((x) => x.id === a.sid), changed = sv && sv.cfg && SM.cfgVer(sv.cfg) !== a.ver, c = cmp[a.id];
     const warn = c && c.ret != null && sm.days >= 20 && sm.ret < c.ret - 0.05;
     const fills = (a.fills || []).slice(-15).reverse();
-    return `<div class="paacct" data-pa="${esc(a.id)}">
+    return `<div class="paacct ${accts().length < 2 || openPa === a.id ? 'open' : ''}" data-pa="${esc(a.id)}">
       <div class="s1"><b>${esc(shortNm(a.name))}</b><span class="amt ${cls(sm.ret)}">${fmt(sm.equity)}원 <small>${pc(sm.ret, 2)}</small></span></div>
       <div class="s2 chips"><span class="chip off">${esc(a.start)} 시작 · ${sm.days}일 처리${a.last ? ` (마지막 ${esc(a.last)})` : ''}</span><span class="chip off">최대 낙폭 ${pc(sm.mdd)}</span><span class="chip neu">매도 ${sm.sells}회 · 승률 ${sm.winRate == null ? '-' : Math.round(sm.winRate * 100) + '%'}</span><span class="chip off">보유 ${sm.pos.length}종목</span><span class="chip ${sm.pend.length ? 'warnc' : 'off'}">다음 거래일 주문 ${sm.pend.length}건</span>${sm.cancels ? `<span class="chip off" title="상한가 시작·거래정지·자금 부족 등">못 한 주문 ${sm.cancels}건</span>` : ''}</div>
       ${spark(a)}
@@ -187,15 +201,18 @@
     const rets = rows.map((r) => r.sm.ret), hi = Math.max(...rets), lo = Math.min(...rets), starts = new Set(list.map((a) => a.start)), dn = new Map(); for (const a of list) dn.set(dupKey(a), (dn.get(dupKey(a)) || 0) + 1);
     const th = CMP_COLS.map(([k, t]) => `<th><button type="button" class="pcsort${cmpSort.k === k ? ' on' : ''}" data-act="paCmpSort" data-k="${k}" aria-label="${t} 기준 정렬">${t}${cmpSort.k === k ? (cmpSort.d < 0 ? ' ▼' : ' ▲') : ''}</button></th>`).join('');
     const tr = rows.map((r, i) => { const sm = r.sm, tag = rows.length > 2 && sm.days > 1 ? (sm.ret === hi ? ' pcbest' : sm.ret === lo ? ' pcworst' : '') : '';
-      return `<tr class="pcrow${tag}" data-act="paJump" data-id="${esc(r.a.id)}"><td class="pcname" title="${esc(r.a.name)}"><span class="pcn"><b>${i + 1}</b><span class="pcnm">${esc(nick(r.a.name))}</span>${dn.get(dupKey(r.a)) > 1 ? '<small class="pcdup" title="같은 전략·같은 설정·같은 시작일의 계좌가 또 있어 결과가 똑같이 나옵니다">⧉중복</small>' : ''}</span>${starts.size > 1 ? `<br><small class="muted">${esc(String(r.a.start).slice(2))}~</small>` : ''}</td>
+      return `<tr class="pcrow${tag}${openPa === r.a.id ? ' pcsel' : ''}" aria-expanded="${openPa === r.a.id}" data-act="paJump" data-id="${esc(r.a.id)}"><td class="pcname" title="${esc(r.a.name)}"><span class="pcn"><b>${i + 1}</b><span class="pcnm">${esc(nick(r.a.name))}</span>${dn.get(dupKey(r.a)) > 1 ? '<small class="pcdup" title="같은 전략·같은 설정·같은 시작일의 계좌가 또 있어 결과가 똑같이 나옵니다">⧉중복</small>' : ''}</span>${starts.size > 1 ? `<br><small class="muted">${esc(String(r.a.start).slice(2))}~</small>` : ''}</td>
         <td class="${cls(sm.ret)}"><b>${pc(sm.ret, 1)}</b></td><td><span class="${r.g.pass ? 'gok' : ''}">${r.g.n}/${r.g.total}</span></td><td>${pc(sm.mdd)}</td><td>${sm.sells}회</td><td>${sm.winRate == null ? '-' : Math.round(sm.winRate * 100) + '%'}</td><td>${sm.days}일</td></tr>`; }).join('');
-    const why = '수익률만 보지 말고 <b>매도 횟수</b>(표본)와 <b>최대 낙폭</b>을 같이 보세요. 매도 10~20회의 좋은 성적은 운일 수 있습니다. 점검표 = 실전 전환 기준 통과 수(계좌 아래 🧭). 줄을 누르면 그 계좌로 이동합니다.' + (starts.size > 1 ? ' <b>시작일이 다른 계좌</b>는 겪은 장세가 달라 수익률을 그대로 비교하기 어렵습니다.' : '') + ([...dn.values()].some((v) => v > 1) ? ' <b>‘중복’</b> = 전략·설정·시작일·자금이 모두 같아 결과가 똑같이 나오는 계좌입니다. 하나만 있어도 같은 정보입니다.' : '');
+    const why = '수익률만 보지 말고 <b>매도 횟수</b>(표본)와 <b>최대 낙폭</b>을 같이 보세요. 매도 10~20회의 좋은 성적은 운일 수 있습니다. 점검표 = 실전 전환 기준 통과 수(계좌 아래 🧭). 줄을 누르면 그 계좌가 아래에 펼쳐지고, 다시 누르면 접힙니다.' + (starts.size > 1 ? ' <b>시작일이 다른 계좌</b>는 겪은 장세가 달라 수익률을 그대로 비교하기 어렵습니다.' : '') + ([...dn.values()].some((v) => v > 1) ? ' <b>‘중복’</b> = 전략·설정·시작일·자금이 모두 같아 결과가 똑같이 나오는 계좌입니다. 하나만 있어도 같은 정보입니다.' : '');
     return `<div class="pacmp"><div class="row gap"><b>계좌 비교</b> <small class="muted">${list.length}개 · 제목을 누르면 정렬</small> ${A.qtip(why, '', '비교표 보는 법')}</div>
-      <div class="tablewrap"><table class="cytab pctab"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></div></div>`;
+      <div class="tablewrap"><table class="cytab pctab"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></div>${(() => { const x = paAll(); return `<p class="paallsum"><small class="muted">${x.last ? `${esc(x.last)}까지 처리 · 그날 체결 ${x.fills}건 · 다음 거래일 주문 ${x.pend}건` : '아직 처리한 날이 없습니다'}</small>${x.late ? ` <small class="palate">${x.late}개 처리 대기</small>` : ''}${openPa && list.some((a) => a.id === openPa) ? '' : '<br><small>계좌 줄을 누르면 보유·주문·점검표가 펼쳐집니다.</small>'}</p>`; })()}</div>`;
   }
   A.handlers.paCmpSort = (el) => { const k = el.dataset.k; cmpSort = cmpSort.k === k ? { k, d: -cmpSort.d } : { k, d: k === 'name' ? 1 : -1 }; paint(); };
   A.handlers.paJump = (el) => {
-    const c = [...document.querySelectorAll('#paCard .paacct')].find((x) => x.dataset.pa === el.dataset.id); if (!c) return;
+    const id = el.dataset.id, inTab = !!(el.classList && el.classList.contains('pcrow'));
+    if (inTab && openPa === id && accts().length > 1) { openPa = ''; paint(); return; } /* 펼친 계좌의 줄을 다시 누르면 접음 */
+    openPa = id; paint();
+    const c = [...document.querySelectorAll('#paCard .paacct')].find((x) => x.dataset.pa === id); if (!c) return;
     c.scrollIntoView({ behavior: 'smooth', block: 'start' }); c.classList.remove('paflash'); void c.offsetWidth; c.classList.add('paflash');
   };
   /* ---------- 가상 매매 하나로: 종목 화면에서는 자동 가상 계좌의 이 종목 기록을 보여 줌 ---------- */
@@ -233,7 +250,7 @@
     const body = list.length ? cmpTable(list) + list.map(acctHtml).join('') : '<div class="paempty"><button type="button" class="btn primary" data-act="paNewOpen" data-preset="1">검증 상위 3개로 시작</button><small class="muted">수급 무릎 · 원칙 볼린저 · 원칙 RSI — 처음 보는 종목 시험에서 최대 손실폭 대비 성적이 가장 좋았던 전략. 누르면 시작 자금·한도를 확인하는 창이 열립니다.</small></div><p class="muted">전략을 고르면 <b>지금부터</b> 사람 손 없이 매일 신호대로 가상 매수·매도를 기록합니다. 종가로 신호 → 다음 거래일 시가 체결(슬리피지·수수료·세금, 상한가 시작·거래정지는 못 함, 거래량 1%까지). 결과는 다시 계산하지 않아 백테스트처럼 과거에 맞출 수 없습니다.</p>';
     return `<section class="card" id="paCard">${head}${st}${body}<p class="hint keep">앱을 열거나 추천 신호를 계산할 때 처리 못 한 날을 순서대로 따라잡습니다. 대상 = 자동 수집 종목. 아직 반영 안 됨: 장중 돌파(당일 체결) 규칙, 액면분할.</p>${manualBox()}</section>`;
   };
-  const paint = () => { const el = document.getElementById('paCard'); if (el) el.outerHTML = A.paHtml(); };
+  const paint = () => { const el = document.getElementById('paCard'); if (el) { el.outerHTML = A.paHtml(); } const h = document.getElementById('paLineBox'); if (h) h.innerHTML = A.paHomeHtml(); };
   A.paPaint = paint;
   A.afterRender.pnl = ((o) => function () { if (o) o(); if (!document.getElementById('paCard')) return; if (accts().length) A.paRun(); else pSync(false).then((n) => { if (n) { paint(); A.paRun(); } }).catch(() => {}); })(A.afterRender.pnl);
 

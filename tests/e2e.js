@@ -606,7 +606,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('과거 시작 계좌: 처리 못 한 날을 순서대로 따라잡아 마지막 날까지 처리, 체결은 항상 신호 다음 거래일', pr.last === pr.end && pr.eq > 20 && pr.mono && pr.okF, pr);
         const snap = await page.evaluate(async () => { const s1 = JSON.stringify(SM.app.paAccts()); await SM.app.paRun(); return s1 === JSON.stringify(SM.app.paAccts()); });
         ok('다시 실행해도 이미 처리한 날은 바뀌지 않음', snap);
-        await page.waitForSelector('#paCard .paacct'); const ct = await page.textContent('#paCard');
+        await page.waitForSelector('#paCard .paacct', { state: 'attached' }); const ct = await page.textContent('#paCard');
         ok('손익 화면 ‘자동 가상매매’ 카드: 평가금·수익률·처리 일수·다음 거래일 주문', /자동 가상매매/.test(ct) && /일 처리/.test(ct) && /다음 거래일 주문/.test(ct) && (await page.$$('#paCard .paacct')).length === 2, ct.slice(0, 300));
         { // 계좌 비교표: 2개 이상이면 위에 표, 제목으로 정렬, 줄을 누르면 그 계좌로
           const t0 = await page.evaluate(() => { const t = document.querySelector('#paCard .pctab'); return t ? { rows: t.querySelectorAll('tbody tr').length, head: [...t.querySelectorAll('thead th')].map((x) => x.textContent.replace(/[▼▲]/g, '').trim()).join(','), first: t.querySelector('tbody tr').dataset.id, rets: [...t.querySelectorAll('tbody tr td:nth-child(2)')].map((x) => parseFloat(x.textContent)) } : null; });
@@ -615,6 +615,9 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           ok('제목을 다시 누르면 반대 순서', t1[0] <= t1[1], t1);
           await page.click('#paCard .pctab tbody tr:nth-child(1)'); await page.waitForTimeout(400); const fl = await page.evaluate(() => { const c = document.querySelector('#paCard .paacct.paflash'); return c ? c.dataset.pa : null; });
           ok('비교표 줄을 누르면 그 계좌 카드로 이동(잠깐 강조)', !!fl, fl);
+          const vis = () => page.evaluate(() => [...document.querySelectorAll('#paCard .paacct')].filter((e) => e.offsetHeight > 0).map((e) => e.dataset.pa)); const v1 = await vis(); await page.click('#paCard .pctab tbody tr:nth-child(1)'); await page.waitForTimeout(100); const v2 = await vis();
+          ok('계좌가 2개 이상이면 누른 계좌만 펼치고, 다시 누르면 접힘(표 아래 요약 한 줄)', v1.length === 1 && v1[0] === fl && v2.length === 0 && /다음 거래일 주문 \d+건/.test(await page.textContent('#paCard .paallsum')), { v1, v2 });
+          const hl = await page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = SM.app.paHomeHtml(); return d.textContent; }); ok('홈 가상 계좌 한 줄: 1위·처리일·체결·다음 주문', /2개 중 1위/.test(hl) && /처리 · 체결 \d+건 · 다음 주문 \d+건/.test(hl), hl);
           await page.click('#paCard [data-act=paCmpSort][data-k=ret]');
         }
         await page.evaluate(() => document.querySelectorAll('#paCard .paacct')[1].querySelector('.btns [data-act=paCompare]').click()); /* 계좌 아래 버튼(점검표 안 ‘지금 비교’ 말고) */
@@ -623,7 +626,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         { // 실전 전환 점검표: 계좌마다 7개 항목 ✓/✗/–, 백테스트 비교 결과 저장, 기준 바꾸기
           const g1 = await page.evaluate(() => { const p = SM.app.paAccts()[1], t = document.querySelectorAll('#paCard .gocheck')[1]; return { n: document.querySelectorAll('#paCard .gocheck').length, rows: t ? t.querySelectorAll('.gotab tbody tr').length : 0, sum: t ? t.querySelector('summary').textContent : '', bt: !!(p.bt && Number.isFinite(p.bt.ret)), btRow: t ? /백테스트 [+-]/.test(t.textContent) : false }; });
           ok('계좌마다 ‘실전 전환 점검표’(7개 항목·통과 수), 백테스트 비교 결과가 저장되어 점검표에 반영', g1.n === 2 && g1.rows === 7 && /\d\/7 통과/.test(g1.sum) && g1.bt && g1.btRow, g1);
-          await page.evaluate(() => { document.querySelectorAll('#paCard .gocheck')[1].open = true; });
+          await page.evaluate(() => { SM.app.handlers.paJump({ dataset: { id: SM.app.paAccts()[1].id } }); document.querySelectorAll('#paCard .gocheck')[1].open = true; });
           await page.click('#paCard [data-act=goCritEdit] >> nth=1'); await page.waitForSelector('.modal [name=days]');
           await page.fill('.modal [name=days]', '5'); await page.fill('.modal [name=trades]', '0'); await page.click('.modal button[type=submit]'); await page.waitForTimeout(150);
           const g2 = await page.evaluate(() => { const g = SM.app.paGoCheck(SM.app.paAccts()[1]); return { crit: SM.app.paCrit().days, d: g.items.find((x) => x.k === 'days').ok, t: g.items.find((x) => x.k === 'trades').ok }; });
@@ -1256,6 +1259,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         ok('후보·매도 줄에 예상 매수가·예상 매도가(내일 시가 기준, 종가·지정가 참고)가 보임', /예상 매수가/.test(tt) && /예상 매도가/.test(tt) && /내일 시가/.test(tt) && /지정가 ≤ 909원/.test(tt), tt.slice(0, 600));
         { // 예상가 자세히 접기/펼치기(기기별 기억)
           const px0 = await page.evaluate(() => { document.body.classList.remove('pxopen'); const m = document.querySelector('#todoCard .pxinfo .pxmore'); return { hid: m && getComputedStyle(m).display === 'none' }; });
+          await page.evaluate(() => document.querySelectorAll('#todoCard .sitem.rc:not(.open) .rcbtn').forEach((b) => b.click())); await page.waitForTimeout(50);
           await page.click('#todoCard .pxinfo .pxtog');
           const px1 = await page.evaluate(() => { const m = document.querySelector('#todoCard .pxinfo .pxmore'); return { shown: m && getComputedStyle(m).display !== 'none', saved: localStorage.getItem('stockmgr.pxOpen'), txt: m && m.textContent }; });
           ok('예상 매수가는 한 줄로 접혀 있다가 ▾를 누르면 종가 기준·전략 설명이 펼쳐지고 상태가 기기에 저장됨', px0.hid && px1.shown && px1.saved === '1' && /종가 900원 기준/.test(px1.txt || ''), { px0, px1 });
@@ -1830,6 +1834,9 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.evaluate((r) => { SM.app.todo.res = r; SM.app.todo.at = Date.now() + 6e5; SM.app.ui.stockTab = 'rec'; SM.app.render(); }, await page.evaluate(() => window.__res));
     await page.waitForFunction(() => document.querySelectorAll('#todoCard .rsc:not(.pend)').length >= 4, null, { timeout: 60000 });
     ok('추천: 매도·매수 후보마다 점수(/100)가 바로 나옴', await page.evaluate(() => /\/100/.test(document.querySelector('#todoCard .rsc').textContent)));
+    { const f = () => page.evaluate(() => { const e = document.querySelector('#todoCard .sitem.rc'), a = e.querySelector('.rowacts'); return { h: Math.round(e.offsetHeight), acts: a.offsetHeight > 0, exp: e.querySelector('.rcbtn').getAttribute('aria-expanded'), view: SM.app.ui.view }; });
+      const f0 = await f(); await page.click('#todoCard .sitem.rc .rcbtn'); const f1 = await f(); await page.click('#todoCard .sitem.rc .rcbtn'); const f2 = await f();
+      ok('추천 매수 후보: 기본은 한 줄 요약(낮은 카드), 누르면 펼쳐져 매수 버튼, 다시 누르면 접힘(화면 이동 없음)', f0.h < 100 && !f0.acts && f0.exp === 'false' && f1.acts && f1.exp === 'true' && f1.view === 'stocks' && !f2.acts, { f0, f1, f2 }); }
     ok('추천: 정렬 칩(점수순 등)과 매수 후보 순위 줄', await page.evaluate(() => !!document.querySelector('.recsort [data-act=recSort].on[data-v=score]') && document.querySelectorAll('#todoCard .cm-rk').length >= 3));
     await page.setViewportSize({ width: 1600, height: 900 });
     ok('추천(PC): 후보 카드가 2열로 나란히', await page.evaluate(() => { const it = [...document.querySelectorAll('#todoCard .slist')].pop().querySelectorAll('.sitem'); return it.length >= 2 && Math.abs(it[0].getBoundingClientRect().top - it[1].getBoundingClientRect().top) < 2 && it[1].getBoundingClientRect().left > it[0].getBoundingClientRect().right; }));
@@ -1938,6 +1945,11 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     const m = await page.evaluate(async () => { const A = SM.app, mk = (g) => { const d = [], c = []; for (let i = 0; i < 130; i++) { d.push('2026-01-01'); c.push(100 + (i > 125 ? g : 0)); } return { d, c }; }, keep = SM.market, bl = A.buysLeft, r0 = A.todo.res; SM.market = { KOSPI: mk(-20), KOSDAQ: mk(-20) }; A.todo.res = r0 || {};
       const t = async (n) => { A.buysLeft = () => n; await A.homeMktFill(); return document.getElementById('homeMkt').innerText; }; const o = { some: await t(5), none: await t(0) }; A.buysLeft = bl; SM.market = keep; A.todo.res = r0; return o; });
     ok('홈 시장 줄: 하락장인데 후보가 있으면 ‘후보 N개 … 주의’, 없을 때만 ‘없는 것이 정상’', /하락장/.test(m.some) && /매수 후보 5개/.test(m.some) && !/정상/.test(m.some) && /정상/.test(m.none), m);
+    await page.evaluate(() => { SM.app.ui.pnlTab = 'real'; SM.app.ui.view = 'pnl'; SM.app.render(); }); const pn = await page.evaluate(() => ({ none: !!document.querySelector('.pnlnone'), stat: document.querySelectorAll('main .cards.small .stat').length, pick: document.querySelector('.pnlpick') && !document.querySelector('.pnlpick').open, preset: !!document.querySelector('.pnlpreset'), trade: /거래 내역/.test(document.querySelector('main').textContent), sales: SM.app.getState().stocks.some((x) => x.sales.length || (x.dividends || []).length) }));
+    ok('실현 탭: 매도·배당이 없으면 안내 한 줄만(필터는 접힘, 거래 내역은 그대로)', !pn.sales && pn.none && pn.pick && !pn.preset && pn.trade, pn);
+    await go(page, 'backtest'); await page.waitForTimeout(300); const col = await page.evaluate(() => { const g = (e, k) => getComputedStyle(e).getPropertyValue(k).trim(); return [g(document.body, '--accent'), g(document.documentElement, '--accent'), g(document.body, '--bg'), g(document.documentElement, '--bg')]; });
+    { const vp = page.viewportSize(), kv = async (w) => { await page.setViewportSize({ width: w, height: 844 }); await page.evaluate(() => { SM.app.ui.view = 'settings'; SM.app.ui.setTab = 'tools'; SM.app.render(); }); return page.evaluate(() => document.getElementById('keysCard').offsetHeight > 0); }; const k1 = await kv(390), k2 = await kv(1200); await page.setViewportSize(vp); ok('키보드 단축키 설정은 휴대폰 폭에서 숨고 넓은 화면에서 보임', !k1 && k2, { k1, k2 }); }
+    ok('백테스트 화면도 앱과 같은 색', col[0] === col[1] && col[2] === col[3], col);
     ok('23) 오류 없음', errs.length === 0, errs); await ctx.close(); }
   await browser.close(); srv.close();
   console.log(`\n${pass} passed${fail ? ', ' + fail + ' failed' : ''}`);

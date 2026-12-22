@@ -48,25 +48,15 @@
   const strategies = () => A.getState().strategies;
   // 불필요 전략 숨김: 지우지 않고 목록·후보·‘이 종목에 맞는 전략’에서만 뺌. 내 기록(보유·관심 종목 연결, 매수 기록)에 쓰인 전략은 숨길 수 없음
   const hiddenSet = () => new Set(A.getState().settings.hiddenStrats || []);
-  const usedStratIds = () => { const u = new Set(); for (const st of A.getState().stocks) { (st.strats || []).forEach((q) => q.id && u.add(q.id)); (st.lots || []).forEach((l) => SM.lotStrats(l).forEach((x) => x.id && u.add(x.id))); } return u; };
+  const usedStratIds = () => SM.usedStratIds(A.getState());
   const isHidden = (x) => { if (!x) return false; const h = hiddenSet(); return h.has(x.id) && !usedStratIds().has(x.id); };
   A.isHiddenStrat = isHidden; A.visibleStrats = () => strategies().filter((x) => !isHidden(x));
   /* 내 전략: 직접 고른 목록이 있으면 그것, 없으면 자동(내 종목에 연결 · 매수 기록에 쓰인 전략). 홈 배지·오늘 할 일 매수 후보의 기준.
      가상 계좌에서 시험 중인 전략은 넣지 않음(v1.200): 시험용 전략의 신호가 실제로 살 후보에 섞이지 않게 */
   const okStrat = (q) => q && q.cfg && q.folder !== SM.CAUTION_FOLDER && (q.cfg.market || 'KR') === 'KR';
-  /* 검증 전략: 처음 보는 310종목 검증에서 연환산 40% 이상 · 이익 종목 60% 이상 · 앞 70%와 뒤 30% 구간 모두 25% 이상인 기본 전략(물타기 제외).
-     내 전략이 하나도 없을 때 후보·배지를 이것으로 셉니다(손절 없는 물타기·비용 민감 전략이 후보를 채우지 않게) */
-  const coreOk = (q) => { if (!okStrat(q) || isHidden(q)) return false; const id = String(q.id || '').replace(/^seed-/, ''), o = (SM.EX_OOS || {})[id]; return !!o && !/^mg-/.test(id) && o[0] >= 40 && o[1] >= 60 && o[3] >= 25 && o[4] >= 25; };
-  A.coreStrats = () => new Set(strategies().filter(coreOk).map((q) => q.id));
-  A.myStrats = () => {
-    const S = A.getState(), ok = new Set(strategies().filter(okStrat).map((q) => q.id)), man = S.settings.myStrats;
-    let ids, manual = false;
-    if (Array.isArray(man)) { ids = new Set(man.filter((id) => ok.has(id))); manual = true; } else {
-      ids = new Set([...usedStratIds()].filter((id) => ok.has(id)));
-    }
-    if (!ids.size) return { ids: A.coreStrats(), manual: false, core: true };
-    return { ids, manual, core: false };
-  };
+  /* 계산은 paper-auto.js(SM.myStratScope) — 서버 텔레그램 알림과 같은 기준을 쓰기 위해 공용 */
+  A.coreStrats = () => SM.coreStratIds(A.getState());
+  A.myStrats = () => SM.myStratScope(A.getState());
   A.candScope = () => (A.getState().settings.candScope === 'all' ? 'all' : 'mine');
 
   /* ---------- 저장소 자동 수집 데이터: 내 기기에 복사하지 않고 목록에서 바로 선택(항상 최신) ---------- */
@@ -1101,6 +1091,8 @@
       rs.busy = false; recRepaint();
       A.scoreLogSave(date, ((r.sheet && r.sheet.buys) || []).map((b) => recItem(b, date)).filter((x) => x.m && !x.m.err)); })();
   };
+  const rcOpen = new Set(); /* 추천 매수 후보: 기본은 한 줄 요약, 누르면 펼침(이번 실행 동안 기억) */
+  A.handlers.recFold = (el) => { const it = el.closest('.sitem'), c = el.dataset.code; if (!it || !c) return; const on = !rcOpen.has(c); if (on) rcOpen.add(c); else rcOpen.delete(c); it.classList.toggle('open', on); const b = it.querySelector('.rcbtn'); if (b) b.setAttribute('aria-expanded', String(on)); };
   const recRepaint = () => { const el = document.getElementById('todoCard'), a = document.activeElement; if (!el) return; if (a && el.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) { setTimeout(recRepaint, 800); return; } const y = window.scrollY; paintTodo(); window.scrollTo(0, y); };
   const todoHtml = () => {
     const S = A.getState(), set = S.settings, r = todo.res, pf = SM.portfolio(S);
@@ -1121,7 +1113,7 @@
     h += `<h4 class="tsub buy">매수 후보 <small class="muted">${sheet.buys.length ? (A.buysLeft(todo.res) < sheet.buys.length ? `${A.buysLeft(todo.res)}종목 (이미 산 ${sheet.buys.length - A.buysLeft(todo.res)}종목 제외)` : sheet.buys.length + '종목') : '해당 없음'}</small> </h4>`;
     const BS = recSorted(sheet.buys, r.date), bxs = BS.xs.map((y) => Object.assign(y, { bd: A.buyDone(y.b.code, y.b.qty, r.date) })).filter((y) => !(cmp.hideDone && y.bd.state === 'done')).sort((x, y) => (x.bd.state === 'done') - (y.bd.state === 'done'));
     if (bxs.length < sheet.buys.length && !bxs.length) h += `<p class="muted">후보를 모두 샀습니다(‘산 것 숨김’을 끄면 보입니다).</p>`;
-    if (bxs.length) h += `<div class="slist">${bxs.slice(0, todo.more ? 1e9 : 10).map(({ b, bd, m, sc }) => `<div class="sitem clk ${bd.state === 'done' ? 'done' : ''} ${mineOf({ code: b.code }) ? 'mine' : ''}" data-act="sgOpenSim" data-code="${esc(b.code)}" data-sid="${esc((b.sids || [])[0] || '')}" data-sids="${esc((b.sids || []).join(','))}" title="누르면 이 종목의 시뮬레이션 차트로 이동합니다(전략이 여럿이면 체크해서 한 차트에서 겹쳐 볼 수 있습니다)"><div class="s1"><b>${esc(b.name)}</b>${uniTag(b.code)}${b.held ? ' <span class="chip neu" title="내가 이미 보유한 종목이라 새로 사는 것이 아니라 추가 매수입니다">추가 매수</span>' : ''}<span class="amt">${fmtNum(b.qty, 0)}주 · ${fmtNum(b.amt, 0)}원</span>${recScoreChip({ m, sc })}</div>${mineBadge(mineOf({ code: b.code }))}${cmpRkHtml(BS.RK, b.code)}${recWhy({ m, sc })}<div class="s2">${A.buyDoneChip(bd)}<span class="chip off">종가 ${fmtNum(b.close, 0)}</span><span class="chip neu">전략 ${b.hits.length}개</span>${b.cut ? `<span class="chip warnc">${b.cut}으로 줄임</span>` : ''}</div><div class="s3 sgl">${b.hits.slice(0, 3).map((n, k) => (b.sids || [])[k] && (b.sids || []).length === b.hits.length ? `<button type="button" class="chip neu lnk" data-act="sgOpenSim" data-code="${esc(b.code)}" data-sid="${esc(b.sids[k])}" title="이 전략으로 시뮬레이션 보기">${esc(n)}</button>` : `<span>${esc(n)}</span>`).join(' ')}${b.hits.length > 3 ? ' 외' : ''}</div>${rowBtns('buy', { code: b.code, name: b.name, sid: (b.sids || [])[0] || '', sids: b.sids, qty: b.qty, px: b.close, amt: b.amt, av: b.av, noOwn: 1, lock: !m })}</div>`).join('')}</div>`;
+    if (bxs.length) h += `<div class="slist">${bxs.slice(0, todo.more ? 1e9 : 10).map(({ b, bd, m, sc }) => `<div class="sitem clk rc ${rcOpen.has(b.code) ? 'open' : ''} ${bd.state === 'done' ? 'done' : ''} ${mineOf({ code: b.code }) ? 'mine' : ''}" data-act="sgOpenSim" data-code="${esc(b.code)}" data-sid="${esc((b.sids || [])[0] || '')}" data-sids="${esc((b.sids || []).join(','))}" title="누르면 이 종목의 시뮬레이션 차트로 이동합니다(전략이 여럿이면 체크해서 한 차트에서 겹쳐 볼 수 있습니다)"><div class="s1" data-act="recFold" data-code="${esc(b.code)}"><b>${esc(b.name)}</b>${uniTag(b.code)}${b.held ? ' <span class="chip neu" title="내가 이미 보유한 종목이라 새로 사는 것이 아니라 추가 매수입니다">추가 매수</span>' : ''}<span class="amt">${fmtNum(b.qty, 0)}주 · ${fmtNum(b.amt, 0)}원</span>${recScoreChip({ m, sc })}<button type="button" class="rcbtn" data-act="recFold" data-code="${esc(b.code)}" aria-expanded="${rcOpen.has(b.code)}" aria-label="${esc(b.name)} 자세히 보기·접기">▾</button></div><div class="rcsum" data-act="recFold" data-code="${esc(b.code)}">${bd.state === 'done' || bd.state === 'part' ? A.buyDoneChip(bd) : ''}${A.evMap[b.code] ? `<span class="chip warnc">⚠ ${esc(A.evMap[b.code])}</span>` : ''}<span>${esc(String(b.hits[0] || '').split(' → ')[0])}${b.hits.length > 1 ? ` 외 ${b.hits.length - 1}` : ''}</span><span class="rcamt">${fmtNum(b.qty, 0)}주 · ${fmtNum(b.amt, 0)}원</span></div>${mineBadge(mineOf({ code: b.code }))}${cmpRkHtml(BS.RK, b.code)}${recWhy({ m, sc })}<div class="s2">${A.buyDoneChip(bd)}<span class="chip off">종가 ${fmtNum(b.close, 0)}</span><span class="chip neu">전략 ${b.hits.length}개</span>${b.cut ? `<span class="chip warnc">${b.cut}으로 줄임</span>` : ''}</div><div class="s3 sgl">${b.hits.slice(0, 3).map((n, k) => (b.sids || [])[k] && (b.sids || []).length === b.hits.length ? `<button type="button" class="chip neu lnk" data-act="sgOpenSim" data-code="${esc(b.code)}" data-sid="${esc(b.sids[k])}" title="이 전략으로 시뮬레이션 보기">${esc(n)}</button>` : `<span>${esc(n)}</span>`).join(' ')}${b.hits.length > 3 ? ' 외' : ''}</div>${rowBtns('buy', { code: b.code, name: b.name, sid: (b.sids || [])[0] || '', sids: b.sids, qty: b.qty, px: b.close, amt: b.amt, av: b.av, noOwn: 1, lock: !m })}</div>`).join('')}</div>`;
     if (bxs.length > 10) h += `<button class="btn sm" data-act="todoMore">${todo.more ? '접기(10종목만)' : `더 보기(${bxs.length - 10}종목 더)`}</button>`;
     if (r.uniN) h += `<p class="hint keep">‘넓은 수집’은 시가총액 상위 종목 중 자동 수집에 없는 종목으로, 기본 제공 전략의 후보만 들어 있습니다(${r.uniN}건).</p>`; else if (r.uniOld) h += `<p class="hint keep">넓은 종목 후보는 기준일(${esc(cAll.cand.date)})이 달라 이번에는 넣지 않았습니다.</p>`;
     if (r.blockedN) h += `<p class="hint keep">한도에 막혀 살 수 없는 신호 ${r.blockedN}건은 제외했습니다.</p>`;

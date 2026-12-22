@@ -20,7 +20,7 @@ function messageOf(plan, paper, opt) {
   L.push('', `🔻 <b>매도</b> ${plan.sells.length ? plan.sells.length + '건' : '없음'}`);
   for (const s of plan.sells.slice(0, 15)) L.push(`• ${esc(s.name)} ${won(s.qty)}주 — ${esc(s.sname)}: ${esc(s.why)}${s.avg ? ` (평단 대비 ${pct(s.close / s.avg - 1)})` : ''}`);
   const top = opt.top || 8;
-  L.push('', `🔺 <b>매수 후보</b> ${plan.buys.length ? plan.buys.length + '종목' + (plan.buys.length > top ? `(상위 ${top})` : '') : '없음'}`);
+  L.push('', `🔺 <b>매수 후보</b> ${plan.buys.length ? plan.buys.length + '종목' + (plan.buys.length > top ? `(상위 ${top})` : '') : '없음'}${plan.scope ? ` <i>· ${{ mine: '내 전략', core: '검증 전략', all: '전체 전략' }[plan.scope]} ${plan.stratN}개 기준</i>` : ''}`);
   for (const b of plan.buys.slice(0, top)) L.push(`• ${esc(b.name)} ${won(b.close)}원 — 전략 ${b.n}개: ${esc(b.strats.slice(0, 3).join(', '))}${b.strats.length > 3 ? ' 외' : ''}`);
   if (paper && paper.length) {
     L.push('', '🧪 <b>자동 가상매매</b>');

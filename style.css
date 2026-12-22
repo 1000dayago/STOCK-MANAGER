@@ -821,13 +821,10 @@ table.cyc > tbody > tr.cycrow td:nth-child(2) { white-space: nowrap; font-size: 
 
 /* ===== 시뮬레이션: 아이폰(iOS) 느낌 — 시스템 색, 둥근 묶음 목록, 분할 버튼 ===== */
 body.ios-sim {
-  --bg: #f2f2f7; --card: #ffffff; --fg: #000000; --muted: rgba(60, 60, 67, .6); --line: rgba(60, 60, 67, .18);
-  --accent: #007aff; --accent-fg: #ffffff; --sel: rgba(0, 122, 255, .1); --ok: #34c759; --warn: #ff9500; --danger: #ff3b30;
-  --ios-fill: rgba(118, 118, 128, .12); --ios-seg-on: #ffffff; --shadow: none;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --ios-fill: rgba(150, 105, 55, .10); --ios-seg-on: var(--card); /* v1.201 색은 앱 공통(주황 파스텔), 모양만 둥근 묶음 목록 */
 }
 @media (prefers-color-scheme: dark) {
-  body.ios-sim { --bg: #000000; --card: #1c1c1e; --fg: #ffffff; --muted: rgba(235, 235, 245, .6); --line: rgba(84, 84, 88, .65); --accent: #0a84ff; --accent-fg: #ffffff; --sel: rgba(10, 132, 255, .18); --ok: #30d158; --warn: #ff9f0a; --danger: #ff453a; --ios-fill: rgba(118, 118, 128, .24); --ios-seg-on: #636366; }
+  body.ios-sim { --ios-fill: rgba(220, 180, 140, .14); --ios-seg-on: #55432f; }
 }
 body.ios-sim .card { border: 0; border-radius: 14px; box-shadow: none; padding: 14px; }
 body.ios-sim .card h2, body.ios-sim .card h4 { letter-spacing: -.01em; }
@@ -835,8 +832,6 @@ body.ios-sim .sim h3.sim-h { margin: 18px 6px 6px; font-size: 13px; font-weight:
 body.ios-sim .sim h3.sim-h small { font-weight: 400; margin-left: 6px; }
 body.ios-sim .grpseg-wrap { margin-bottom: 4px; }
 body.ios-sim .btn { border-radius: 10px; border: 0; background: var(--ios-fill); color: var(--accent); font-weight: 600; padding: 8px 14px; box-shadow: none; }
-body.ios-sim .btn.primary { background: var(--accent); color: var(--accent-fg); box-shadow: none; }
-body.ios-sim .btn.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(.94); }
 body.ios-sim .btn.danger { color: var(--danger); background: var(--ios-fill); }
 body.ios-sim .btn:disabled { opacity: .4; }
 body.ios-sim .btn.sm { padding: 5px 11px; font-size: 12.5px; }
@@ -1665,7 +1660,7 @@ h2 .qm { flex: none; }
     --grad-accent: linear-gradient(120deg, #c2410c 0%, #ea580c 50%, #f59e0b 100%); --grad-hero: linear-gradient(135deg, #431407 0%, #9a3412 45%, #d97706 100%); --glow: 0 8px 30px rgba(251, 146, 60, .25); --shadow: 0 1px 2px rgba(0,0,0,.4);
     --hi: #2dd4bf; --tone-teal: #2dd4bf; --tone-indigo: #22d3ee; }
 }
-body:not(.ios-sim) .btn.primary { background: var(--grad-accent); color: #fff; border-color: transparent; box-shadow: var(--glow); }
+body.ios-sim .btn.primary, body:not(.ios-sim) .btn.primary { background: var(--grad-accent); color: #fff; border-color: transparent; box-shadow: var(--glow); }
 .nav-bottom { backdrop-filter: blur(14px); background: color-mix(in srgb, var(--card) 90%, transparent); }
 .nav-bottom button { min-height: 58px; font-size: 12px; }
 .nav-bottom button.on { color: var(--accent); }
@@ -1899,7 +1894,7 @@ body.has-sb header.top { top: var(--sbh); padding-top: 8px; }
 .rgchip.on, .chips .chip.on { background: var(--hi); border-color: var(--hi); color: #fff; }
 .minebox { background: color-mix(in srgb, var(--hi) 10%, transparent); } .minebox .minebadge, .minebadge { background: var(--hi); }
 .sitem.mine { border-left-color: var(--hi); background: color-mix(in srgb, var(--hi) 5%, var(--card)); }
-body:not(.ios-sim) { background: linear-gradient(180deg, color-mix(in srgb, #f59e0b 9%, var(--bg)) 0, var(--bg) 240px) no-repeat, var(--bg); }
+body { background: linear-gradient(180deg, color-mix(in srgb, #f59e0b 9%, var(--bg)) 0, var(--bg) 240px) no-repeat, var(--bg); }
 
 /* ===== 파스텔 톤 (주황·노랑 계열 메인, 청록 강조) — 위의 색을 모두 부드럽게 덮어씀 ===== */
 :root {
@@ -1923,7 +1918,7 @@ body:not(.ios-sim) { background: linear-gradient(180deg, color-mix(in srgb, #f59
 body .dock .btn.buy, .dock .btn.buy { background: linear-gradient(135deg, #f9c0cb, #f6a9b9); color: #6e1f33; box-shadow: 0 4px 14px rgba(230, 120, 140, .25); }
 .dock .btn.sell { background: linear-gradient(135deg, #c4d6fa, #aac4f4); color: #1f3a6b; box-shadow: 0 4px 14px rgba(110, 150, 220, .25); }
 @media (prefers-color-scheme: light), (prefers-color-scheme: no-preference) {
-  body:not(.ios-sim) .btn.primary { color: #6b3410; box-shadow: var(--glow); }
+  body.ios-sim .btn.primary, body:not(.ios-sim) .btn.primary { color: #6b3410; box-shadow: var(--glow); }
   .card.hero { color: #4a2c14; }
   .hero-acts .ibtn, .hero-acts .btn { background: rgba(255, 255, 255, .55); border-color: rgba(150, 90, 30, .15); color: #6b3410; }
   .hero-p b, .hero-p b * { color: #4a2c14 !important; } .hero-p b { background: rgba(255, 255, 255, .6); }
@@ -1934,8 +1929,8 @@ body .dock .btn.buy, .dock .btn.buy { background: linear-gradient(135deg, #f9c0c
   .simbtn:first-child { color: #4a2c14; } .simbtn:first-child small { color: #7a5a3a; } .simbtn:first-child i { background: rgba(255, 255, 255, .5); }
   .ed-tools .tb.hot { color: #6b3410; }
 }
-body:not(.ios-sim) { background: linear-gradient(180deg, #fff1de 0, var(--bg) 240px) no-repeat, var(--bg); }
-@media (prefers-color-scheme: dark) { body:not(.ios-sim) { background: var(--bg); } }
+body { background: linear-gradient(180deg, #fff1de 0, var(--bg) 240px) no-repeat, var(--bg); }
+@media (prefers-color-scheme: dark) { body { background: var(--bg); } }
 .brand { background: linear-gradient(120deg, #e07b3c, #e3a13a); -webkit-background-clip: text; background-clip: text; } /* 파스텔 그라데이션은 글자로는 흐려서 조금 진하게 */
 
 .scwhy { margin-top: 4px; font-size: 12px; } .scwhy > summary { cursor: pointer; color: var(--hi); font-weight: 700; list-style: none; } .scwhy > summary::-webkit-details-marker { display: none; } .scwhy > summary::before { content: '▸ '; } .scwhy[open] > summary::before { content: '▾ '; }
@@ -2237,3 +2232,26 @@ body.pxopen .pxtog { transform: rotate(180deg); }
   .shell:not(.rail) .side-nav button[data-badge]::after, .shell:not(.rail) .side-nav button[data-badge2]::before { top: 50%; transform: translateY(-50%); left: auto; right: 12px; }
   .shell:not(.rail) .side-nav button[data-badge][data-badge2]::before { right: 42px; }
 }
+
+/* v1.201 추천 매수 후보: 기본은 한 줄 요약(이름·수량·금액·점수 + 전략), 누르면 펼침 */
+#todoCard .sitem.rc:not(.open) > :not(.s1):not(.rcsum) { display: none; }
+#todoCard .sitem.rc.open > .rcsum { display: none; }
+#todoCard .sitem.rc > .s1 { cursor: pointer; } #todoCard .sitem.rc:not(.open) { padding-top: 8px; padding-bottom: 8px; }
+#todoCard .sitem.rc:not(.open) > .s1 > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#todoCard .sitem.rc:not(.open) > .s1 > small.muted, #todoCard .sitem.rc:not(.open) > .s1 > .chip { display: none; }
+#todoCard .sitem.rc > .s1 .amt { font-size: 13px; }
+.rcsum { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 2px 0 0 28px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.rcamt { display: none; margin-left: auto; font-weight: 700; color: var(--tone-indigo); white-space: nowrap; }
+@media (max-width: 700px) {
+  #todoCard .sitem.rc:not(.open) > .s1 .amt { display: none; } .rcamt { display: inline; } /* 좁은 화면: 금액은 둘째 줄로 내려 종목명이 잘리지 않게 */
+  #todoCard .sitem.rc.open > .s1 { flex-wrap: wrap; } #todoCard .sitem.rc.open > .s1 > b { flex: 1 1 60%; } #todoCard .sitem.rc.open > .s1 .rcbtn { order: 1; } #todoCard .sitem.rc.open > .s1 > :not(b):not(.rcbtn) { order: 2; }
+}
+.paline .upc { color: var(--up); font-weight: 700; } .paline .downc { color: var(--down); font-weight: 700; }
+.rcbtn { flex: none; width: 32px; height: 32px; margin: -4px -6px -4px 0; border: 0; background: none; color: var(--muted); font-size: 15px; cursor: pointer; transition: transform .15s; } .sitem.rc.open .rcbtn { transform: rotate(180deg); }
+/* 가상 계좌: 비교표에서 누른 계좌만 */
+.paacct:not(.open) { display: none; } .pcrow.pcsel td { background: var(--accent-soft); } .paallsum { margin: 8px 0 4px; line-height: 1.6; }
+.palate { color: var(--warn); font-weight: 600; white-space: nowrap; }
+.evline.paline .evt { white-space: normal; line-height: 1.45; }
+body[data-view=home] main .evline.paline { display: flex; }
+/* 휴대폰 폭에서는 키보드 단축키 설정을 숨김(PC·덱스 넓은 화면에서만) */
+@media (max-width: 700px) { #keysCard { display: none; } }

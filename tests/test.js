@@ -490,6 +490,14 @@ t('2단계 내 신호(myPlan)·알림 본문·서버 계좌 이어받기·서비
   st.settings.hiddenStrats = ['s3'];
   const h = SM.newStock({ name: '보유주', code: 'H' }); h.strats = [{ id: 's1', name: '거래량 전략', cfg: cfgOf(2000) }]; h.lots = [{ id: 'l1', date: days[10], qty: 7, price: 105, strat: { id: 's1', name: '거래량 전략' } }]; st.stocks.push(h);
   const x = SM.newStock({ name: '다른 시장', code: 'X' }); x.strats = h.strats; x.lots = [{ id: 'l2', date: days[10], qty: 1, price: 1 }]; st.stocks.push(x);
+  { // v1.201 앱과 같은 후보 기준: 기본 = 내 종목에 쓰인 전략(s1)만, 직접 고르면 그것, ‘전체’면 모두. 시험 중인 가상 계좌 전략은 안 섞임
+    const c = JSON.parse(JSON.stringify(st)), N0 = require('../tools/notify.js'); c.paperAuto = { accts: [SM.paNew({ sid: 's2', name: '둘째', cfg: cfgOf(3000), start: days[20] })] };
+    let p = SM.myPlan(c, univ, { names }); assert.deepEqual([p.scope, p.stratN, p.buys.map((b) => b.strats)], ['mine', 1, [['거래량 전략']]]); assert.ok(/내 전략 1개 기준/.test(N0.messageOf(p)), N0.messageOf(p));
+    c.settings.myStrats = ['s2']; p = SM.myPlan(c, univ, { names }); assert.deepEqual([p.scope, p.buys[0].strats], ['mine', ['둘째']]);
+    const e = SM.newState(); e.strategies = SM.EXAMPLES.map((x) => ({ id: 'seed-' + x.id, name: x.name, cfg: x.mk() })); const sc = SM.myStratScope(e); assert.ok(sc.core && sc.ids.size > 3 && ![...sc.ids].some((x) => /mg-|ll-|sw-/.test(x)));
+    p = SM.myPlan(e, univ, { names }); assert.deepEqual([p.scope, p.stratN], ['core', sc.ids.size]);
+  }
+  st.settings.candScope = 'all'; // 아래는 ‘전체’ 범위
   const P = SM.myPlan(st, univ, { names });
   assert.equal(P.date, days[29]);
   assert.deepEqual(P.sells.map((s) => [s.code, s.qty, s.sname]), [['H', 7, '거래량 전략']]); // 보유일 3일 넘음 → 매도

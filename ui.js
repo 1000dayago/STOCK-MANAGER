@@ -328,6 +328,7 @@
       if (rows.length) h += `<section class="card homeside nofold"><div class="row between"><h3>보유 현황</h3><small class="muted">비중 큰 순</small></div><div class="hsrows">${rows.slice(0, 8).map(({ x, q }) => `<button type="button" class="hsr" data-act="goStock" data-id="${esc(x.id)}"><b>${esc(x.name)}</b><span class="hsw"><i style="width:${tv && q.valueKRW ? Math.max(2, (q.valueKRW / tv) * 100) : 0}%"></i></span><span class="muted">${tv && q.valueKRW ? ((q.valueKRW / tv) * 100).toFixed(0) + '%' : '-'}</span><span class="${q.unrlRetKRW == null ? 'muted' : cls(q.unrlRetKRW)}">${q.unrlRetKRW == null ? '-' : fmtPct(q.unrlRetKRW)}</span></button>`).join('')}</div>${rows.length > 8 ? `<small class="muted">외 ${rows.length - 8}종목</small>` : ''}${tr.length ? `<h3>최근 매매</h3><div class="ptrs">${tradeRows(tr, 'goStock')}</div>` : ''}</section>`;
     }
     h += `</div>`;
+    h += `<div id="paLineBox">${A.paHomeHtml ? A.paHomeHtml() : ''}</div>`; // 가상 계좌 한 줄: 1위·마지막 처리·다음 주문
     if (A.homeWideHtml) h += A.homeWideHtml(state, today); // 넓은 화면: 시장 · 보유 등락 · 일정/관심
     // 4) 다가오는 일정 한 줄
     const evs = SM.upcomingEvents(state, today, 45, 3);
@@ -942,6 +943,9 @@
     if (pt === 'strat') return `${ledgerHtml() || '<section class="card"><h2>전략별 실제 성과</h2><p class="muted">전략을 연결해 기록한 매수·매도가 쌓이면 전략별 성과와 매도 사유별 손익이 여기 나옵니다.</p></section>'}${qualityHtml()}${A.sigLogHtml ? A.sigLogHtml() : ''}`;
     if (pt === 'paper') return A.paHtml ? A.paHtml() : '';
     if (pt === 'broker') return `${A.bkHtml ? A.bkHtml() : ''}${A.botHtml ? A.botHtml() : ''}`;
+    const noSale = !state.stocks.some((s) => (s.sales || []).length || (s.dividends || []).length), filt = f.stockId !== 'all' || f.from || f.to;
+    if (noSale) return `<section class="card"><h2>실현 손익</h2><p class="muted pnlnone">아직 매도 기록이 없습니다. 종목에서 <b>매도</b>를 기록하면 월별·종목별 손익이 여기 나옵니다.</p>
+      <details class="perfbox pnlpick" ${filt ? 'open' : ''}><summary>아래 목록의 종목·기간 고르기</summary><div class="filters pnlfilters"><label>종목<select data-change="pnlf" data-k="stockId">${opts(stockOpts, f.stockId)}</select></label><label>시작일<input type="date" data-change="pnlf" data-k="from" value="${f.from}"></label><label>종료일<input type="date" data-change="pnlf" data-k="to" value="${f.to}"></label></div></details></section>${stockTotalsHtml(f)}${tradeListHtml(f)}`;
     return `<section class="card"><h2>실현 손익</h2>
       <div class="filters pnlfilters"><label>보기<select data-change="pnlf" data-k="group" data-seg>${opts([['month', '월별'], ['year', '연도별'], ['stock', '종목별'], ['all', '기간 합계']], f.group)}</select></label>
       <label>종목<select data-change="pnlf" data-k="stockId">${opts(stockOpts, f.stockId)}</select></label>
