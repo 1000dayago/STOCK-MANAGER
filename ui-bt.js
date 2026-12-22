@@ -51,7 +51,8 @@
   const usedStratIds = () => { const u = new Set(); for (const st of A.getState().stocks) { (st.strats || []).forEach((q) => q.id && u.add(q.id)); (st.lots || []).forEach((l) => SM.lotStrats(l).forEach((x) => x.id && u.add(x.id))); } return u; };
   const isHidden = (x) => { if (!x) return false; const h = hiddenSet(); return h.has(x.id) && !usedStratIds().has(x.id); };
   A.isHiddenStrat = isHidden; A.visibleStrats = () => strategies().filter((x) => !isHidden(x));
-  /* 내 전략: 직접 고른 목록이 있으면 그것, 없으면 자동(가상 계좌 · 내 종목에 연결 · 매수 기록에 쓰인 전략). 홈 배지·오늘 할 일 매수 후보의 기준 */
+  /* 내 전략: 직접 고른 목록이 있으면 그것, 없으면 자동(내 종목에 연결 · 매수 기록에 쓰인 전략). 홈 배지·오늘 할 일 매수 후보의 기준.
+     가상 계좌에서 시험 중인 전략은 넣지 않음(v1.200): 시험용 전략의 신호가 실제로 살 후보에 섞이지 않게 */
   const okStrat = (q) => q && q.cfg && q.folder !== SM.CAUTION_FOLDER && (q.cfg.market || 'KR') === 'KR';
   /* 검증 전략: 처음 보는 310종목 검증에서 연환산 40% 이상 · 이익 종목 60% 이상 · 앞 70%와 뒤 30% 구간 모두 25% 이상인 기본 전략(물타기 제외).
      내 전략이 하나도 없을 때 후보·배지를 이것으로 셉니다(손절 없는 물타기·비용 민감 전략이 후보를 채우지 않게) */
@@ -61,8 +62,7 @@
     const S = A.getState(), ok = new Set(strategies().filter(okStrat).map((q) => q.id)), man = S.settings.myStrats;
     let ids, manual = false;
     if (Array.isArray(man)) { ids = new Set(man.filter((id) => ok.has(id))); manual = true; } else {
-      const u = usedStratIds(); try { (A.paAccts ? A.paAccts() : []).forEach((a) => a && a.sid && u.add(a.sid)); } catch (e) { /* 가상 계좌 없이 */ }
-      ids = new Set([...u].filter((id) => ok.has(id)));
+      ids = new Set([...usedStratIds()].filter((id) => ok.has(id)));
     }
     if (!ids.size) return { ids: A.coreStrats(), manual: false, core: true };
     return { ids, manual, core: false };
@@ -1198,8 +1198,8 @@
   };
   const scopeBar = (r) => {
     const sc = A.candScope(), core = !!r.myCore, chip = (v, t) => `<button type="button" class="chip ${sc === v ? 'on' : 'off'}" data-act="candScope" data-v="${v}">${t}</button>`;
-    const tip = A.qtip ? A.qtip(`<b>${core ? '검증 전략' : '내 전략'}</b>: ${core ? '내 전략이 아직 없어, 처음 보는 310종목 검증에서 성적이 고르게 좋았던 기본 전략(연환산 40% 이상·이익 종목 60% 이상·앞뒤 구간 모두 25% 이상, 물타기·비용 민감 전략 제외)' : r.myManual ? '직접 고른 전략' : '가상 계좌·내 종목에 연결·매수 기록에 쓰인 전략(자동)'} ${r.myN}개의 매수 신호만 셉니다. 홈 탭 배지 숫자도 이 기준입니다.<br><b>전체</b>: 기본 제공 전략 모두 + 넓은 종목(시가총액 상위) 후보.<br>매도 후보는 범위와 관계없이 내 보유 종목만 나옵니다.`, 'q', '후보 범위 안내') : '';
-    return `<div class="scoperow"><div class="chips" role="group" aria-label="매수 후보 범위">${chip('mine', `${core ? '검증 전략' : '내 전략'} ${r.myN}개 <b>${r.mineN}</b>`)}${chip('all', `전체 <b>${r.allN}</b>`)}</div><button type="button" class="btn sm" data-act="myStratPick">내 전략 고르기</button>${tip}</div>${sc === 'mine' && core ? '<p class="hint keep">내 전략이 아직 없어 <b>검증 전략</b> 후보만 보여 줍니다(물타기·비용 민감 전략 제외). ‘내 전략 고르기’로 고르거나 가상 계좌를 만들면 그 전략만 셉니다.</p>' : ''}`;
+    const tip = A.qtip ? A.qtip(`<b>${core ? '검증 전략' : '내 전략'}</b>: ${core ? '내 전략이 아직 없어, 처음 보는 310종목 검증에서 성적이 고르게 좋았던 기본 전략(연환산 40% 이상·이익 종목 60% 이상·앞뒤 구간 모두 25% 이상, 물타기·비용 민감 전략 제외)' : r.myManual ? '직접 고른 전략' : '내 종목에 연결·매수 기록에 쓰인 전략(자동, 가상 계좌에서 시험 중인 전략은 제외)'} ${r.myN}개의 매수 신호만 셉니다. 홈 탭 배지 숫자도 이 기준입니다.<br><b>전체</b>: 기본 제공 전략 모두 + 넓은 종목(시가총액 상위) 후보.<br>매도 후보는 범위와 관계없이 내 보유 종목만 나옵니다.`, 'q', '후보 범위 안내') : '';
+    return `<div class="scoperow"><div class="chips" role="group" aria-label="매수 후보 범위">${chip('mine', `${core ? '검증 전략' : '내 전략'} ${r.myN}개 <b>${r.mineN}</b>`)}${chip('all', `전체 <b>${r.allN}</b>`)}</div><button type="button" class="btn sm" data-act="myStratPick">내 전략 고르기</button>${tip}</div>${sc === 'mine' && core ? '<p class="hint keep">내 전략이 아직 없어 <b>검증 전략</b> 후보만 보여 줍니다(물타기·비용 민감 전략 제외). ‘내 전략 고르기’로 고르면 그 전략만 셉니다. 가상 계좌에서 시험 중인 전략은 후보에 넣지 않습니다.</p>' : ''}`;
   };
   A.fillTodo = async (force) => {
     const el = document.getElementById('todoCard'); // 홈이 아닌 화면(종목 보드)에서도 계산만 하도록 요소가 없어도 진행
@@ -1219,7 +1219,8 @@
     } else {
       todo.res.sheet = sheetOf(A.getState(), todo.res);
     }
-    paintTodo(); paintSum(); if (todo.res) paintBadge((todo.res.sells || []).length, todo.res.sheet ? A.buysLeft(todo.res) : 0);
+    paintTodo(); paintSum(); if (A.homeMktFill) A.homeMktFill(); /* 시장 줄의 설명을 실제 후보 수에 맞춤 */
+    if (todo.res) paintBadge((todo.res.sells || []).length, todo.res.sheet ? A.buysLeft(todo.res) : 0);
     if (!el && A.ui.view === 'stocks' && A.ui.stockTab === 'rec') A.render(); // 종목 보드는 계산이 끝나면 상태 배지를 채워 다시 그림
     loadEvents().catch(() => {}); // 후보 종목의 최근 공시(유상증자 등)를 읽어 경고 칩에 반영 // 전략별 후보 전체 보기도 같은 계산 결과로 다시 그림(시뮬레이션 보유 매도·넓은 종목 후보는 이어서 계산)
   };
@@ -1537,9 +1538,10 @@
     candScope: (el) => { const S = A.getState(); S.settings.candScope = el.dataset.v === 'all' ? 'all' : 'mine'; A.save(); A.fillTodo(false); },
     myStratPick: () => {
       const S = A.getState(), my = A.myStrats(), auto = (() => { const man = S.settings.myStrats; S.settings.myStrats = null; const x = A.myStrats(); S.settings.myStrats = man; return x.ids; })();
+      const pa = new Set((A.paAccts ? A.paAccts() : []).map((a) => a && a.sid));
       const list = strategies().filter((q) => okStrat(q) && !isHidden(q)).sort((a, b) => (my.ids.has(b.id) - my.ids.has(a.id)) || (auto.has(b.id) - auto.has(a.id)));
-      A.openModal(`<h3>내 전략 고르기 <small class="muted">홈 배지·매수 후보 기준</small></h3><p class="hint keep">지금: ${my.manual ? '직접 고른 목록' : '자동(가상 계좌·내 종목 연결·매수 기록)'}. ‘자동’ 표시는 자동으로 잡히는 전략입니다.</p>
-        <div class="stratlist palist mspick">${list.map((q) => `<label class="chk"><input type="checkbox" name="myStrat" value="${esc(q.id)}" ${my.ids.has(q.id) ? 'checked' : ''}> <span>${esc(shortName(q))}${auto.has(q.id) ? ' <small class="muted">자동</small>' : ''}</span></label>`).join('') || '<p class="muted">저장된 전략이 없습니다.</p>'}</div>
+      A.openModal(`<h3>내 전략 고르기 <small class="muted">홈 배지·매수 후보 기준</small></h3><p class="hint keep">지금: ${my.manual ? '직접 고른 목록' : my.core ? '검증 전략(내 전략이 아직 없음)' : '자동(내 종목 연결·매수 기록)'}. ‘자동’은 자동으로 잡히는 전략, ‘가상 계좌’는 시험 중이라 직접 체크해야 후보에 들어가는 전략입니다.</p>
+        <div class="stratlist palist mspick">${list.map((q) => `<label class="chk"><input type="checkbox" name="myStrat" value="${esc(q.id)}" ${my.ids.has(q.id) ? 'checked' : ''}> <span>${esc(shortName(q))}${auto.has(q.id) ? ' <small class="muted">자동</small>' : ''}${pa.has(q.id) ? ' <small class="muted">가상 계좌</small>' : ''}</span></label>`).join('') || '<p class="muted">저장된 전략이 없습니다.</p>'}</div>
         <div class="btns"><button type="button" class="btn primary" data-act="myStratSave">저장</button><button type="button" class="btn" data-act="myStratAuto">자동으로 되돌리기</button><button type="button" class="btn" data-act="closeModal">취소</button></div>`);
     },
     myStratSave: () => { const S = A.getState(), ids = [...document.querySelectorAll('input[name=myStrat]:checked')].map((x) => x.value); S.settings.myStrats = ids; A.save(); A.closeModal(); A.fillTodo(false); toast(ids.length ? `내 전략 ${ids.length}개로 정했습니다` : '내 전략을 비웠습니다(검증 전략 후보를 보여 줍니다)'); },

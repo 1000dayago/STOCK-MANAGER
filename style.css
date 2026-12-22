@@ -571,7 +571,7 @@ input, select, textarea { border-radius: 9px; background: color-mix(in srgb, var
 .alist { list-style: none; margin: 0; padding: 0; }
 .alist li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .alist li:last-child { border-bottom: 0; }
-.alist .ad { flex: none; width: 38px; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+.alist .ad { flex: none; min-width: 38px; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
 .alist a { color: var(--fg); text-decoration: none; } .alist a:hover { color: var(--accent); text-decoration: underline; }
 .alist a .ic { width: 11px; height: 11px; margin-left: 4px; opacity: .5; vertical-align: -1px; }
 .autostat { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0 4px; font-size: 12px; }
@@ -2092,7 +2092,7 @@ label.px { white-space: nowrap; flex: none; }
 .hwmrow { display: grid; grid-template-columns: 54px minmax(70px, 1fr) 62px 112px; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .hwmrow:last-child { border-bottom: 0; } .hwmrow .hwv { font-weight: 700; font-size: 16px; text-align: right; } .hwmrow > b:not(:first-child) { text-align: right; }
 .hwmrow .hwsp { grid-row: 1 / span 2; grid-column: 4; } .hwmrow .hwsub { grid-row: 2; font-size: 12px; } .hwmrow .hwsub:nth-of-type(2) { grid-column: 1; white-space: nowrap; } .hwmrow .hwsub:nth-of-type(3) { grid-column: 2 / span 2; text-align: right; white-space: nowrap; }
-.hwhead, .hwr { display: grid; grid-template-columns: minmax(0, 1.3fr) 100px 58px 58px 58px; gap: 6px; align-items: center; }
+.hwhead, .hwr { display: grid; grid-template-columns: minmax(0, 1fr) 60px 52px 52px 52px; gap: 6px; align-items: center; }
 .hwhead { font-size: 11.5px; color: var(--muted); padding: 0 8px 4px; } .hwhead span:nth-child(n+3) { text-align: right; }
 .hwr { width: 100%; padding: 5px 8px; border: 0; border-radius: 8px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; font-size: 13px; font-variant-numeric: tabular-nums; }
 .hwr:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); } .hwr b:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hwr > b:not(:first-child) { text-align: right; font-weight: 600; } .hwr .hwna { grid-column: 2 / -1; font-size: 12px; }
@@ -2230,3 +2230,10 @@ body.pxopen .pxtog { transform: rotate(180deg); }
 .pctab .pcdup { margin-left: auto; } /* v1.199 중복 표시는 이름 길이와 상관없이 칸 오른쪽 끝에 세로로 가지런히 */
 @media (max-width: 560px) { .pctab .pcn { width: 140px; } }
 .pctab .pcdup { display: inline-block; font-size: 10.5px; font-weight: 600; color: var(--warn, #c77700); white-space: nowrap; letter-spacing: -0.2px; }
+
+/* v1.200 PC 메뉴 배지: 글자를 가리지 않게 줄 오른쪽 끝에 · 홈 등락 표는 종목명이 보이게 작은 그래프 축소 */
+.hwr .hwsp { width: 60px; }
+@media (min-width: 1000px) {
+  .shell:not(.rail) .side-nav button[data-badge]::after, .shell:not(.rail) .side-nav button[data-badge2]::before { top: 50%; transform: translateY(-50%); left: auto; right: 12px; }
+  .shell:not(.rail) .side-nav button[data-badge][data-badge2]::before { right: 42px; }
+}
