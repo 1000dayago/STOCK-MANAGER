@@ -248,9 +248,10 @@
   };
   A.paHtml = () => {
     const list = accts(), head = `<div class="row between"><h2>🤖 자동 가상매매 <small class="muted">1단계 · 실전 검증 · 설정 고정 · 고치지 않는 기록</small></h2>${list.length < SM.PA_MAX ? '<button type="button" class="btn sm" data-act="paNewOpen">+ 가상 계좌</button>' : ''}</div>${list.length >= SM.PA_MAX ? `<p class="hint keep">계좌 ${SM.PA_MAX}칸이 모두 찼습니다. 새 계좌를 만들려면 빈 칸이 있어야 합니다.</p>` : ''}`;
+    const left = PA_NEW.filter((id) => !list.some((a) => a.sid === id)), nb = left.length && list.length < SM.PA_MAX ? `<div class="paempty panew"><button type="button" class="btn" data-act="paNewOpen" data-preset="new">${left.length === PA_NEW.length ? `새 전략 ${PA_NEW.length}개로 시작` : `새 전략 나머지 ${left.length}개 시작`}</button><small class="muted">거래량 마름 · 1년 강한 종목 · 수급 강도 · 60일 신고가 · 급한 눌림. 누르면 확인하는 창이 열립니다.${SM.PA_MAX - list.length < left.length ? ` 빈 칸이 ${SM.PA_MAX - list.length}개라 앞에서부터 ${SM.PA_MAX - list.length}개만 체크됩니다.` : ''}</small></div>` : ''; /* 다 만들었거나 칸이 없으면 숨김 */
     const st = busy ? '<p class="muted">수집된 시세로 이어서 처리하는 중…</p>' : err ? `<p class="hint warn keep">${esc(err)}</p>` : '';
     const body = list.length ? cmpTable(list) + list.map(acctHtml).join('') : '<div class="paempty"><button type="button" class="btn primary" data-act="paNewOpen" data-preset="1">검증 상위 3개로 시작</button><small class="muted">수급 무릎 · 원칙 볼린저 · 원칙 RSI — 처음 보는 종목 시험에서 최대 손실폭 대비 성적이 가장 좋았던 전략. 누르면 시작 자금·한도를 확인하는 창이 열립니다.</small></div><p class="muted">전략을 고르면 <b>지금부터</b> 사람 손 없이 매일 신호대로 가상 매수·매도를 기록합니다. 종가로 신호 → 다음 거래일 시가 체결(슬리피지·수수료·세금, 상한가 시작·거래정지는 못 함, 거래량 1%까지). 결과는 다시 계산하지 않아 백테스트처럼 과거에 맞출 수 없습니다.</p>';
-    return `<section class="card" id="paCard">${head}${st}${body}<p class="hint keep">앱을 열거나 추천 신호를 계산할 때 처리 못 한 날을 순서대로 따라잡습니다. <b>넓은 종목</b> 계좌는 자료 수집이 끝날 때마다 서버가 처리합니다. 액면분할은 보유 수량·평단을 자동으로 환산합니다. 아직 반영 안 됨: 장중 돌파(당일 체결) 규칙.</p>${manualBox()}</section>`;
+    return `<section class="card" id="paCard">${head}${st}${nb}${body}<p class="hint keep">앱을 열거나 추천 신호를 계산할 때 처리 못 한 날을 순서대로 따라잡습니다. <b>넓은 종목</b> 계좌는 자료 수집이 끝날 때마다 서버가 처리합니다. 액면분할은 보유 수량·평단을 자동으로 환산합니다. 아직 반영 안 됨: 장중 돌파(당일 체결) 규칙.</p>${manualBox()}</section>`;
   };
   const paint = () => { const el = document.getElementById('paCard'); if (el) { el.outerHTML = A.paHtml(); } const h = document.getElementById('paLineBox'); if (h) h.innerHTML = A.paHomeHtml(); };
   A.paPaint = paint;
@@ -299,17 +300,19 @@
   A.afterRender.settings = ((o) => function () { if (o) o(); if (document.getElementById('notifyCard') && !srvAt && SM.sync && SM.sync.S && SM.sync.S.user) readSrv().then(nPaint); })(A.afterRender.settings);
 
   const PA_PRESET = ['seed-fl-knee', 'seed-wp-bb10', 'seed-wp-rsi2']; // 처음 보는 301종목·1,000만 원 계좌 시험에서 최대 손실폭 대비 연복리가 가장 좋았던 3개(수급 무릎·원칙 볼린저·원칙 RSI)
+  const PA_NEW = ['seed-nw-dry', 'seed-nw-lead', 'seed-nw-flow', 'seed-nw-brk', 'seed-nw-dip']; // v1.207 새 전략 5개. 칸이 모자라면 앞에서부터: 확인 구간 성적이 좋았던 둘 → 나머지와 가장 덜 겹치는 수급 강도 → 신고가 → 눌림
   A.handlers.paNewOpen = async (el) => {
     if (A.seedStrategies) A.seedStrategies(); // 기본 전략이 아직 안 깔린 새 기기에서도 고를 수 있게
     const S = A.getState(), list = accts(), room = SM.PA_MAX - list.length; if (room <= 0) return toast(`가상 계좌는 ${SM.PA_MAX}개까지입니다`, true);
     const svs = (S.strategies || []).filter((x) => x.cfg && x.folder !== SM.CAUTION_FOLDER), use = new Map();
     for (const st of S.stocks) for (const l of st.lots || []) { const m = SM.lotMain(l); if (m && m.id) use.set(m.id, (use.get(m.id) || 0) + 1); }
-    const preset = !!(el && el.dataset && el.dataset.preset), pset = new Set(PA_PRESET), sorted = svs.slice().sort((a, b) => (preset ? (pset.has(b.id) - pset.has(a.id)) : 0) || (use.get(b.id) || 0) - (use.get(a.id) || 0)), taken = new Set(list.map((a) => a.sid)), pre = new Set(preset ? PA_PRESET.filter((id) => svs.some((x) => x.id === id) && !taken.has(id)).slice(0, room) : sorted.slice(0, Math.min(2, room)).map((x) => x.id));
+    const pk = (el && el.dataset && el.dataset.preset) || '', preset = !!pk, PS = pk === 'new' ? PA_NEW : PA_PRESET, pset = new Set(PS), top3 = new Set(PA_PRESET), fresh = new Set(PA_NEW), sorted = svs.slice().sort((a, b) => (preset ? (pset.has(b.id) - pset.has(a.id)) : 0) || (use.get(b.id) || 0) - (use.get(a.id) || 0)), taken = new Set(list.map((a) => a.sid)), pre = new Set(preset ? PS.filter((id) => svs.some((x) => x.id === id) && !taken.has(id)).slice(0, room) : sorted.slice(0, Math.min(2, room)).map((x) => x.id));
     if (!svs.length) return toast('저장된 전략이 없습니다', true);
     const sd = await readSrv(), srvOk = !!(sd && RS() && Date.now() - Date.parse(sd.runAt || '') < 7 * 864e5); /* 서버 계산(텔레그램 알림 설정)이 최근에 돌았는지 */
     A.openModal(`<h3>자동 가상 계좌 만들기</h3>
       <p class="hint keep">고른 전략마다 계좌가 하나씩 생깁니다(지금 <b>${room}개</b> 더 만들 수 있음 · 전체 ${SM.PA_MAX}개까지). 넘게 고르면 위에서부터 ${room}개만 만들고 나머지는 알려 드립니다. 시작일 = 가장 최근 수집일 종가부터 신호를 봅니다. 시작하면 그때의 전략 설정이 고정됩니다.</p>
-      <div class="stratlist palist">${sorted.map((x) => `<label class="chk"><input type="checkbox" name="paSid" value="${esc(x.id)}" ${pre.has(x.id) && !taken.has(x.id) ? 'checked' : ''}> <span>${esc(shortNm(x.name))}${pset.has(x.id) ? ' <small class="chip neu">검증 상위</small>' : ''}${use.get(x.id) ? ` <small class="muted">내 매수 ${use.get(x.id)}건</small>` : ''}${taken.has(x.id) ? ` <small class="chip warnc">이미 계좌 ${list.filter((a) => a.sid === x.id).length}개</small>` : ''}</span></label>`).join('')}</div>
+      ${pk === 'new' ? '<p class="hint keep">새 전략은 코스피가 120일선(1년 강한 종목·급한 눌림은 200일선) 위일 때만 삽니다. 그 아래인 동안은 계좌를 만들어도 매매 없이 기다립니다. 한 번에 50만 원씩 사므로 1,000만 원이면 최대 20종목으로, 시험한 조건과 같습니다.</p>' : ''}
+      <div class="stratlist palist">${sorted.map((x) => `<label class="chk"><input type="checkbox" name="paSid" value="${esc(x.id)}" ${pre.has(x.id) && !taken.has(x.id) ? 'checked' : ''}> <span>${esc(shortNm(x.name))}${top3.has(x.id) ? ' <small class="chip neu">검증 상위</small>' : fresh.has(x.id) ? ' <small class="chip neu">새 전략</small>' : ''}${use.get(x.id) ? ` <small class="muted">내 매수 ${use.get(x.id)}건</small>` : ''}${taken.has(x.id) ? ` <small class="chip warnc">이미 계좌 ${list.filter((a) => a.sid === x.id).length}개</small>` : ''}</span></label>`).join('')}</div>
       <div class="pauniv"><b>대상 종목</b>
         <label class="chk"><input type="radio" name="paWide" value="1" ${srvOk ? 'checked' : 'disabled'}> <span>넓은 종목 약 350개 <small class="chip neu">권장</small><br><small class="muted">${srvOk ? '매매가 많아 검증이 빠르고, 직접 고른 종목 덕을 본 결과를 걸러 냅니다. 저녁 수집 뒤 서버가 계산합니다.' : '서버 계산이 최근 7일 안에 돌지 않아 고를 수 없습니다(로그인·설정 › 자동 수집의 신호 알림 확인).'}</small></span></label>
         <label class="chk"><input type="radio" name="paWide" value="0" ${srvOk ? '' : 'checked'}> <span>자동 수집 종목만<br><small class="muted">내가 고른 종목으로만 매매합니다. 이 기기에서도 바로 계산합니다.</small></span></label></div>
