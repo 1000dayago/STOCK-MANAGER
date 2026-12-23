@@ -550,7 +550,12 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
       }
       { // 전략별 실제 성과(손익 화면) + 매도 사유
         const ids = await page.evaluate(() => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => x.code === '003490'); const lot = SM.addLot(st, { date: '2026-05-04', qty: 3, price: 100, strat: { id: 'seed-k-bb', name: '볼린저 테스트' } }, S.settings); st.strats.push({ id: 'seed-k-bb', name: '볼린저 테스트', entries: '', exits: '', cfg: S.strategies.find((x) => x.id === 'seed-k-bb') ? JSON.parse(JSON.stringify(S.strategies.find((x) => x.id === 'seed-k-bb').cfg)) : null, addedAt: 1, cycles: [] }); const sale = SM.recordSale(st, SM.computeSale(st, [{ lotId: lot.id, qty: 3 }], { date: '2026-05-20', price: 120, fx: 1 }, S.settings), '목표 도달'); A.save(); A.ui.view = 'pnl'; A.ui.pnlTab = 'strat'; A.render(); return { lot: lot.id, sale: sale.id }; });
-        await page.waitForSelector('[data-lbt]', { timeout: 8000 });
+        await page.waitForSelector('#rvCard .rvrow', { timeout: 8000 });
+        { const rv = await page.evaluate(() => { const c = document.getElementById('rvCard'); return { t: c.innerText, w: document.documentElement.scrollWidth <= innerWidth, src: c.querySelector('[data-act=rvSrc].on').dataset.v }; });
+          ok('청산 분석: 끝난 매매 건수·전략별 막대·손해 복기가 나오고 30건 미만은 순위 없이 ‘자료 부족’', rv.src === 'real' && /청산 분석/.test(rv.t) && /볼린저 테스트/.test(rv.t) && /자료 부족 1\/30건/.test(rv.t) && /손해 복기/.test(rv.t) && !/1위/.test(rv.t) && rv.w, rv);
+          await page.click('#rvCard [data-act=rvStrat]'); ok('전략 줄을 누르면 그 전략만 보고 전체 보기로 돌아감', /만 보는 중/.test(await page.textContent('#rvCard'))); await page.click('#rvCard .rvfil [data-act=rvStrat]');
+          await page.click('[data-act=rvSrc][data-v=paper]'); ok('가상 계좌로 바꾸면 따로 집계', /가상 계좌에서 끝난 매매가 아직 없습니다/.test(await page.textContent('#rvCard'))); await page.click('[data-act=rvSrc][data-v=real]'); }
+        await page.click('.ledgerbox > summary'); await page.waitForSelector('[data-lbt]', { timeout: 8000 });
         ok('손익 화면에 “전략별 실제 성과” 표(전략·승률·손익비·보유 평가)와 매도 사유별 표가 있음', /전략별 실제 성과/.test(await page.textContent('#app, main, body')) && /볼린저 테스트/.test(await page.textContent('[data-lbt="seed-k-bb"]').then(() => page.textContent('body'))) && /목표 도달/.test(await page.textContent('body')));
         await page.waitForFunction(() => { const e = document.querySelector('[data-lbt="seed-k-bb"]'); return e && !/계산 중/.test(e.textContent); }, null, { timeout: 15000 });
         ok('백테스트 비교 칸이 채워짐(순번·승률·평균 수익률 또는 데이터 없음)', /승률|데이터 없음/.test(await page.textContent('[data-lbt="seed-k-bb"]')));

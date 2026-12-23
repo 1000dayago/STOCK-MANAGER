@@ -1,5 +1,5 @@
 const assert = require('assert');
-const SM = require('../core.js'); require('../backtest.js'); require('../paper-auto.js'); require('../data.js'); require('../chart-stock.js');
+const SM = require('../core.js'); require('../backtest.js'); require('../paper-auto.js'); require('../review.js'); require('../data.js'); require('../chart-stock.js');
 const S = SM.DEFAULT_SETTINGS();
 let ok = 0; const t = (name, fn) => { try { fn(); ok++; console.log('✓', name); } catch (e) { console.log('✗', name, e.message); process.exitCode = 1; } };
 const approx = (a, b, e = 1e-6) => assert(Math.abs(a - b) < e, `${a} != ${b}`);
@@ -479,6 +479,23 @@ t('주 전략: 여러 전략으로 산 순번은 첫째(주 전략)에만 성과
   SM.recordSale(st, SM.computeSale(st, [{ lotId: a.id, qty: 5 }], { date: '2025-03-13', price: 120, fx: 1 }, stt.settings));
   const L = SM.stratLedger(stt), M = L.rows.find((r) => r.key === 'm');
   assert.equal(M.lines, 1); assert.equal(M.openLots, 1); assert.ok(!L.rows.some((r) => r.key === 'r')); assert.equal(L.shared, false);
+});
+t('청산 분석: 순번·종목 단위로 합쳐 세기, 전략별 순위(30건 이상 2개부터), 손해 원인', () => {
+  const stt = SM.newState(), st = SM.newStock({ name: 'A', code: '005930', market: 'KR' }); stt.stocks.push(st);
+  const mk = (q, id) => SM.addLot(st, { date: '2025-03-03', qty: q, price: 100, strat: id ? { id, name: '전략' + id } : null }, stt.settings), sell = (l, q, price, date, why) => SM.recordSale(st, SM.computeSale(st, [{ lotId: l.id, qty: q }], { date, price, fx: 1 }, stt.settings), why);
+  const a = mk(10, 'x'), b = mk(10, 'x'), c = mk(10, ''); sell(a, 5, 130, '2025-03-10'); sell(a, 5, 120, '2025-03-20', '목표 도달'); sell(b, 5, 150, '2025-03-10'); sell(c, 10, 80, '2025-03-12', '손절');
+  const R = SM.rvReal(stt); assert.equal(R.trades.length, 2); assert.equal(R.sales.length, 4); // 나눠 판 a = 1건, 다 안 판 b 는 건수에서 빠지고 누적에만
+  const A1 = R.trades.find((t) => t.sid === 'x'); assert.equal(A1.sell, '2025-03-20'); assert.equal(A1.why, '목표 도달'); assert.equal(A1.sp, 125); assert.ok(A1.pnl > 0 && A1.ret > 0.2);
+  const cv = SM.rvCurve(R.sales); assert.equal(cv.length, 3); approx(cv[2].cum, R.sales.reduce((s, x) => s + x.pnl, 0), 1e-6);
+  const F = (d, side, qty, px, pnl) => ({ d, code: 'P', name: '피', side, st: 'ok', qty, px, fee: 0, tax: 0, pnl });
+  const acc = { id: '1', sid: 's', name: '전략 S', fills: [F('2025-01-02', 'B', 10, 100), F('2025-01-05', 'B', 10, 80), F('2025-01-10', 'S', 10, 120, 300), F('2025-01-20', 'S', 10, 70, -200), F('2025-02-01', 'B', 1, 100)] };
+  const P = SM.rvPaper([acc, Object.assign({}, acc, { id: '2' })], (x) => x.sid); assert.equal(P.trades.length, 1); assert.equal(P.trades[0].pnl, 100); assert.equal(P.trades[0].cost, 1800); assert.equal(P.trades[0].buy, '2025-01-02'); // 같은 설정 계좌는 한 번만
+  const T = (sid, n, ret) => Array.from({ length: n }, (_, i) => ({ sid, strat: sid, pnl: ret * 1000 * (i % 2 ? 3 : -1), ret, days: 1 }));
+  const one = SM.rvByStrat(T('a', 30, 0.1).concat(T('b', 29, 0.5))); assert.ok(one.every((r) => r.rank === null)); assert.equal(one[0].level, 'some');
+  const two = SM.rvByStrat(T('a', 30, 0.1).concat(T('b', 100, 0.2), T('', 200, 1), T('c', 5, 9))); assert.deepEqual(two.map((r) => [r.sid, r.rank]), [['b', 1], ['a', 2], ['c', null], ['', null]]); assert.equal(two[0].level, 'ok');
+  const d = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10)), px = (f) => ({ d, c: d.map((_, i) => f(i)) }), t0 = { buy: d[2], sell: d[10], bp: 100, sp: 90 };
+  assert.equal(SM.rvCause(t0, px((i) => (i < 10 ? 100 - i / 2 : 90))).k, 'fast'); const g = SM.rvCause(t0, px((i) => (i === 5 ? 112 : i > 20 ? 99 : 90)), px((i) => 100 - i)); assert.equal(g.k, 'give'); approx(g.peak, 0.12); approx(g.afterHi, 0.1); assert.equal(g.aft, 20); assert.ok(g.mkt < -0.03);
+  assert.equal(SM.rvCause(Object.assign({}, t0, { bp: 5000, sp: 4500 }), px((i) => (i === 5 ? 105 : 100 - i))).k, 'mid'); assert.equal(SM.rvCause(t0, null).k, 'none'); // 분할 전 매수가로 적혀 있어도 일봉 안에서 비교
 });
 t('자동매매 준비: 전략 설정 버전(지문)·신호 기록·따름/체결 차이/신호 없는 매수 집계', () => {
   const c1 = { qty: 5, entries: { mode: 'AND', conds: [{ type: 'vol', n: 3 }] }, from: '2025-01-01', to: '' }, c2 = { entries: { conds: [{ n: 3, type: 'vol' }], mode: 'AND' }, qty: 5, from: '', to: '2025-12-31' };

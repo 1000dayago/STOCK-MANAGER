@@ -389,7 +389,7 @@
     else if (group === 'sold' && fold) h += backBar('청산 목록', G);
     else if (group === 'sold') {
       const rows = G.map((st2) => { const tot = (st2.sales || []).reduce((a, x) => ({ p: a.p + (x.pnlKRW || 0), c: a.c + (x.costKRW || 0) }), { p: 0, c: 0 }), r = tot.c > 0 ? tot.p / tot.c : null, last = (st2.sales || []).map((x) => x.date).sort().pop() || ''; return `<button type="button" class="hrow ${st2.id === ui.stockId ? 'on' : ''}" data-act="tab" data-id="${st2.id}"><span class="hn"><b>${esc(st2.name)}</b><small class="muted"> ${esc(String(st2.code || ''))} · ${esc(fd(last))} 청산</small></span><span class="hp ${cls(tot.p)}">${fmtMoney(tot.p, 'KRW')}</span><span class="hr ${cls(r)}">${r != null ? fmtPct(r) : '-'}</span></button>`; });
-      h += `<section class="card hlist"><div class="sec-h"><h2>청산한 종목 <span class="count">${G.length}</span></h2></div><p class="hint keep">전량 매도한 종목입니다. 기록은 그대로 남아 있고 손익 화면의 수익률에 계속 반영됩니다. 다시 사면 보유로 돌아갑니다.</p><div class="hhead"><span>종목</span><span>실현손익</span><span>수익률</span></div><div class="hrows">${rows.join('')}</div></section>`;
+      h += `<section class="card hlist"><div class="sec-h"><h2>청산한 종목 <span class="count">${G.length}</span></h2></div><p class="hint keep">전량 매도한 종목입니다. 기록은 그대로 남아 있고 손익 화면의 수익률에 계속 반영됩니다. 다시 사면 보유로 돌아갑니다.</p><button type="button" class="btn sm rvlink" data-act="goReview">청산 분석 보기 ›</button><div class="hhead"><span>종목</span><span>실현손익</span><span>수익률</span></div><div class="hrows">${rows.join('')}</div></section>`;
     } else {
       /* 보유 종목: 가로로 넘기는 칩 대신 세로 목록(종목 · 현재가 · 평가손익). 고르면 목록은 접혀 선택한 줄만 남고, ‘종목 바꾸기’로 다시 펼침 */
       const ent = SM.orderedList(state, 'held');
@@ -883,13 +883,13 @@
   function ledgerHtml() { // 전략별 실제 성과 + 매도 사유별 손익
     const L = SM.stratLedger(state), f1 = (v) => (v == null ? '-' : (v * 100).toFixed(1) + '%');
     if (!L.rows.some((r) => r.lines || r.openLots)) return '';
-    return `<section class="card"><h2>전략별 실제 성과 <small class="muted">내 매매 기록 기준 · 원화</small></h2>
+    return `<section class="card"><details class="perfbox ledgerbox"><summary><b>전략별 실제 성과</b> <small class="muted">보유 중 평가 · 백테스트 비교 · 매도 사유</small></summary>
       <div class="slist">${L.rows.map((r) => `<div class="sitem"><div class="s1"><b>${esc(r.name)}</b><span class="amt ${r.pnl >= 0 ? 'upc' : 'downc'}">${money(r.pnl, 'KRW')}</span></div>
         <div class="s2"><span class="chip off">매도 ${r.lines}순번</span><span class="chip neu">승률 ${f1(r.winRate)}</span><span class="chip ${r.ret != null && r.ret >= 0 ? 'up' : 'down'}">수익률 ${f1(r.ret)}</span><span class="chip off">${r.avgDays == null ? '-' : r.avgDays.toFixed(0) + '일'} 보유</span><span class="chip off">손익비 ${r.pf == null ? '-' : r.pf === Infinity ? '∞' : r.pf.toFixed(2)}</span></div>
         ${r.openLots ? `<div class="s3">보유 중 ${r.openLots}순번 · ${r.unrl == null ? '현재가 없음' : money(r.unrl, 'KRW') + ' (' + f1(r.unrlRet) + ')'}</div>` : ''}
         <div class="s3" data-lbt="${esc(r.key)}">${r.key ? '백테스트 비교 계산 중…' : ''}</div></div>`).join('')}</div>
       ${L.reasons.length ? `<h4>매도 사유별 <small class="muted">(매도 창에서 사유를 고르면 쌓입니다)</small></h4><div class="slist">${L.reasons.map((x) => `<div class="sitem"><div class="s1"><b>${esc(x.name)}</b><span class="amt ${x.pnl >= 0 ? 'upc' : 'downc'}">${money(x.pnl, 'KRW')}</span></div><div class="s2"><span class="chip off">매도 ${x.count}건</span><span class="chip neu">이익 ${x.wins}건</span></div></div>`).join('')}</div>` : ''}
-      <p class="hint">손익은 수수료·세금 반영 값이고, 매수 순번에 전략이 기록된 매매만 전략별로 잡힙니다(기록 없는 매매는 “전략 미기록”). 승률·손익비는 매도 <b>순번</b> 단위입니다. 표본이 작으면(수십 건 미만) 숫자에 큰 의미를 두지 마세요. 백테스트 칸은 같은 전략을 같은 종목에서 첫 매수일부터 오늘까지 돌려 본 청산 순번의 승률·평균 수익률이며, 실제와 차이가 크면 체결가·타이밍·전략 불이행을 의심해 보세요.</p></section>`;
+      <p class="hint">손익은 수수료·세금 반영 값이고, 매수 순번에 전략이 기록된 매매만 전략별로 잡힙니다(기록 없는 매매는 “전략 미기록”). 승률·손익비는 매도 <b>순번</b> 단위입니다. 표본이 작으면(수십 건 미만) 숫자에 큰 의미를 두지 마세요. 백테스트 칸은 같은 전략을 같은 종목에서 첫 매수일부터 오늘까지 돌려 본 청산 순번의 승률·평균 수익률이며, 실제와 차이가 크면 체결가·타이밍·전략 불이행을 의심해 보세요.</p></details></section>`;
   }
   // 종목별 종합 수익: 실현 + 평가 + 배당 (기간을 고르면 그 기간의 매수·매도·배당, 평가손익은 종료일이 비었을 때만)
   function stockTotalsHtml(f) {
@@ -947,7 +947,7 @@
     const pt = A.pnlTab();
     if (pt === 'unrl') return `<section class="card"><h2>평가 손익 <small class="muted">보유 중</small></h2>${unrlRows ? `<div class="slist">${unrlRows}</div><div class="totline"><span>합계 <small class="muted">(현재가 입력된 종목)</small></span><b>${money(unrlTot, 'KRW')}</b></div>` : '<p class="muted">보유 중인 종목이 없습니다.</p>'}
       <p class="hint">평가손익은 아직 확정되지 않은 값이며 매도 수수료·세금은 반영되지 않았습니다. 실현손익과 합치지 않고 따로 보는 것을 권합니다.</p></section>`;
-    if (pt === 'strat') return `${ledgerHtml() || '<section class="card"><h2>전략별 실제 성과</h2><p class="muted">전략을 연결해 기록한 매수·매도가 쌓이면 전략별 성과와 매도 사유별 손익이 여기 나옵니다.</p></section>'}${qualityHtml()}${A.sigLogHtml ? A.sigLogHtml() : ''}`;
+    if (pt === 'strat') return `${A.reviewHtml ? A.reviewHtml() : ''}${ledgerHtml()}${qualityHtml()}${A.sigLogHtml ? A.sigLogHtml() : ''}`;
     if (pt === 'paper') return A.paHtml ? A.paHtml() : '';
     if (pt === 'broker') return `${bkCards()}`;
     const noSale = !state.stocks.some((s) => (s.sales || []).length || (s.dividends || []).length), filt = f.stockId !== 'all' || f.from || f.to;
@@ -977,6 +977,7 @@
   };
   A.afterRender.pnl = function () {
     if (A.fillLedgerBt) A.fillLedgerBt();
+    if (A.reviewGo) A.reviewGo();
     const c = document.getElementById('pnlChart');
     if (!c) return;
     const rep = SM.pnlReport(state, ui.pnl);
