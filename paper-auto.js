@@ -216,10 +216,14 @@
      ids = 직접 고른 ‘내 전략’ → 없으면 내 종목에 연결·매수 기록에 쓰인 전략 → 그것도 없으면 핵심 전략(core). 가상 계좌에서 시험 중인 전략은 자동으로 넣지 않음
      핵심 전략(v1.214): 주도주 3개. 한 지갑(1,000만 원·20칸)으로 종목 절반을 20번 뽑아 비교했을 때 예전 20개보다 2022년까지 낙폭이 절반(−39% → −18%)이고 수익도 나음(20번 모두), 2023년 이후는 비슷(11/20) */
   const CORE_IDS = ['nw-dip', 'nw-brk', 'nw-lead'];
+  /* 거의 같이 움직이는 전략(한 계좌로 2017-12~2026-12을 굴린 5일 수익률 상관 0.85 이상): 성적이 나은 쪽만 보이고 나머지는 기본으로 숨김 {숨김: 남긴 전략} */
+  const DUP_OF = { 'tr-rsi4': 'tr-ens', 'wp-bb10': 'wp-rsi2', 'rsi2-a': 'wp-ret2', 'down-streak': 'wp-ret2', 'fq-ret2': 'wp-ret2', 'up-gc': 'fl-pure', 'mg-hi': 'fl-pure', 'up-stoch': 'up-pull', 'k-bb-merge': 'k-bb' };
+  /* 숨긴 전략 = 직접 숨긴 것 + 닮은 전략. 직접 켠 것(showStrats)과 직접 고른 ‘내 전략’은 숨기지 않음(내 기록에 쓰인 전략은 부르는 쪽에서 뺌) */
+  function hiddenIds(state) { const s = (state && state.settings) || {}, show = new Set([...(s.showStrats || []), ...(Array.isArray(s.myStrats) ? s.myStrats : [])]), h = new Set(s.hiddenStrats || []); for (const id of Object.keys(DUP_OF)) if (!show.has('seed-' + id)) h.add('seed-' + id); return h; }
   function usedStratIds(state) { const u = new Set(); for (const st of (state && state.stocks) || []) { (st.strats || []).forEach((q) => q.id && u.add(q.id)); (st.lots || []).forEach((l) => SM.lotStrats(l).forEach((x) => x.id && u.add(x.id))); } return u; }
   const okStrat = (q) => !!(q && q.cfg && q.folder !== SM.CAUTION_FOLDER && (q.cfg.market || 'KR') === 'KR');
   function coreStratIds(state, used) {
-    used = used || usedStratIds(state); const hid = new Set(((state && state.settings) || {}).hiddenStrats || []);
+    used = used || usedStratIds(state); const hid = hiddenIds(state);
     return new Set(((state && state.strategies) || []).filter((q) => { if (!okStrat(q) || (hid.has(q.id) && !used.has(q.id))) return false; const id = String(q.id || '').replace(/^seed-/, ''); return CORE_IDS.includes(id); }).map((q) => q.id));
   }
   function myStratScope(state) {
@@ -240,7 +244,7 @@
     return out;
   }
   function myPlan(state, univ, opt) {
-    opt = opt || {}; const st = state || {}, settings = st.settings || {}, hidden = new Set(settings.hiddenStrats || []);
+    opt = opt || {}; const st = state || {}, settings = st.settings || {}, hidden = hiddenIds(st);
     const date = opt.date || paEndDate(univ), res = { date, sells: [], buys: [], stale: [] }; if (!date) return res;
     const nm = (code) => (opt.names && opt.names.get(code)) || code, saved = new Map((st.strategies || []).filter((x) => x && x.id && x.cfg).map((x) => [x.id, x]));
     const sameStrat = (q, s) => !!s && (q.id ? s.id === q.id : s.name === q.name);
@@ -319,6 +323,6 @@
     const bad = rows.filter((r) => r.kind === 'qty' || r.kind === 'onlyApp' || r.kind === 'onlyBk').length;
     return { ok: !bad && !props.length, rows, props, n: bad + props.length };
   }
-  Object.assign(SM, { PA_MAX, paBtItem, paBtSum, paNew, paStep, paSummary, paEndDate, paSettled, dataStatus, riskyAvgDown, paNormalize, usedStratIds, coreStratIds, CORE_IDS, noExitStocks, drawOf, myStratScope, myPlan, brokerRecon, paCheck, goCrit, GO_DEF });
+  Object.assign(SM, { PA_MAX, paBtItem, paBtSum, paNew, paStep, paSummary, paEndDate, paSettled, dataStatus, riskyAvgDown, paNormalize, usedStratIds, coreStratIds, CORE_IDS, DUP_OF, hiddenIds, noExitStocks, drawOf, myStratScope, myPlan, brokerRecon, paCheck, goCrit, GO_DEF });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof window !== 'undefined' ? window : globalThis);

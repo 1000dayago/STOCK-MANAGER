@@ -418,7 +418,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         let S0 = await st(); ok('기본 제공 전략이 매매법 폴더에 들어 있음(RSI→과매도 반등, 마크 미너비니→돌파, 골든크로스→상승장, 역배열→하락장, 물타기→물타기)', S0.m['seed-k-rsi'][0] === '과매도 반등 매매' && S0.m['seed-minervini'][0] === '돌파 매매' && S0.m['seed-ll-vb'][0] === '비용 민감 (실전 비추천)' && S0.m['seed-sw-rsi'][0] === '비용 민감 (실전 비추천)' && S0.m['seed-up-gc'][0] === '상승장 매매' && S0.m['seed-down-stoch'][0] === '하락장 매매' && S0.m['seed-mg'][0] === '물타기(분할 매수)' && S0.m['seed-k-bb-merge'][0] === '과매도 반등 매매', S0.m);
         await page.click('.folders .chip[data-v="상승장 매매"]'); await page.waitForTimeout(100);
         const optsUp = ['상승장 매매', ...(await sheetRows(page)).map((x) => x.name)];
-        ok('폴더(상승장 매매)를 누르면 그 안의 전략 3개만 목록에 나옴', optsUp.length === 4 && /상승장 매매/.test(optsUp[0]) && optsUp.slice(1).every((x) => /^상승장/.test(x)), optsUp);
+        ok('폴더(상승장 매매)를 누르면 그 안의 전략만 목록에 나옴(닮은 전략 2개는 숨김)', optsUp.length === 2 && /상승장 매매/.test(optsUp[0]) && optsUp.slice(1).every((x) => /^상승장/.test(x)), optsUp);
         ok('비교 버튼이 선택한 폴더의 전략만 비교(3개)', /“상승장 매매” 폴더 전략 비교 \(3개\)/.test(await page.textContent('[data-act=btCmp]')));
         await page.click('.folders .chip[data-v="*"]'); await page.waitForTimeout(80);
         // 전략 이동·이름 변경(내용은 그대로)
@@ -1704,6 +1704,18 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
     await page.evaluate(() => { SM.app.ui.view = 'pnl'; SM.app.ui.pnlTab = 'real'; SM.app.render(); });
     const p1 = await page.evaluate(() => ({ tot: !!document.querySelector('.sitem') && /종목별 종합 수익/.test(document.body.textContent), trade: /거래 내역/.test(document.body.textContent) && document.querySelectorAll('.trd').length >= 3, preset: document.querySelectorAll('.pnlpreset .chip').length }));
     ok('손익 화면: 기간 바로가기, 종목별 종합 수익, 일자별 거래 내역(매수·매도)이 나옴', p1.tot && p1.trade && p1.preset === 5, p1);
+    { /* 화면의 모든 버튼·선택칸에 알맞은 처리기가 있는지(엉뚱한 묶음에 넣으면 눌러도 반응이 없음) */
+      const fs0 = require('fs'), dir = require('path').join(__dirname, '..'), src = fs0.readdirSync(dir).filter((f) => /\.js$|^index\.html$/.test(f)).map((f) => fs0.readFileSync(dir + '/' + f, 'utf8')).join(''), names = (t) => [...new Set([...src.matchAll(new RegExp('data-' + t + '="?([A-Za-z]\\w+)', 'g'))].map((x) => x[1]))];
+      const all = { act: names('act'), change: names('change'), input: names('input') }, bad = await page.evaluate((a) => { const A = SM.app, m = { act: A.handlers, change: A.changeHandlers, input: A.inputHandlers }; return Object.keys(a).flatMap((t) => a[t].filter((k) => !m[t][k]).map((k) => t + ':' + k)); }, all);
+      ok('모든 버튼·선택칸에 처리기가 있음', all.act.length > 200 && all.change.length > 20 && !bad.length, bad); }
+    { /* v1.215: 기간·구분 버튼이 실제로 눌리고, 긴 목록은 10개만, 휴대폰은 한 줄 목록 */
+      await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); window.__keep = st.lots.length; for (let i = 0; i < 14; i++) SM.addLot(st, { date: '2025-03-' + String(10 + i), qty: 1, price: 100 }, A.getState().settings); A.render(); });
+      const n = () => page.evaluate(() => document.querySelectorAll('.trd').length), n0 = await n(); await page.click('[data-act=pnlFold][data-k=tradeMore]'); const n1 = await n(), y = await page.textContent('[data-act=pnlFold][data-k=tradeMore]'); await page.click('[data-act=pnlFold][data-k=tradeMore]'); const n2 = await n();
+      ok('거래 내역: 10건만 보이고 더 보기·접기가 동작', n0 === 10 && n1 > 14 && /접기/.test(y) && n2 === 10, { n0, n1, n2 });
+      await page.click('[data-act=tradeKind][data-v=sell]'); const only = await page.evaluate(() => [...document.querySelectorAll('.trd .tag')].every((x) => /매도/.test(x.textContent))); await page.click('[data-act=tradeKind][data-v=all]');
+      await page.click('[data-act=pnlRange][data-v=ytd]'); const from = await page.inputValue('[data-k=from]'); await page.click('[data-act=pnlRange][data-v=all]'); ok('실현 탭: 매도만 보기·올해 버튼이 동작', only && /-01-01$/.test(from) && (await page.inputValue('[data-k=from]')) === '', { only, from });
+      const vs = page.viewportSize(); await page.setViewportSize({ width: 390, height: 844 }); const m = await page.evaluate(() => { const v = (q) => { const e = document.querySelector(q); return !!e && e.offsetHeight > 0; }, s = document.querySelector('.pgl summary'); return { l: v('.pgl'), t: v('.pgt'), h: s && Math.round(s.getBoundingClientRect().height) }; }); await page.setViewportSize(vs); ok('휴대폰 실현 손익: 표 대신 달마다 한 줄', m.l && !m.t && m.h <= 48, m);
+      await page.evaluate(() => { const A = SM.app, st = A.getState().stocks.find((x) => x.code === '003490'); st.lots.splice(window.__keep); A.save(); A.render(); }); }
     { const tabs = await page.evaluate(() => [...document.querySelectorAll('.pnltabs [data-act=pnlTab]')].map((b) => b.dataset.v + (b.classList.contains('on') ? '*' : '')).join());
       ok('손익 탭 나누기: 실현*·평가·전략·가상 계좌(연결 전에는 증권사 탭 없음), 실현 탭에는 평가 손익·가상 계좌 카드가 없음', tabs === 'real*,unrl,strat,paper' && !(await page.$('#paCard')) && !/평가 손익/.test(await page.textContent('main h2 >> nth=0')), tabs);
       await page.click('.pnltabs [data-v=unrl]'); ok('평가 탭: 보유 평가 손익만', /평가 손익/.test(await page.textContent('main')) && !(await page.$('.pnlpreset')));

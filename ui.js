@@ -891,6 +891,8 @@
       ${L.reasons.length ? `<h4>매도 사유별 <small class="muted">(매도 창에서 사유를 고르면 쌓입니다)</small></h4><div class="slist">${L.reasons.map((x) => `<div class="sitem"><div class="s1"><b>${esc(x.name)}</b><span class="amt ${x.pnl >= 0 ? 'upc' : 'downc'}">${money(x.pnl, 'KRW')}</span></div><div class="s2"><span class="chip off">매도 ${x.count}건</span><span class="chip neu">이익 ${x.wins}건</span></div></div>`).join('')}</div>` : ''}
       <p class="hint">손익은 수수료·세금 반영 값이고, 매수 순번에 전략이 기록된 매매만 전략별로 잡힙니다(기록 없는 매매는 “전략 미기록”). 승률·손익비는 매도 <b>순번</b> 단위입니다. 표본이 작으면(수십 건 미만) 숫자에 큰 의미를 두지 마세요. 백테스트 칸은 같은 전략을 같은 종목에서 첫 매수일부터 오늘까지 돌려 본 청산 순번의 승률·평균 수익률이며, 실제와 차이가 크면 체결가·타이밍·전략 불이행을 의심해 보세요.</p></details></section>`;
   }
+  /* 긴 목록은 10개만 먼저 보이고 더 보기·접기 */
+  const moreBtn = (k, n) => (n > 10 ? `<button type="button" class="btn sm" data-act="pnlFold" data-k="${k}" aria-expanded="${!!ui[k]}">${ui[k] ? '접기(10개만)' : `${n - 10}개 더 보기`}</button>` : '');
   // 종목별 종합 수익: 실현 + 평가 + 배당 (기간을 고르면 그 기간의 매수·매도·배당, 평가손익은 종료일이 비었을 때만)
   function stockTotalsHtml(f) {
     const inR = (d) => (!f.from || d >= f.from) && (!f.to || d <= f.to), fxOf = (st, x) => (st.market === 'US' ? (x.fx || state.settings.fxNow || 1) : 1);
@@ -907,7 +909,8 @@
     rows.sort((a, b) => b.tot - a.tot);
     const T = rows.reduce((a, r) => ({ buy: a.buy + r.buyKRW, real: a.real + r.real, unrl: a.unrl + r.unrl, dv: a.dv + r.dv, tot: a.tot + r.tot }), { buy: 0, real: 0, unrl: 0, dv: 0, tot: 0 });
     return `<section class="card"><h2>종목별 종합 수익 <small class="muted">실현 + 평가 + 배당 · 원화</small></h2>
-      <div class="slist">${rows.map((r) => `<div class="sitem"><div class="s1"><b>${esc(r.st.name)}</b>${r.closed ? ' <span class="chip off">청산</span>' : ''}<span class="amt ${r.tot >= 0 ? 'upc' : 'downc'}">${fmtMoney(r.tot, 'KRW')} ${pct(r.ret)}</span></div><div class="s2"><span class="chip off">매수 ${fmtMoney(r.buyKRW, 'KRW')}</span><span class="chip ${r.real >= 0 ? 'up' : 'down'}">실현 ${fmtMoney(r.real, 'KRW')}</span>${r.unrl ? `<span class="chip ${r.unrl >= 0 ? 'up' : 'down'}">평가 ${fmtMoney(r.unrl, 'KRW')}</span>` : ''}${r.dv ? `<span class="chip neu">배당 ${fmtMoney(r.dv, 'KRW')}</span>` : ''}</div></div>`).join('')}</div>
+      <div class="slist">${rows.slice(0, ui.totMore ? 1e9 : 10).map((r) => `<div class="sitem"><div class="s1"><b>${esc(r.st.name)}</b>${r.closed ? ' <span class="chip off">청산</span>' : ''}<span class="amt ${r.tot >= 0 ? 'upc' : 'downc'}">${fmtMoney(r.tot, 'KRW')} ${pct(r.ret)}</span></div><div class="s2"><span class="chip off">매수 ${fmtMoney(r.buyKRW, 'KRW')}</span><span class="chip ${r.real >= 0 ? 'up' : 'down'}">실현 ${fmtMoney(r.real, 'KRW')}</span>${r.unrl ? `<span class="chip ${r.unrl >= 0 ? 'up' : 'down'}">평가 ${fmtMoney(r.unrl, 'KRW')}</span>` : ''}${r.dv ? `<span class="chip neu">배당 ${fmtMoney(r.dv, 'KRW')}</span>` : ''}</div></div>`).join('')}</div>
+      ${moreBtn('totMore', rows.length)}
       <div class="totline"><span>전체 합계 <small class="muted">매수 ${fmtMoney(T.buy, 'KRW')}</small></span><b>${money(T.tot, 'KRW')} ${pct(T.buy > 0 ? T.tot / T.buy : null)}</b></div>
       <p class="hint">총수익률 = (실현손익 + 평가손익 + 배당) ÷ 기간 중 매수 총액입니다. 기간을 정하면 그 기간에 산 것·판 것·받은 배당만 셉니다(평가손익은 종료일을 비워 둘 때만 포함). 청산한 종목도 기록이 남아 계속 반영됩니다.</p></section>`;
   }
@@ -920,7 +923,7 @@
       if (kind !== 'buy') for (const x of st.sales) if (inR(x.date)) rows.push({ date: x.date, t: 'sell', st, qty: x.qty, price: x.price, krw: x.qty * x.price * fx(x), pnl: x.pnlKRW, ret: x.costKRW > 0 ? x.pnlKRW / x.costKRW : null, key: 'sale_' + x.id, reason: x.reason });
     }
     rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (a.t === b.t ? 0 : a.t === 'sell' ? -1 : 1)));
-    const nB = rows.filter((r) => r.t === 'buy'), nS = rows.filter((r) => r.t === 'sell'), sum = (a) => a.reduce((t, r) => t + r.krw, 0), lim = ui.tradeMore ? 1000 : 60;
+    const nB = rows.filter((r) => r.t === 'buy'), nS = rows.filter((r) => r.t === 'sell'), sum = (a) => a.reduce((t, r) => t + r.krw, 0), lim = ui.tradeMore ? 1e9 : 10;
     const chip = (v, t) => `<button type="button" class="chip ${kind === v ? 'on' : 'off'}" data-act="tradeKind" data-v="${v}">${t}</button>`;
     let last = '', body = '';
     for (const r of rows.slice(0, lim)) {
@@ -930,7 +933,7 @@
     return `<section class="card"><h2>거래 내역 <small class="muted">일자별로 산 것·판 것</small></h2>
       <div class="chips" role="group" aria-label="구분">${chip('all', `전체 ${rows.length}`)}${chip('buy', `매수 ${nB.length}`)}${chip('sell', `매도 ${nS.length}`)}</div>
       <div class="cards small"><div class="stat"><span>산 금액</span><b>${fmtMoney(sum(nB), 'KRW')}</b><small>${nB.length}건</small></div><div class="stat"><span>판 금액</span><b>${fmtMoney(sum(nS), 'KRW')}</b><small>${nS.length}건</small></div></div>
-      <div class="trdlist">${body || '<p class="muted">조건에 맞는 거래가 없습니다.</p>'}</div>${rows.length > lim ? `<button type="button" class="btn sm" data-act="tradeMore">${rows.length - lim}건 더 보기</button>` : ''}
+      <div class="trdlist">${body || '<p class="muted">조건에 맞는 거래가 없습니다.</p>'}</div>${moreBtn('tradeMore', rows.length)}
       <p class="hint keep">위의 종목·기간 선택이 그대로 적용됩니다. 줄을 누르면 그 거래의 사유를 봅니다(없으면 쓰기).</p></section>`;
   }
   A.renderers.pnl = function () {
@@ -951,6 +954,7 @@
     if (pt === 'paper') return A.paHtml ? A.paHtml() : '';
     if (pt === 'broker') return `${bkCards()}`;
     const noSale = !state.stocks.some((s) => (s.sales || []).length || (s.dividends || []).length), filt = f.stockId !== 'all' || f.from || f.to;
+    const phoneG = f.group === 'stock' ? rep.groups.slice().sort((a, b) => b.pnlKRW - a.pnlKRW) : rep.groups.slice().reverse(); /* 휴대폰: 최근 달부터 한 줄씩(누르면 자세히) */
     if (noSale) return `<section class="card"><h2>실현 손익</h2><p class="muted pnlnone">아직 매도 기록이 없습니다. 종목에서 <b>매도</b>를 기록하면 월별·종목별 손익이 여기 나옵니다.</p>
       <details class="perfbox pnlpick" ${filt ? 'open' : ''}><summary>아래 목록의 종목·기간 고르기</summary><div class="filters pnlfilters"><label>종목<select data-change="pnlf" data-k="stockId">${opts(stockOpts, f.stockId)}</select></label><label>시작일<input type="date" data-change="pnlf" data-k="from" value="${f.from}"></label><label>종료일<input type="date" data-change="pnlf" data-k="to" value="${f.to}"></label></div></details></section>${stockTotalsHtml(f)}${tradeListHtml(f)}`;
     return `<section class="card"><h2>실현 손익</h2>
@@ -966,7 +970,8 @@
       <div class="stat"><span>배당 수령 (세후, ${rep.div.count}건)</span><b>${money(rep.div.netKRW, 'KRW')}</b></div>
       <div class="stat"><span>실현손익 + 배당</span><b>${money(rep.total.pnlKRW + rep.div.netKRW, 'KRW')}</b></div></div>
       ${rep.groups.length ? `<canvas id="pnlChart" class="chart"></canvas>
-      <div class="tablewrap"><table><thead><tr><th>${gl}</th><th>매도 건수</th><th>매도 금액(순)</th><th>매입 원가</th><th>수수료·세금</th><th>실현손익</th><th>수익률</th></tr></thead><tbody>
+      <div class="pgl" aria-label="${gl} 실현손익">${phoneG.slice(0, ui.grpMore ? 1e9 : 10).map((g) => `<details class="nofold"><summary><span>${esc(g.key)} <small class="muted">${g.count}건</small></span><b>${money(g.pnlKRW, 'KRW')}</b><em>${pct(g.ret)}</em></summary><p>매도 ${fmtMoney(g.proceedsKRW, 'KRW')} · 원가 ${fmtMoney(g.costKRW, 'KRW')} · 수수료·세금 ${fmtMoney(g.feesKRW, 'KRW')}</p></details>`).join('')}${moreBtn('grpMore', phoneG.length)}</div>
+      <div class="tablewrap pgt"><table><thead><tr><th>${gl}</th><th>매도 건수</th><th>매도 금액(순)</th><th>매입 원가</th><th>수수료·세금</th><th>실현손익</th><th>수익률</th></tr></thead><tbody>
       ${rep.groups.map((g) => `<tr><td data-label="${gl}"><span class="v">${esc(g.key)}</span></td><td data-label="건수"><span class="v">${g.count}</span></td><td data-label="매도 금액"><span class="v">${fmtMoney(g.proceedsKRW, 'KRW')}</span></td><td data-label="매입 원가"><span class="v">${fmtMoney(g.costKRW, 'KRW')}</span></td><td data-label="수수료·세금"><span class="v">${fmtMoney(g.feesKRW, 'KRW')}</span></td><td data-label="실현손익"><span class="v">${money(g.pnlKRW, 'KRW')}</span></td><td data-label="수익률"><span class="v">${pct(g.ret)}</span></td></tr>`).join('')}
       </tbody></table></div>` : '<p class="muted">조건에 맞는 매도 기록이 없습니다.</p>'}
       <p class="hint">“매도 금액(순)”은 매도 수수료·세금을 뺀 금액이고, 매입 원가에는 매수 수수료가 포함됩니다. 해외주식은 매수·매도 시점의 환율이 반영된 원화 기준입니다.</p></section>
@@ -1050,6 +1055,11 @@ service cloud.firestore {
   const PNL_TABS = [['real', '실현'], ['unrl', '평가'], ['strat', '전략'], ['paper', '가상 계좌'], ['broker', '증권사']];
   A.pnlTab = () => { let t = ui.pnlTab; if (!t) { try { t = localStorage.getItem('stockmgr.pnlTab'); } catch (e) { t = null; } } if (!pnlTabs().some((x) => x[0] === t)) { /* 고른 적이 없으면 기록이 있는 탭부터: 매도 기록 → 보유(평가) → 가상 계좌 → 실현 */ const hasSale = state.stocks.some((x) => (x.sales || []).length), hasHold = state.stocks.some((x) => !x.watch && !x.temp && SM.stockSummary(x, state.settings).qty > 0), hasPa = A.paAccts ? A.paAccts().length > 0 : false; t = hasSale ? 'real' : hasHold ? 'unrl' : hasPa ? 'paper' : 'real'; } ui.pnlTab = t; return t; };
   A.pnlGo = (tab) => { ui.pnlTab = tab; try { localStorage.setItem('stockmgr.pnlTab', tab); } catch (e) { /* 기억은 선택 */ } ui.view = 'pnl'; render(); window.scrollTo(0, 0); };
+  Object.assign(A.handlers, { /* 실현 탭의 버튼들. 예전에는 입력칸 처리기(changeHandlers)에 잘못 들어 있어 눌러도 반응이 없었음 */
+    pnlRange: (el) => { const t = todayStr(), y = +t.slice(0, 4), ago = (m) => { const d = new Date(); d.setMonth(d.getMonth() - m); return ymdLocal(d.getTime()); }, v = el.dataset.v; Object.assign(ui.pnl, v === 'ytd' ? { from: y + '-01-01', to: '' } : v === 'ly' ? { from: (y - 1) + '-01-01', to: (y - 1) + '-12-31' } : v === 'y1' ? { from: ago(12), to: '' } : v === 'm3' ? { from: ago(3), to: '' } : { from: '', to: '' }); render(); },
+    tradeKind: (el) => { ui.pnl.kind = el.dataset.v; render(); },
+    pnlFold: (el) => { const k = el.dataset.k, y = window.scrollY; if (!['totMore', 'tradeMore', 'grpMore'].includes(k)) return; ui[k] = !ui[k]; render(); if (ui[k]) window.scrollTo(0, y); else { const b = document.querySelector(`[data-act=pnlFold][data-k=${k}]`); if (b) b.scrollIntoView({ block: 'center' }); } },
+  });
   A.handlers.pnlTab = (el) => A.pnlGo(el.dataset.v);
   { const P = A.renderers.pnl; A.renderers.pnl = function () { const t = A.pnlTab(), n = A.paAccts ? A.paAccts().length : 0; return `<div class="grpseg-wrap pnltabs"><div class="seg2 grpseg" role="tablist" aria-label="손익 보기">${pnlTabs().map(([v, l]) => `<button type="button" role="tab" class="${t === v ? 'on' : ''}" aria-selected="${t === v}" data-act="pnlTab" data-v="${v}">${l}${v === 'paper' && n ? ` <span class="count">${n}</span>` : ''}</button>`).join('')}</div></div><div class="pcols">${P.apply(this, arguments)}</div>`; }; } // PC 넓은 화면은 카드를 2단으로
   A.renderers.settings = function () {
@@ -1314,9 +1324,6 @@ service cloud.firestore {
     fxNow: (el) => { state.settings.fxNow = num(el.value, 1400); save(); render(); },
     showSold: (el) => { ui.showSold = el.checked; render(); },
     selLot: (el) => { if (el.checked) ui.selected.add(el.dataset.id); else ui.selected.delete(el.dataset.id); render(); },
-    pnlRange: (el) => { const t = todayStr(), y = +t.slice(0, 4), ago = (m) => { const d = new Date(); d.setMonth(d.getMonth() - m); return ymdLocal(d.getTime()); }, v = el.dataset.v; Object.assign(ui.pnl, v === 'ytd' ? { from: y + '-01-01', to: '' } : v === 'ly' ? { from: (y - 1) + '-01-01', to: (y - 1) + '-12-31' } : v === 'y1' ? { from: ago(12), to: '' } : v === 'm3' ? { from: ago(3), to: '' } : { from: '', to: '' }); render(); },
-    tradeKind: (el) => { ui.pnl.kind = el.dataset.v; render(); },
-    tradeMore: () => { ui.tradeMore = true; render(); },
     pnlf: (el) => { ui.pnl[el.dataset.k] = el.value; render(); },
     calcLoad: (el) => {
       const st = state.stocks.find((s) => s.id === el.value);

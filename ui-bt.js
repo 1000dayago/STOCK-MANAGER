@@ -47,7 +47,7 @@
   }
   const strategies = () => A.getState().strategies;
   // 불필요 전략 숨김: 지우지 않고 목록·후보·‘이 종목에 맞는 전략’에서만 뺌. 내 기록(보유·관심 종목 연결, 매수 기록)에 쓰인 전략은 숨길 수 없음
-  const hiddenSet = () => new Set(A.getState().settings.hiddenStrats || []);
+  const hiddenSet = () => SM.hiddenIds(A.getState());
   const usedStratIds = () => SM.usedStratIds(A.getState());
   const isHidden = (x) => { if (!x) return false; const h = hiddenSet(); return h.has(x.id) && !usedStratIds().has(x.id); };
   A.isHiddenStrat = isHidden; A.visibleStrats = () => strategies().filter((x) => !isHidden(x));
@@ -665,6 +665,7 @@
       <ul class="splist">${ord.map(row).join('') || '<li class="muted">이 폴더에는 전략이 없습니다.</li>'}</ul>${nHid ? `<div class="btns"><button type="button" class="btn sm" data-act="btShowHidden">${bt.showHidden ? '숨긴 전략 감추기' : `숨긴 전략 ${nHid}개도 보기`}</button></div>` : ''}</div>`;
   };
   const sheetRefresh = () => { const b = document.querySelector('.spsheet'); if (b) { const top = b.querySelector('.splist') ? b.querySelector('.splist').scrollTop : 0; b.outerHTML = sheetHtml(); const l = document.querySelector('.spsheet .splist'); if (l) l.scrollTop = top; } };
+  A.changeHandlers.btFolderPick = (el) => { if (el.value !== '__new') return; const nm = cleanFolder(prompt('새 폴더 이름')); if (!nm) { A.render(); return; } const stt = A.getState(); if (!foldersOf().includes(nm)) { stt.stratFolders.push(nm); A.save(); } A.render(); const sel = document.getElementById('stratFolder'); if (sel) sel.value = nm; };
   const folderSelect = (cur) => `<select id="stratFolder" class="inp" data-change="btFolderPick" aria-label="저장할 폴더"><option value="" ${!cur ? 'selected' : ''}>폴더 없음</option>${foldersOf().map((f) => `<option value="${esc(f)}" ${cur === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}<option value="__new">＋ 새 폴더…</option></select>`;
   const stratNote = (list) => { const x = list.find((q) => q.id === bt.strategyId); return x && x.note ? `<details class="stratnote"><summary>전략 설명 · 시험값</summary><p class="hint">${esc(x.note)}</p></details>` : ''; }; // 길어서 기본은 접어 둠
   A.renderers.btMain = function () {
@@ -2351,7 +2352,6 @@
     },
     btFolderSel: (el) => { bt.folder = el.dataset.v; A.render(); },
     btFolderMgr: () => { bt.folderMgr = !bt.folderMgr; A.render(); },
-    btFolderPick: (el) => { if (el.value !== '__new') return; const nm = cleanFolder(prompt('새 폴더 이름')); if (!nm) { A.render(); return; } const stt = A.getState(); if (!foldersOf().includes(nm)) { stt.stratFolders.push(nm); A.save(); } A.render(); const sel = document.getElementById('stratFolder'); if (sel) sel.value = nm; },
     btFolderAdd: () => { const el = document.getElementById('newFolder'), nm = cleanFolder(el && el.value); if (!nm) return toast('폴더 이름을 입력하세요', true); if (foldersOf().includes(nm)) return toast('같은 이름의 폴더가 이미 있습니다', true); A.getState().stratFolders.push(nm); A.save(); A.render(); toast(`“${nm}” 폴더를 만들었습니다`); },
     btFolderRename: (el) => {
       const old = el.dataset.f, inp = [...document.querySelectorAll('[data-fold-old]')].find((x) => x.dataset.foldOld === old), nm = cleanFolder(inp && inp.value);
@@ -2743,13 +2743,14 @@
     seedStrategies();
     const list = strategies(), used = usedStratIds(), hid = hiddenSet(), nHid = list.filter(isHidden).length;
     const groups = {}; for (const sv of list) (groups[sv.folder || '폴더 없음'] = groups[sv.folder || '폴더 없음'] || []).push(sv);
-    const row = (sv) => { const lock = used.has(sv.id), off = hid.has(sv.id) && !lock; return `<label class="hrow2 ${off ? 'off' : ''}"><span class="hn">${esc(shortName(sv))}${lock ? ' <span class="chip neu" title="보유·관심 종목이나 매수 기록에 쓰여 숨길 수 없습니다">내 기록에 사용</span>' : ''}</span><input type="checkbox" class="sw" data-change="stratShow" data-id="${esc(sv.id)}" ${off ? '' : 'checked'} ${lock ? 'disabled' : ''} aria-label="${esc(shortName(sv))} 보이기"></label>`; };
+    const dupNm = (sv) => { const k = SM.DUP_OF[String(sv.id).replace(/^seed-/, '')], q = k && list.find((x) => x.id === 'seed-' + k); return q ? shortName(q).split(' → ')[0] : ''; };
+    const row = (sv) => { const lock = used.has(sv.id), off = hid.has(sv.id) && !lock; return `<label class="hrow2 ${off ? 'off' : ''}"><span class="hn">${esc(shortName(sv))}${lock ? ' <span class="chip neu" title="보유·관심 종목이나 매수 기록에 쓰여 숨길 수 없습니다">내 기록에 사용</span>' : ''}${dupNm(sv) ? `<small class="muted dupnm">‘${esc(dupNm(sv))}’와 거의 같이 움직임</small>` : ''}</span><input type="checkbox" class="sw" data-change="stratShow" data-id="${esc(sv.id)}" ${off ? '' : 'checked'} ${lock ? 'disabled' : ''} aria-label="${esc(shortName(sv))} 보이기"></label>`; };
     return `<section class="card simgo nofold"><h2>전략 설정</h2><div class="simgrid">${SIM_ENTRIES.map(([v, icn, t, d]) => `<button type="button" class="simbtn" data-act="openSim" data-v="${v}"><i>${ic(icn) || ''}</i><b>${t}</b><small>${d}</small></button>`).join('')}</div></section>
       <section class="card" id="stratHide"><div class="row between wrap"><h2>전략 목록 정리 <small class="muted">보이는 ${list.length - nHid} · 숨김 ${nHid}</small></h2><span class="row gap"><button type="button" class="btn sm primary" data-act="stratHideRec">추천대로 숨기기</button><button type="button" class="btn sm" data-act="stratShowAll" ${nHid ? '' : 'disabled'}>모두 보이기</button></span></div>
-      <p class="hint">숨긴 전략은 지워지지 않고 ‘오늘 할 일’·추천 후보·‘이 종목에 맞는 전략’·전략 고르기 목록에서만 빠집니다. 추천은 비용(수수료·슬리피지)에 약한 전략과, 새 데이터 채점에서 과거보다 승률이 10%p 넘게 떨어진 전략(30건 이상)입니다. 내 기록에 쓰인 전략은 숨길 수 없습니다.</p>
+      <p class="hint">숨긴 전략은 지워지지 않고 ‘오늘 할 일’·추천 후보·‘이 종목에 맞는 전략’·전략 고르기 목록에서만 빠집니다. <b>거의 같이 움직이는 전략 9개</b>는 성적이 나은 쪽만 남기고 처음부터 숨겨 두었습니다(스위치로 다시 켤 수 있음). 추천은 비용(수수료·슬리피지)에 약한 전략과, 새 데이터 채점에서 과거보다 승률이 10%p 넘게 떨어진 전략(30건 이상)입니다. 내 기록에 쓰인 전략은 숨길 수 없습니다.</p>
       ${Object.keys(groups).map((g) => `<details class="hgrp2" ${Object.keys(groups).length <= 2 ? 'open' : ''}><summary><b>${esc(g)}</b> <small class="muted">${groups[g].filter((x) => !isHidden(x)).length}/${groups[g].length}</small></summary><div class="hlist2">${groups[g].map(row).join('')}</div></details>`).join('')}</section>`;
   };
-  const setHidden = (ids) => { const S = A.getState(), used = usedStratIds(); S.settings.hiddenStrats = [...new Set(ids)].filter((x) => !used.has(x)); A.save(); todo.at = 0; cAll.at = 0; fit.cache = {}; };
+  const setHidden = (ids) => { const S = A.getState(), used = usedStratIds(); const on = new Set(ids); S.settings.hiddenStrats = [...on].filter((x) => !used.has(x)); S.settings.showStrats = Object.keys(SM.DUP_OF).map((x) => 'seed-' + x).filter((x) => !on.has(x) && !used.has(x)); A.save(); todo.at = 0; cAll.at = 0; fit.cache = {}; };
   Object.assign(A.handlers, {
     openSim: (el) => { bt.simTab = el.dataset.v || 'bt'; A.ui.view = 'backtest'; A.render(); window.scrollTo(0, 0); },
     stratHideRec: async () => { if (!sc.res && !sc.loaded) { try { sc.res = await SM.data.scorecard(false); } catch (e) { sc.res = null; } sc.loaded = true; } const rec = recommendHide(); setHidden([...hiddenSet(), ...rec]); A.render(); toast(`추천대로 ${[...rec].filter((x) => !usedStratIds().has(x)).length}개를 숨겼습니다(지우지 않음)`); },

@@ -82,6 +82,7 @@
       liveSec: [15, 30, 60, 120].includes(+o.liveSec) ? +o.liveSec : 30,
       todoLimit: Number.isFinite(+o.todoLimit) && +o.todoLimit >= 0 ? Math.min(10, +o.todoLimit) : 1,
       todoGap: Number.isFinite(+o.todoGap) && +o.todoGap >= 0 ? Math.min(30, +o.todoGap) : 3,
+      showStrats: Array.isArray(o.showStrats) ? o.showStrats.filter((x) => typeof x === 'string').slice(0, 500) : [], // 닮은 전략(자동 숨김) 중 직접 켠 것
       hiddenStrats: Array.isArray(o.hiddenStrats) ? o.hiddenStrats.filter((x) => typeof x === 'string').slice(0, 500) : [], // 설정 › 전략에서 숨긴 전략(지우지 않음)
       candSid: typeof o.candSid === 'string' ? o.candSid.slice(0, 80) : '', // 전략별 후보 카드에서 고른 전략
       candScope: o.candScope === 'all' ? 'all' : 'mine', // 홈 매수 후보 범위(내 전략·핵심 전략 / 전체)

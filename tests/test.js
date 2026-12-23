@@ -540,6 +540,12 @@ t('자동 가상매매 엔진: 신호 다음 날 시가 체결·보유일 매도
   assert.equal(SM.paEndDate(new Map([['x', { d: ['2026-01-01', '2026-01-02'] }], ['y', { d: ['2026-01-01'] }], ['z', { d: ['2026-01-01', '2026-01-02'] }], ['w', { d: ['2026-01-01', '2026-01-02'] }], ['v', { d: ['2026-01-01', '2026-01-02'] }]])), '2026-01-01');
   const N = SM.paNormalize({ accts: [a, { id: 'bad' }] }); assert.equal(N.accts.length, 1);
 });
+t('닮은 전략 자동 숨김: 직접 켠 것·직접 고른 내 전략은 보이고, 남긴 전략·핵심 전략은 숨기지 않음', () => {
+  const ids = SM.EXAMPLES.map((e) => e.id), st = SM.newState(), dup = Object.keys(SM.DUP_OF);
+  dup.forEach((k) => assert.ok(ids.includes(k) && ids.includes(SM.DUP_OF[k]) && !SM.DUP_OF[SM.DUP_OF[k]] && !SM.CORE_IDS.includes(k), k));
+  assert.equal(SM.hiddenIds(st).size, dup.length); st.settings.showStrats = ['seed-up-gc']; st.settings.myStrats = ['seed-mg-hi']; st.settings.hiddenStrats = ['x'];
+  const h = SM.hiddenIds(SM.normalizeState(JSON.parse(JSON.stringify(st)))); assert.ok(h.has('x') && !h.has('seed-up-gc') && !h.has('seed-mg-hi') && h.has('seed-wp-bb10')); assert.equal(h.size, dup.length - 1);
+});
 t('매도 기준 없는 보유 종목: 전략 연결·매도 조건·알림 끔·관심·미국 주식 구분', () => {
   const x = { type: 'holdDays', n: 3 }, cfg = Object.assign(SM.blankCfg(), { exits: { mode: 'OR', conds: [x], expr: { op: 'OR', items: [x] } } }), none = Object.assign(SM.blankCfg(), { exits: { mode: 'OR', conds: [], expr: { op: 'OR', items: [] } } });
   const mk = (name, o, lot) => { const s = Object.assign(SM.newStock({ name, code: name }), o); s.lots = [Object.assign({ id: name, date: '2026-12-01', qty: 5, price: 10 }, lot)]; return s; }, q = { id: 's1', name: '가', cfg };
