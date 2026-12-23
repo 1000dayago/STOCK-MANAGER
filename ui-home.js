@@ -43,7 +43,7 @@
     if (!rows.length) { el.innerHTML = '<p class="muted">시장 지수 자료가 아직 없습니다(자동 수집 뒤 나옵니다).</p>'; return; }
     const up = rows.filter((r) => r.g >= 0).length, verdict = up === rows.length ? ['up', '상승장'] : up === 0 ? ['dn', '하락장'] : ['mix', '혼조'];
     const g = A.regimeInfo ? A.regimeInfo() : null, res = A.todo && A.todo.res, n = res && A.buysLeft ? A.buysLeft(res) : null; /* n = 홈 매수 후보 수(계산 전이면 null) */
-    let exp = g && g.tot ? `시장 필터(120일선)를 쓰는 전략 ${g.tot}개 중 ${g.on}개 가동.` : '';
+    let exp = g && g.tot ? `${g.name} ${g.all}개 중 시장 조건을 쓰는 ${g.tot}개, 그중 ${g.on}개 가동.` : '';
     if (n != null && up < rows.length) exp += n > 0 ? ` 매수 후보 ${n}개는 이런 장에도 신호가 나는 전략에서 나왔으니 비중에 주의하세요.` : ' 매수 후보가 없는 것이 정상입니다.';
     el.innerHTML = `<div class="mkl"><b class="mkverdict ${verdict[0]}">${verdict[1]}</b>${rows.map((r) => `<span class="mkv"><span>${r.n}</span> <b>${fmtN(r.v, 2)}</b> <small class="tag ${r.g >= 0 ? 'hwtu' : 'hwtd'}">120일선 ${r.g >= 0 ? '위' : '아래'} ${r.g >= 0 ? '+' : ''}${(r.g * 100).toFixed(1)}%</small></span>`).join('')}</div><p class="mkexp">${exp} <small class="muted">${fd(rows[0].d)} 종가</small></p>`;
   };

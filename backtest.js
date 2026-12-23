@@ -866,13 +866,13 @@
     const closed = base.positions.filter((p) => !p.open);
     return Object.assign(base, { holdings, sells, buys, closedN: closed.length, wins: closed.filter((p) => p.pnl > 0).length, buysTotal: base.positions.length });
   }
-  // 종목별로 신호를 묶고(겹치는 전략 수가 많은 순) 총 투자 한도·종목당 한도 안에서 수량을 정해 주문표를 만듦
-  // opt: {budget, per, invested, held:Set(코드)}  budget 0이면 한도 없음. 반환 {buys:[{code,name,close,hits,qty,amt,held,cut}], skipped:[{name,reason}], remaining}
+  // 종목별로 신호를 묶고(날짜+종목코드 추첨 순: 겹친 전략 수는 이후 수익과 관계가 없었음) 총 투자 한도·종목당 한도 안에서 수량을 정해 주문표를 만듦
+  // opt: {date, budget, per, invested, held:Set(코드)}  budget 0이면 한도 없음. 반환 {buys:[{code,name,close,hits,qty,amt,held,cut}], skipped:[{name,reason}], remaining}
   function buildOrderSheet(buys, opt) {
     opt = opt || {}; const by = new Map();
     for (const b of buys || []) { if (!by.has(b.code)) by.set(b.code, []); by.get(b.code).push(b); }
     const groups = [...by.values()].map((l) => ({ code: l[0].code, name: l[0].name, close: l[0].close, hits: [...new Set(l.map((x) => x.sname))], sids: [...new Set(l.map((x) => x.sid).filter(Boolean))], qty0: Math.max(...l.map((x) => x.qtyShown)), held: !!(opt.held && opt.held.has(l[0].code)), av: (l.find((x) => x.av) || {}).av || null }))
-      .sort((a, b) => b.hits.length - a.hits.length || (a.name < b.name ? -1 : 1));
+      .map((g) => Object.assign(g, { draw: SM.drawOf ? SM.drawOf(opt.date || '', g.code) : 0 })).sort((a, b) => b.draw - a.draw || (a.code < b.code ? -1 : 1));
     let remaining = opt.budget > 0 ? Math.max(0, opt.budget - (opt.invested || 0)) : Infinity; const out = [], skipped = [];
     for (const g of groups) {
       let qty = g.qty0, cut = '';

@@ -2296,3 +2296,11 @@ body[data-view=home] main .evline.paline { display: flex; }
 .rvcause { display: grid; gap: 8px; margin: 8px 0; } .rvc { display: grid; grid-template-columns: minmax(0, 150px) 1fr 42px; align-items: center; gap: 8px; font-size: 13px; } .rvc .cb i { display: block; height: 14px; min-width: 2px; background: var(--down); border-radius: 0 4px 4px 0; } .rvc .cv { text-align: right; font-weight: 700; }
 .rvsay { margin: 10px 0; padding-left: 18px; font-size: 13.5px; line-height: 1.6; } .rvloss .s1 b { min-width: 0; } .rvlink { margin: 0 0 8px; }
 @media (min-width: 900px) { .pcols .cards.small.rvcards { grid-template-columns: repeat(4, minmax(0, 1fr)); } .rvrow { grid-template-columns: minmax(250px, 1fr) 1fr 350px; align-items: center; gap: 16px; } .rvcause { max-width: 720px; } .rvc { grid-template-columns: 190px 1fr 42px; } .rvcard .slist { display: grid; grid-template-columns: 1fr 1fr; } }
+/* 살 종목이 없는 날 안내 · 매도 기준 없는 보유 알림(v1.214) */
+.waitbox { margin: 8px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); font-size: 14px; line-height: 1.5; }
+.waitbox > b { font-size: 15px; } .waitbox p { margin: 4px 0 0; } .waitbox ul { margin: 8px 0 4px; padding-left: 18px; }
+.nxrow { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0; padding: 10px 14px; min-height: 48px; border: 1px solid var(--line); border-left: 4px solid var(--tone-rose); border-radius: 12px; background: var(--bg); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.nxrow span { min-width: 0; } .nxrow small { display: block; color: var(--muted); font-size: 13px; } .nxrow em { font-style: normal; flex: none; font-size: 14px; }
+.nxlist { max-height: 55vh; overflow: auto; } .nxitem { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.nxitem span { flex: 1; min-width: 0; } .nxitem small { display: block; }
+.coretag { font-weight: 700; color: var(--accent); }

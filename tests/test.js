@@ -377,7 +377,7 @@ t('손해 복기판(tx-dip2): tx-dip에서 시장 조건만 코스피·코스닥
 t('시험용 전략(tx-dip): 눌림 전략 + 영업이익 조건 하나만 다름, 기본 후보에서 빠짐', () => {
   const g = (id) => SM.EXAMPLES.find((e) => e.id === id).mk(), en = (id) => SM.exprLeaves(SM.exprOf(g(id).entries)).filter((x) => x.type !== 'opGrow').map((x) => JSON.stringify(x)).sort(), a = g('nw-dip'), b = g('tx-dip');
   assert.deepEqual(en('tx-dip'), en('nw-dip')); assert.deepEqual(SM.exprLeaves(SM.exprOf(b.exits)), SM.exprLeaves(SM.exprOf(a.exits))); assert.equal(SM.exprLeaves(SM.exprOf(b.entries)).filter((x) => x.type === 'opGrow').length, 1); for (const k of ['qty', 'maxLots', 'minGap', 'maxInvest', 'growth']) assert.equal(b[k], a[k]);
-  assert.deepEqual(SM.TEST_IDS, ['tx-dip', 'tx-dip2']); const st = { strategies: ['nw-dip', 'tx-dip', 'k-bb'].map((id) => ({ id: 'seed-' + id, cfg: g(id) })), settings: {}, stocks: [] }, core = SM.coreStratIds(st); assert(core.has('seed-k-bb') && !core.has('seed-tx-dip'));
+  assert.deepEqual(SM.TEST_IDS, ['tx-dip', 'tx-dip2']); const st = { strategies: ['nw-dip', 'tx-dip', 'k-bb'].map((id) => ({ id: 'seed-' + id, cfg: g(id) })), settings: {}, stocks: [] }, core = SM.coreStratIds(st); assert(core.has('seed-nw-dip') && !core.has('seed-k-bb') && !core.has('seed-tx-dip'));
   assert(SM.EX_OOS['tx-dip'] && SM.EX_FWD['tx-dip'] && SM.EX_ACC['tx-dip']); assert(/시험용/.test(SM.EXAMPLES.find((e) => e.id === 'tx-dip').note));
   assert(require('fs').readFileSync(require('path').join(__dirname, '..', 'ui-bt.js'), 'utf8').includes("case 'opGrow': return"));
 });
@@ -449,14 +449,17 @@ t('날짜별 신호: 매수 조건 평가·보유 상태 조건 제외·과거 �
   const lots = [{ date: '2025-01-02', qty: 2, price: 100 }];
   assert.equal(SM.exitSignalsAt(data, cfg, lots, 7).signals.length, 0); assert.equal(SM.exitSignalsAt(data, cfg, lots, 8).signals.length, 0); assert.equal(SM.exitSignalsAt(data, cfg, lots, 9).signals.length, 1);
 });
-t('오늘 할 일 주문표: 겹침순 정렬, 총 한도·종목당 한도 반영, 소진 시 제외', () => {
+t('오늘 할 일 주문표: 날짜별 추첨 순서(겹친 전략 수·이름과 무관), 총 한도·종목당 한도 반영, 소진 시 제외', () => {
   const b = (code, name, close, sname, q) => ({ code, name, close, sname, qtyShown: q });
   const buys = [b('A', 'A사', 10000, 's1', 30), b('A', 'A사', 10000, 's2', 20), b('B', 'B사', 50000, 's1', 10), b('C', 'C사', 20000, 's3', 10)];
+  const real = SM.drawOf, order = (date) => SM.buildOrderSheet(buys, { date }).buys.map((x) => x.code), want = (date) => ['A', 'B', 'C'].sort((x, y) => real(date, y) - real(date, x)), ds = ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-28'];
+  ds.forEach((d) => assert.deepEqual(order(d), want(d))); assert.ok(new Set(ds.map((d) => order(d).join())).size > 1); // 날마다 순서가 바뀌고 다시 계산해도 같음
+  SM.drawOf = (d, c) => ({ A: 0.9, B: 0.5, C: 0.1 }[c]); /* 아래는 순서를 고정하고 한도만 시험 */
   let r = SM.buildOrderSheet(buys, { budget: 0, per: 0, invested: 0, held: new Set(['B']) });
   assert.deepEqual(r.buys.map((x) => x.code), ['A', 'B', 'C']); assert.equal(r.buys[0].hits.length, 2); assert.equal(r.buys[0].qty, 30); assert.equal(r.remaining, null); assert.equal(r.buys[1].held, true);
   r = SM.buildOrderSheet(buys, { budget: 1000000, per: 200000, invested: 400000, held: new Set() }); // 남은 60만 원, 종목당 20만 원
   assert.equal(r.buys[0].qty, 20); assert.equal(r.buys[0].cut, '종목당 한도'); assert.equal(r.buys[1].qty, 4); assert.equal(r.buys[2].qty, 10); assert.equal(r.remaining, 600000 - 200000 - 200000 - 200000 + 0 === 0 ? 0 : r.remaining);
-  r = SM.buildOrderSheet(buys, { budget: 450000, per: 0, invested: 400000 }); assert.equal(r.buys.length, 1); assert.equal(r.buys[0].qty, 5); assert.equal(r.skipped.length, 2);
+  r = SM.buildOrderSheet(buys, { budget: 450000, per: 0, invested: 400000 }); assert.equal(r.buys.length, 1); assert.equal(r.buys[0].qty, 5); assert.equal(r.skipped.length, 2); SM.drawOf = real;
   { const n = SM.normalizeState({ settings: { candScope: 'all', myStrats: ['a', 3, 'b'], manualPaper: true } }).settings, d = SM.normalizeState({}).settings; // 후보 범위·내 전략·수동 가상 매매가 다시 불러와도 남음(v1.195)
     assert.equal(n.candScope, 'all'); assert.deepEqual(n.myStrats, ['a', 'b']); assert.equal(n.manualPaper, true); assert.equal(d.candScope, 'mine'); assert.equal(d.myStrats, null); assert.equal(d.manualPaper, false); }
   assert.equal(SM.normalizeState({ settings: { todoBudget: '3000000', todoPer: -5 } }).settings.todoBudget, 3000000); assert.equal(SM.normalizeState({}).settings.todoPer, 0);
@@ -537,6 +540,13 @@ t('자동 가상매매 엔진: 신호 다음 날 시가 체결·보유일 매도
   assert.equal(SM.paEndDate(new Map([['x', { d: ['2026-01-01', '2026-01-02'] }], ['y', { d: ['2026-01-01'] }], ['z', { d: ['2026-01-01', '2026-01-02'] }], ['w', { d: ['2026-01-01', '2026-01-02'] }], ['v', { d: ['2026-01-01', '2026-01-02'] }]])), '2026-01-01');
   const N = SM.paNormalize({ accts: [a, { id: 'bad' }] }); assert.equal(N.accts.length, 1);
 });
+t('매도 기준 없는 보유 종목: 전략 연결·매도 조건·알림 끔·관심·미국 주식 구분', () => {
+  const x = { type: 'holdDays', n: 3 }, cfg = Object.assign(SM.blankCfg(), { exits: { mode: 'OR', conds: [x], expr: { op: 'OR', items: [x] } } }), none = Object.assign(SM.blankCfg(), { exits: { mode: 'OR', conds: [], expr: { op: 'OR', items: [] } } });
+  const mk = (name, o, lot) => { const s = Object.assign(SM.newStock({ name, code: name }), o); s.lots = [Object.assign({ id: name, date: '2026-12-01', qty: 5, price: 10 }, lot)]; return s; }, q = { id: 's1', name: '가', cfg };
+  const st = SM.newState(); st.stocks = [mk('없음'), mk('연결', { strats: [q] }), mk('기록일치', { strats: [q] }, { strat: { id: 's1', name: '가' } }), mk('기록다름', { strats: [q] }, { strat: { id: 's9', name: '나' } }), mk('매도조건없음', { strats: [{ id: 's2', name: '다', cfg: none }] }), mk('끔', { noExitOk: true }), mk('관심', { watch: true }), mk('미국', { market: 'US' })];
+  assert.deepEqual(SM.noExitStocks(st).map((s) => [s.name, s.qty]), [['없음', 5], ['기록다름', 5], ['매도조건없음', 5]]);
+  assert.equal(SM.normalizeState(JSON.parse(JSON.stringify(st))).stocks.find((s) => s.name === '끔').noExitOk, true);
+});
 t('2단계 내 신호(myPlan)·알림 본문·서버 계좌 이어받기·서비스 계정 JWT 서명', () => {
   const L = (t, o) => { const x = { type: t }; SM.COND_DEFS[t].params.forEach((q) => { x[q.k] = q.def; }); return Object.assign(x, o || {}); };
   const days = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString().slice(0, 10));
@@ -552,7 +562,7 @@ t('2단계 내 신호(myPlan)·알림 본문·서버 계좌 이어받기·서비
     const c = JSON.parse(JSON.stringify(st)), N0 = require('../tools/notify.js'); c.paperAuto = { accts: [SM.paNew({ sid: 's2', name: '둘째', cfg: cfgOf(3000), start: days[20] })] };
     let p = SM.myPlan(c, univ, { names }); assert.deepEqual([p.scope, p.stratN, p.buys.map((b) => b.strats)], ['mine', 1, [['거래량 전략']]]); assert.ok(/내 전략 1개 기준/.test(N0.messageOf(p)), N0.messageOf(p));
     c.settings.myStrats = ['s2']; p = SM.myPlan(c, univ, { names }); assert.deepEqual([p.scope, p.buys[0].strats], ['mine', ['둘째']]);
-    const e = SM.newState(); e.strategies = SM.EXAMPLES.map((x) => ({ id: 'seed-' + x.id, name: x.name, cfg: x.mk() })); const sc = SM.myStratScope(e); assert.ok(sc.core && sc.ids.size > 3 && ![...sc.ids].some((x) => /mg-|ll-|sw-/.test(x)));
+    const e = SM.newState(); e.strategies = SM.EXAMPLES.map((x) => ({ id: 'seed-' + x.id, name: x.name, cfg: x.mk() })); const sc = SM.myStratScope(e); assert.ok(sc.core && [...sc.ids].sort().join() === 'seed-nw-brk,seed-nw-dip,seed-nw-lead'); e.settings.myStrats = [...sc.ids]; assert.ok(SM.myStratScope(e).core && SM.myStratScope(e).manual); e.settings.myStrats = [...sc.ids, 'seed-k-bb']; assert.ok(!SM.myStratScope(e).core); e.settings.myStrats = null;
     p = SM.myPlan(e, univ, { names }); assert.deepEqual([p.scope, p.stratN], ['core', sc.ids.size]);
   }
   st.settings.candScope = 'all'; // 아래는 ‘전체’ 범위

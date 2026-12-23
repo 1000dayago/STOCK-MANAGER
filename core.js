@@ -84,7 +84,7 @@
       todoGap: Number.isFinite(+o.todoGap) && +o.todoGap >= 0 ? Math.min(30, +o.todoGap) : 3,
       hiddenStrats: Array.isArray(o.hiddenStrats) ? o.hiddenStrats.filter((x) => typeof x === 'string').slice(0, 500) : [], // 설정 › 전략에서 숨긴 전략(지우지 않음)
       candSid: typeof o.candSid === 'string' ? o.candSid.slice(0, 80) : '', // 전략별 후보 카드에서 고른 전략
-      candScope: o.candScope === 'all' ? 'all' : 'mine', // 홈 매수 후보 범위(내 전략·검증 전략 / 전체)
+      candScope: o.candScope === 'all' ? 'all' : 'mine', // 홈 매수 후보 범위(내 전략·핵심 전략 / 전체)
       myStrats: Array.isArray(o.myStrats) ? o.myStrats.filter((x) => typeof x === 'string').slice(0, 200) : null, // 직접 고른 내 전략(null = 자동)
       manualPaper: o.manualPaper === true, // 종목 화면의 수동 가상 매매 보이기
       upColor: o.upColor || d.upColor,
