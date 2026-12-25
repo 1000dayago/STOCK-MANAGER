@@ -128,7 +128,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           ok('배수 1·하락 시 추가 매수 없는 전략에서도 사이클 목록이 나옴', nr > 0 && (await page.$('table.cyc')) !== null, nr);
           if (nr) { await page.click('tr.cycrow'); await page.waitForTimeout(100); ok('사이클 줄을 누르면 세부(매수별 평단·수익)가 펼쳐짐', (await page.$eval('tr.cycdet:not([hidden])', (e) => /평단/.test(e.textContent))) === true); } }
         await page.evaluate(() => { const x = SM.app.getState().strategies.find((q) => q.id === 'seed-k-bb'); x.seedVer = 1; x.cfg.qtyMode = 'shares'; x.cfg.qty = 10; SM.app.render(); });
-        ok('예전 버전의 기본 제공 전략은 열 때 새 버전(금액 단위)으로 갱신됨', await page.evaluate(() => { const x = SM.app.getState().strategies.find((q) => q.id === 'seed-k-bb'); return x.seedVer === 28 && x.cfg.qtyMode === 'amount' && Number(x.cfg.qty) === 500000; }));
+        ok('예전 버전의 기본 제공 전략은 열 때 새 버전(금액 단위)으로 갱신됨', await page.evaluate(() => { const x = SM.app.getState().strategies.find((q) => q.id === 'seed-k-bb'); return x.seedVer === 29 && x.cfg.qtyMode === 'amount' && Number(x.cfg.qty) === 500000; }));
         ok('불러오기 목록은 제목만 보임(예시 접두·‘: 언제 쓰나’ 없음)', names.slice(1).every((x) => !/ : /.test(x) && !/^예시 · /.test(x)), names.slice(0, 3));
         names = await page.evaluate(() => SM.app.getState().strategies.map((q) => q.name));
         ok('저장된 전략에 물타기 기본값과 예시 20가지(재최적화·신규 전략 포함)가 들어 있음', names.some((x) => /^물타기 기본값 : /.test(x)) && names.filter((x) => /^예시 · /.test(x)).every((x) => / : /.test(x)) && names.filter((x) => /^예시 · /.test(x)).length === 43 && names.filter((x) => /^예시 · 스윙 1주/.test(x)).length === 3 && names.some((x) => /합친 고정/.test(x)) && names.filter((x) => /^예시 · 상승장/.test(x)).length === 4 && names.some((x) => /\(마크 미너비니\)/.test(x)) && names.filter((x) => /^예시 · 하락장/.test(x)).length === 2 && names.some((x) => /RSI\(2\)/.test(x)) && names.some((x) => /물타기 · 5% 하락마다/.test(x)) && names.some((x) => /5일 급락 \+ 양봉/.test(x)), names);
@@ -843,6 +843,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
       { // 전략 정렬: 매매법(폴더) 안에서 시험값 기준으로
         await page.evaluate(() => SM.app.handlers.btStratOpen());
         ok('전략 고르기 창에 정렬 칩과 목록이 있고, 각 줄 맨 오른쪽에 연환산 수익률이 강조돼 보임', (await page.$$eval('.spsheet .spsort .chip', (e) => e.length)) >= 6 && (await page.$$eval('.spsheet .spi .spr b', (e) => e.length)) >= 10 && (await page.$eval('.spsheet .spi .spr b', (e) => /^연 [+−]\d+%$/.test(e.textContent.trim()))));
+        ok('전략 고르기: 연 수익률은 계좌 기준이고 최대 낙폭·앞뒤 기간이 보이며, 전략 없이 똑같이 들고 있을 때와 비교됨', await page.evaluate(() => { const B = SM.EX_BOOK, r = document.querySelector('.spsheet .spi[data-id=seed-nw-lead]'), t = r.textContent, n = document.querySelector('.sphold').textContent; return r.querySelector('.spr b').textContent === `연 +${B['nw-lead'][0]}%` && r.querySelector('.spr small').textContent === '계좌 기준' && t.includes(`최대 낙폭 −${-B['nw-lead'][1]}%`) && /2022년까지 연/.test(t) && n.includes(`연 +${B._hold[0]}%`); }));
         await page.click('.spsheet [data-act=btSortSet][data-v=avg]'); await page.waitForTimeout(80);
         ok('정렬 칩을 누르면 창이 닫히지 않고 목록이 다시 정렬됨', (await page.$('.spsheet')) !== null && await page.evaluate(() => SM.app.ui.bt.stratSort === 'avg' && !!document.querySelector('.spsort .chip.on[data-v=avg]')));
         await page.evaluate(() => SM.app.closeModal());

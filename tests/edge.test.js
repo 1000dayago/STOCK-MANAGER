@@ -23,4 +23,12 @@ t('기본으로 숨긴 ‘시장보다 못한 전략’ 목록(SM.LOW_IDS)이 �
   const b = JSON.parse(fs.readFileSync(path.join(R, 'data/edge-base.json'), 'utf8')).strategies, low = Object.keys(b).filter((k) => E.gradeOf(b[k], null).g === 0 && !SM.DUP_OF[k]).sort(); assert.deepEqual([...SM.LOW_IDS].sort(), low); assert.ok(!SM.LOW_IDS.some((k) => SM.CORE_IDS.includes(k)));
   const u = fs.readFileSync(path.join(R, 'ui-paper.js'), 'utf8'), pre = [...u.matchAll(/const PA_(?:PRESET|NEW|MIX) = \[([^\]]+)\]/g)].flatMap((m) => m[1].match(/seed-[\w-]+/g)).map((x) => x.slice(5)); assert.equal(pre.length, 11); assert.deepEqual(pre.filter((k) => E.gradeOf(b[k], null).g < 2), []);
 });
+t('계좌 기준 성적(SM.EX_BOOK)이 모든 기본 전략의 지금 설정과 맞음(안 맞으면 tools/acct.js 로 다시 계산), 앞뒤 기간을 이으면 전체와 같음', () => {
+  const B = SM.EX_BOOK, y = (n) => Math.pow(1 + n / 100, 1), old = SM.EXAMPLES.filter((e) => !B[e.id] || B[e.id][6] !== SM.cfgVer(e.mk())).map((e) => e.id); assert.deepEqual(old, []); assert.equal(B._hold.length, 4);
+  for (const [k, v] of Object.entries(B)) { assert.ok(v.slice(0, 4).every(Number.isInteger) && v[1] < 0 && v[1] > -100, k); if (k !== '_hold') assert.ok(v[4] <= v[0] && v[0] <= v[5], k); const j = (Math.pow(y(v[2]), 5.08 / 9.06) * Math.pow(y(v[3]), 3.98 / 9.06) - 1) * 100; assert.ok(Math.abs(j - v[0]) < 2.5, `${k} ${j}`); }
+});
+t('계좌 곡선 계산: 연 수익률·최대 낙폭·기간 나누기, 똑같이 나눠 들고 있기는 해마다 비중을 다시 맞춤', () => {
+  const C = require('../tools/acct.js'), c = C.curve([['2018-01-02', 120], ['2020-03-02', 60], [C.MID, 150], [C.TO, 300]], 100), yrs = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5 / 365.25; assert.ok(Math.abs(c.dd + 50) < 1e-9); assert.ok(Math.abs(c.all - (Math.pow(3, 1 / yrs(C.FROM, C.TO)) - 1) * 100) < 1e-9); assert.ok(Math.abs(c.b - (Math.pow(2, 1 / yrs(C.MID, C.TO)) - 1) * 100) < 1e-9);
+  const d = ['2017-12-01', '2017-12-28', '2018-01-02', C.TO], h = C.hold(new Map([['A', { d, c: [10, 20, 20, 20] }], ['B', { d, c: [10, 10, 10, 20] }]])); assert.ok(Math.abs(h.all - (Math.pow(1.5 * 1.5, 1 / yrs(C.FROM, C.TO)) - 1) * 100) < 1e-9);
+});
 console.log(ok + ' passed');

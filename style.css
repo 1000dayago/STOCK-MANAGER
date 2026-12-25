@@ -2342,3 +2342,4 @@ body[data-view=home] main .evline.paline { display: flex; }
 .eg:empty { display: none; } .egc { white-space: nowrap; margin-left: 3px; } .palist .egc, .spl .egc { margin-left: 0; margin-right: 3px; } .spl .eg:not(:empty), .palist .eg:not(:empty) { display: block; margin: 2px 0; } .egtab td:first-child { white-space: normal; min-width: 130px; }
 .palist .eg:not(:empty) + br { display: none; }
 .pahid { margin-top: 6px; } .pahid > summary { cursor: pointer; padding: 8px 4px; font-weight: 600; }
+.sphold { color: var(--fg); }
