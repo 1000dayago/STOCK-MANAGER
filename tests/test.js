@@ -540,6 +540,19 @@ t('자동 가상매매 엔진: 신호 다음 날 시가 체결·보유일 매도
   assert.equal(SM.paEndDate(new Map([['x', { d: ['2026-01-01', '2026-01-02'] }], ['y', { d: ['2026-01-01'] }], ['z', { d: ['2026-01-01', '2026-01-02'] }], ['w', { d: ['2026-01-01', '2026-01-02'] }], ['v', { d: ['2026-01-01', '2026-01-02'] }]])), '2026-01-01');
   const N = SM.paNormalize({ accts: [a, { id: 'bad' }] }); assert.equal(N.accts.length, 1);
 });
+t('규칙대로 했다면: 신호 다음 날 시가, 일찍·늦게·규칙대로·신호 전, 분할 익절, 분할 전 가격, 합계', () => {
+  const d = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10)), c = d.map((_, i) => 100 + i), data = { d, c, o: c.map((x) => x + 0.5) }, cfg = (...conds) => ({ entries: { mode: 'AND', conds: [] }, exits: { mode: 'OR', conds } }), L = (id, i, price) => ({ id, date: d[i], price: price || c[i], qty: 10 });
+  const hd = SM.rvRuleExits([L('a', 2), L('b', 5)], data, cfg({ type: 'holdDays', n: 5 })); assert.deepEqual([hd.get('a').date, hd.get('a').px, hd.get('a').open], [d[8], 108.5, false]); assert.equal(hd.get('b').date, d[11]); // 5거래일 채운 날 신호 → 다음 날 시가, 순번마다 따로
+  const av = SM.rvRuleExits([L('a', 0), L('b', 10)], data, cfg({ type: 'avgPct', dir: 'up', pct: 8.5 })); assert.equal(av.get('a').date, d[10]); assert.equal(av.get('b').date, d[21]); // a가 +8.5%로 먼저 팔린 다음에는 b만의 평단
+  const op = SM.rvRuleExits([L('a', 2)], data, cfg({ type: 'tp', pct: 90 })).get('a'); assert.ok(op.open); assert.equal(op.px, c[29]);
+  const pt = SM.rvRuleExits([L('a', 0)], data, cfg({ type: 'tpPart', pct: 9.5, part: 50 }, { type: 'tp', pct: 19.5 })).get('a'); approx(pt.px, 0.5 * 111.5 + 0.5 * 121.5, 1e-9); assert.equal(pt.date, d[21]);
+  const sp = SM.rvRuleExits([L('a', 2, 5100)], data, cfg({ type: 'holdDays', n: 5 })).get('a'); assert.equal(sp.near, false); assert.equal(sp.px, 108.5); assert.equal(SM.rvRuleExits([{ id: 'z', date: '2024-01-01', price: 1, qty: 1 }], data, cfg({ type: 'holdDays', n: 5 })).get('z').err, 'data');
+  const T = (j, sp0) => ({ sell: d[j], sp: sp0 || c[j], cost: 1000, pnl: 0 }), A0 = hd.get('a'), e = SM.rvRuleCmp(T(5), A0, data), l = SM.rvRuleCmp(T(20), A0, data), s = SM.rvRuleCmp(T(7), A0, data); assert.deepEqual([e.k, l.k, s.k, s.diff], ['early', 'late', 'same', 0]); approx(e.diff, 1000 * (108.5 / 105 - 1), 1e-9); assert.ok(l.diff < 0);
+  assert.equal(SM.rvRuleCmp(T(5), op, data).k, 'early'); assert.equal(SM.rvRuleCmp({ sell: '2025-03-01', cost: 1, pnl: 0 }, A0, data).k, 'none');
+  const R = SM.rvRuleSum([[T(5), e], [T(20), l], [T(7), s], [T(7), { k: 'none', err: 'sid' }]].map(([t, x]) => ({ t, c: x }))); assert.deepEqual([R.n, R.early.n, R.late.n, R.same.n, R.none.sid], [3, 1, 1, 1, 1]); approx(R.rule, e.diff + l.diff, 1e-9);
+  assert.equal(SM.rvRuleHasExit(cfg()), false); assert.equal(SM.rvRuleHasExit(cfg({ type: 'tp', pct: 5 })), true);
+  const stt = { cfgVers: { v1: { cfg: { a: 1 } } }, strategies: [{ id: 'x', cfg: { a: 3 } }] }; assert.deepEqual([SM.rvRuleCfg(stt, { strats: [{ id: 'x', cfg: { a: 2 } }] }, { strat: { id: 'x', ver: 'v1' } }).cfg.a, SM.rvRuleCfg(stt, { strats: [{ id: 'x', cfg: { a: 2 } }] }, { strat: { id: 'x' } }).cfg.a, SM.rvRuleCfg(stt, {}, { strat: { id: 'x' } }).cfg.a, SM.rvRuleCfg(stt, {}, {})], [1, 2, 3, null]); // 살 때 기록된 설정이 먼저
+});
 t('자금 자동 배분: 총 자산 ÷ 칸, 손익 따라 변함, 보유·빈 칸·현금·비싼 주식·이미 산 후보', () => {
   const st = SM.newState(), k = SM.newStock({ name: '보유', code: 'H' }); SM.addLot(k, { date: '2026-12-01', qty: 10, price: 50000, fee: 0 }, st.settings); SM.setPrice(k, 60000); st.stocks.push(k);
   assert.ok(SM.allocSet(st, 100000, 20).err); assert.equal(SM.allocOf(st), null); assert.ok(SM.allocSet(st, 10000000, 20, '2026-12-25').ok);

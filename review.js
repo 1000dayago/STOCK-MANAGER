@@ -18,7 +18,7 @@
       for (const l of st.lots || []) {
         const g = by.get(l.id); if (!g || SM.lotRem(st, l) > 0) continue;
         const m = SM.lotMain(l);
-        trades.push({ code: String(st.code || ''), name: st.name, market: st.market, stId: st.id, no: l.no, sid: m ? m.id || m.name : '', strat: m ? m.name : '', buy: l.date, sell: g.sell, bp: l.price, sp: g.qty > 0 ? g.amt / g.qty : null, pnl: g.pnl, cost: g.cost, ret: g.cost > 0 ? g.pnl / g.cost : 0, days: days(l.date, g.sell), why: g.why });
+        trades.push({ code: String(st.code || ''), name: st.name, market: st.market, stId: st.id, no: l.no, lot: l.id, sid: m ? m.id || m.name : '', strat: m ? m.name : '', buy: l.date, sell: g.sell, bp: l.price, sp: g.qty > 0 ? g.amt / g.qty : null, pnl: g.pnl, cost: g.cost, ret: g.cost > 0 ? g.pnl / g.cost : 0, days: days(l.date, g.sell), why: g.why });
       }
     }
     return { trades, sales };
@@ -72,12 +72,55 @@
     if (idx && idx.d && idx.d.length) { const p = at(idx.d, t.buy), q = at(idx.d, t.sell); if (p >= 0 && q >= p && idx.c[p] > 0) out.mkt = idx.c[q] / idx.c[p] - 1; }
     return out;
   }
+  /* ---- 규칙대로 했다면(내 매매만) ----
+     산 날과 산 값은 그대로 두고, 그 전략의 매도 조건을 날마다 종가로 확인(앱의 매도 알림과 같은 exitSignalsAt) → 신호 다음 거래일 시가에 판 것으로 계산.
+     매도 조건은 살 때 기록된 버전 → 종목에 붙인 전략 → 지금 전략 순으로 찾음 */
+  function rvRuleCfg(state, st, lot) {
+    const m = SM.lotMain(lot); if (!m) return null; const v = m.ver && state.cfgVers && state.cfgVers[m.ver]; if (v && v.cfg) return { cfg: v.cfg, src: 'ver' };
+    const q = (st.strats || []).find((x) => x.id === m.id && x.cfg) || (state.strategies || []).find((x) => m.id && x.id === m.id && x.cfg); return q ? { cfg: q.cfg, src: 'now' } : null;
+  }
+  const hasExit = (cfg) => SM.exprLeaves(SM.exprOf(cfg.exits)).some((x) => SM.COND_DEFS[x.type] && SM.COND_DEFS[x.type].use !== 'entry');
+  // lots: 같은 종목·같은 전략으로 산 순번 [{id,date,price,qty}] → Map(id → {date, px, why, open, near}) 또는 {err}
+  function rvRuleExits(lots, data, cfg) {
+    const out = new Map(); if (!data || !data.d || !data.d.length) { lots.forEach((l) => out.set(l.id, { err: 'data' })); return out; }
+    const n = data.d.length, live = [];
+    for (const l of lots) {
+      const i = at(data.d, l.date); if (i < 0 || data.d[i] !== l.date) { out.set(l.id, { err: 'data' }); continue; }
+      const near = l.price > 0 && Math.abs(Math.log(l.price / data.c[i])) < 0.35; /* 분할 전 가격으로 적힌 기록은 일봉 종가로 */
+      live.push({ id: l.id, i, near, left: 1, sum: 0, parts: new Set(), l: { date: l.date, price: near ? l.price : data.c[i], qty: l.qty } });
+    }
+    if (!live.length) return out;
+    for (let k = Math.min(...live.map((x) => x.i)) + 1; k < n && live.some((x) => x.left > 0); k++) {
+      const on = live.filter((x) => x.left > 0 && x.i < k); if (!on.length) continue;
+      let r = null; try { r = SM.exitSignalsAt(data, cfg, on.map((x) => x.l), k); } catch (e) { r = null; } if (!r || !r.signals.length) continue;
+      const e = k + 1 < n ? k + 1 : k, px = k + 1 < n ? (data.o && data.o[e] > 0 ? data.o[e] : data.c[e]) : data.c[k];
+      for (const x of on) {
+        const hit = r.signals.filter((g) => g.lots === 'all' || g.lots.includes(x.l.date)), full = hit.find((g) => g.why !== '분할 익절'); let q = full ? x.left : 0;
+        if (!full) for (const g of hit) { if (x.parts.has(g.text)) continue; x.parts.add(g.text); const m = /— ([\d.]+)%만/.exec(g.text); q += Math.min(x.left - q, (x.left - q) * (m ? Number(m[1]) / 100 : 0.5)); }
+        if (!(q > 0)) continue; x.sum += q * px; x.left = x.left - q < 1e-6 ? 0 : x.left - q; if (!x.left) { x.date = data.d[e]; x.e = e; x.why = full ? full.why : '분할 익절'; }
+      }
+    }
+    for (const x of live) out.set(x.id, x.left > 0 ? { open: true, date: data.d[n - 1], e: n - 1, px: x.sum + x.left * data.c[n - 1], why: '', near: x.near } : { open: false, date: x.date, e: x.e, px: x.sum, why: x.why, near: x.near });
+    return out;
+  }
+  /* 실제 매도와 비교: diff = 규칙대로였을 때 손익 − 실제 손익(받은 돈에 가격 비율을 곱하므로 수수료·세금·환율이 같은 비율로 반영) */
+  function rvRuleCmp(t, x, data) {
+    if (!x || x.err) return { k: 'none', err: (x && x.err) || 'data' }; const j = at(data.d, t.sell), a = x.near && t.sp > 0 ? t.sp : data.c[j]; if (j < 0 || !(a > 0)) return { k: 'none', err: 'data' };
+    if (data.d[data.d.length - 1] < t.sell) return { k: 'none', err: 'data' };
+    const k = x.open || x.e > j + 1 ? (x.open && x.e <= j + 1 ? 'same' : 'early') : x.e < j - 1 ? 'late' : 'same', diff = k === 'same' ? 0 : (t.cost + t.pnl) * (x.px / a - 1);
+    return { k, open: x.open, date: x.date, why: x.why, diff, pnl: t.pnl + diff, ret: t.cost > 0 ? (t.pnl + diff) / t.cost : 0, gap: x.e - j };
+  }
+  function rvRuleSum(rows) {
+    const ok = rows.filter((r) => r.c && r.c.k !== 'none'), g = (k) => { const l = ok.filter((r) => r.c.k === k); return { k, n: l.length, plus: l.reduce((a, r) => a + Math.max(0, r.c.diff), 0), minus: l.reduce((a, r) => a - Math.min(0, r.c.diff), 0), up: l.filter((r) => r.c.diff > 0).length }; };
+    const act = ok.reduce((a, r) => a + r.t.pnl, 0), diff = ok.reduce((a, r) => a + r.c.diff, 0), none = {}; rows.forEach((r) => { if (r.c && r.c.k === 'none') none[r.c.err] = (none[r.c.err] || 0) + 1; });
+    return { n: ok.length, act, rule: act + diff, diff, early: g('early'), late: g('late'), same: g('same'), open: ok.filter((r) => r.c.open && r.c.k !== 'same').length, none };
+  }
   // 손해 원인 합계: causes = Map(매매 → rvCause 결과)
   function rvCauseSum(losers, causes) {
     const total = losers.reduce((a, t) => a - t.pnl, 0), g = (k) => losers.filter((t) => (causes.get(t) || { k: 'none' }).k === k), c = (t) => causes.get(t) || {};
     return { total, n: losers.length, rows: CAUSES.map(([k, name, tip]) => { const l = g(k), s = l.reduce((a, t) => a - t.pnl, 0); return { k, name, tip, n: l.length, sum: s, share: total > 0 ? s / total : 0 }; }).filter((r) => r.n),
       mkt: losers.filter((t) => c(t).mkt <= -0.03).length, rebound: losers.filter((t) => c(t).afterHi >= 0.1).length, seen: losers.filter((t) => c(t).aft >= 20).length };
   }
-  Object.assign(SM, { rvReal, rvPaper, rvAgg: agg, rvByStrat, rvCurve, rvCause, rvCauseSum, RV_CAUSES: CAUSES, RV_FEW: FEW, RV_OK: OK });
+  Object.assign(SM, { rvReal, rvPaper, rvAgg: agg, rvByStrat, rvCurve, rvCause, rvCauseSum, rvRuleCfg, rvRuleHasExit: hasExit, rvRuleExits, rvRuleCmp, rvRuleSum, RV_CAUSES: CAUSES, RV_FEW: FEW, RV_OK: OK });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof self !== 'undefined' ? self : globalThis);

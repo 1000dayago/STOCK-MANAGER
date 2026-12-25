@@ -10,7 +10,7 @@
   const cl = (v) => (v > 0 ? 'gain' : v < 0 ? 'loss' : '');
   const fd = (d) => String(d || '').slice(2).replace(/-/g, '.');
   const nick = (n) => String(n || '').replace(/ : .*$/, '').replace(/^예시 · /, '').split(' → ')[0].split(' — ')[0].replace(/\s*\(.*$/, '').trim(); /* 짧은 이름(칸이 좁으면 CSS가 …로 줄임) */
-  const rv = (A.rv = { src: '', per: 'all', sid: '*', more: 0 }), causeOf = new Map(); let seq = 0;
+  const rv = (A.rv = { src: '', per: 'all', sid: '*', more: 0, rmore: 0 }), causeOf = new Map(), ruleOf = new Map(); let seq = 0;
   const keyOf = (t) => [t.code, t.no, t.buy, t.sell, t.sid, Math.round(t.pnl)].join('|');
 
   const real = () => SM.rvReal(A.getState()), paper = () => SM.rvPaper(A.paAccts ? A.paAccts() : [], A.paDupKey);
@@ -77,6 +77,51 @@
       ${c && c.k !== 'none' ? `<div class="s2"><span class="chip neu">${nm.get(c.k)}</span><span class="chip off">최고 ${pc(c.peak)}</span>${c.mkt != null ? `<span class="chip off">같은 기간 코스피 ${pc(c.mkt)}</span>` : ''}${c.after != null ? `<span class="chip off">판 뒤 ${c.aft}거래일 ${pc(c.after)}</span>` : ''}</div>` : ''}</div>`; }).join('')}</div>${L.length > N ? '<button type="button" class="btn sm" data-act="rvMore">10건 더 보기</button>' : ''}`;
     return h;
   }
+  /* ---- 규칙대로 했다면(내 매매만): 산 것은 그대로, 파는 것만 전략의 매도 조건대로 ---- */
+  // 같은 종목·같은 전략·같은 설정으로 산 순번을 한 묶음으로(평단 조건이 있어서) → 매매마다 {cfg, src, lots, key}
+  function ruleCtx(list) {
+    const S = A.getState(), m = new Map(); for (const t of list) {
+      const st = S.stocks.find((x) => x.id === t.stId), lot = st && st.lots.find((l) => l.id === t.lot), q = lot && SM.rvRuleCfg(S, st, lot);
+      if (!q) { m.set(t, { err: t.sid ? 'cfg' : 'sid' }); continue; } if (!SM.rvRuleHasExit(q.cfg)) { m.set(t, { err: 'exit' }); continue; }
+      const v = SM.cfgVer(q.cfg), lots = st.lots.filter((l) => { const w = SM.lotMain(l), z = w && w.id === t.sid ? SM.rvRuleCfg(S, st, l) : null; return z && SM.cfgVer(z.cfg) === v; }).map((l) => ({ id: l.id, date: l.date, price: l.price, qty: l.qty }));
+      const g = [t.stId, v, new Date().toDateString(), lots.map((l) => l.date + l.price + 'x' + l.qty).join()].join('|'); m.set(t, { cfg: q.cfg, src: q.src, st, lots, g, key: g + '#' + keyOf(t) });
+    } return m;
+  }
+  const big = (v) => (Math.abs(v) >= 1e7 ? (v > 0 ? '+' : '') + man(v) : sw(v)); /* 좁은 칸에서 줄이 바뀌지 않게 */
+  const NONE = { sid: '전략 미기록', cfg: '전략 설정이 남아 있지 않음', exit: '매도 조건이 없는 전략', data: '일봉 자료 없음' };
+  function ruleHtml(list, src) {
+    if (src !== 'real') return '';
+    const ctx = ruleCtx(list), rows = list.map((t) => { const c = ctx.get(t); return { t, c: c.err ? { k: 'none', err: c.err } : ruleOf.get(c.key) || null, src: c.src }; }), wait = rows.filter((r) => !r.c).length;
+    const head = `<div id="rvRule"><h3 class="rvh">규칙대로 했다면 ${A.help('【계산】\n산 날과 산 값은 그대로 두고, 파는 것만 그 전략의 매도 조건대로 했다고 봅니다. 날마다 종가로 확인해서 신호가 나오면 다음 거래일 시가에 판 것으로 계산합니다. 앱의 매도 알림과 같은 계산입니다.\n\n【구분】\n일찍 팜: 매도 신호 전에 판 매매\n늦게 팜: 신호보다 2거래일 넘게 늦게 판 매매\n규칙대로: 신호와 하루 차이 이내. 차이를 0으로 봅니다.\n\n아직 매도 신호가 없는 매매는 최근 종가로 계산하므로 앞으로 값이 바뀝니다.\n\n【한계】\n일찍 팔고 그 돈으로 산 다른 종목의 손익은 넣지 않았습니다. 살 때의 설정이 기록되지 않은 매매는 지금 설정으로 계산합니다.')}</h3>`;
+    if (wait) return head + `<p class="muted">일봉으로 매도 규칙을 확인하는 중… ${rows.length - wait}/${rows.length}건</p></div>`;
+    const R = SM.rvRuleSum(rows), ex = Object.entries(R.none).map(([k, n]) => `${NONE[k]} ${n}건`).join(' · ');
+    if (!R.n) return head + `<p class="muted">비교할 수 있는 매매가 없습니다${ex ? `(${ex})` : ''}. 살 때 전략을 골라 두면 여기서 비교합니다.</p></div>`;
+    const mx = Math.max(1, ...[R.early, R.late].map((g) => Math.max(g.plus, g.minus)));
+    const bar = (nm, g, p, m) => (g.n ? `<div class="rvrow rvstat"><span class="rvn"><b class="nm">${nm} <small class="muted">${g.n}건</small></b><span class="net ${cl(g.plus - g.minus)}">${sw(g.plus - g.minus)}</span></span><span class="rvb"><span class="hl"><i style="width:${(g.minus / mx * 100).toFixed(1)}%"></i></span><span class="hr"><i style="width:${(g.plus / mx * 100).toFixed(1)}%"></i></span></span><span class="rvm"><span>${m} <b>${man(g.minus)}</b> · ${g.n - g.up}건</span><span>${p} <b>${man(g.plus)}</b> · ${g.up}건</span></span></div>` : '');
+    let h = head + `<div class="cards small rvcards rv3"><div class="stat"><span>실제 손익</span><b class="${cl(R.act)}">${big(R.act)}</b><small>비교한 ${R.n}건</small></div><div class="stat"><span>규칙대로</span><b class="${cl(R.rule)}">${big(R.rule)}</b><small>${R.open ? `${R.open}건은 아직 신호 없음` : '신호까지 계산'}</small></div><div class="stat"><span>차이</span><b class="${cl(R.diff)}">${big(R.diff)}</b><small>${R.diff > 0 ? '규칙이 나음' : R.diff < 0 ? '실제가 나음' : '같음'}</small></div></div>`;
+    if (R.early.n + R.late.n) h += `<div class="rvleg" aria-hidden="true"><span><i class="l"></i>규칙이 더 나빴을 돈</span><span><i class="g"></i>규칙이 더 벌었을 돈</span></div><div class="rvrows">${bar('일찍 판 매매', R.early, '놓친 돈', '피한 손해')}${bar('늦게 판 매매', R.late, '더 잃은 돈', '더 번 돈')}</div>`;
+    h += `<p class="muted rvnote">규칙대로 판 매매 ${R.same.n}건${ex ? ` · 비교에서 뺀 매매: ${ex}` : ''}</p>`;
+    const say = []; if (R.n < SM.RV_FEW) say.push(`아직 ${R.n}건이라 운일 수 있습니다. ${SM.RV_FEW}건이 넘을 때까지는 참고만 하세요.`); else { const top = R.early.plus - R.early.minus >= R.late.plus - R.late.minus ? ['early', R.early] : ['late', R.late]; if (R.diff > 0 && top[1].plus > top[1].minus) say.push(top[0] === 'early' ? '<b>매도 신호 전에 일찍 판 것</b>이 가장 큰 차이를 냈습니다.' : '<b>매도 신호가 난 뒤 늦게 판 것</b>이 가장 큰 차이를 냈습니다.'); else if (R.diff < 0) say.push('지금까지는 직접 판단해서 판 쪽이 규칙보다 나았습니다. 몇 건의 큰 차이 때문인지 아래에서 확인하세요.'); }
+    { const D = rows.filter((r) => r.c.k !== 'none' && r.c.diff), tot = D.reduce((a, r) => a + Math.abs(r.c.diff), 0), b = D.slice().sort((x, y) => Math.abs(y.c.diff) - Math.abs(x.c.diff))[0]; if (D.length > 2 && Math.abs(b.c.diff) > tot * 0.4) say.push(`차이의 ${Math.round(Math.abs(b.c.diff) / tot * 100)}%가 <b>${esc(b.t.name)}</b> 한 건에서 나왔습니다.`); }
+    if (rows.some((r) => r.c.k !== 'none' && r.src === 'now')) say.push(`${rows.filter((r) => r.c.k !== 'none' && r.src === 'now').length}건은 살 때의 설정이 기록되지 않아 지금 설정으로 계산했습니다.`);
+    if (say.length) h += `<ul class="rvsay">${say.map((x) => `<li>${x}</li>`).join('')}</ul>`;
+    const L = rows.filter((r) => r.c.k === 'early' || r.c.k === 'late').sort((a, b) => Math.abs(b.c.diff) - Math.abs(a.c.diff)), N = 5 + rv.rmore * 10;
+    if (L.length) h += `<h4>차이 큰 매매 <small class="muted">${Math.min(N, L.length)} / ${L.length}건</small></h4><div class="slist">${L.slice(0, N).map(({ t, c }) => `<div class="sitem rvloss"><div class="s1"><b>${esc(t.name)}${t.no ? ` <small class="muted">${t.no}번</small>` : ''}</b><span class="amt ${c.diff > 0 ? 'upc' : 'downc'}">${sw(c.diff)}</span></div>
+      <div class="s3">${fd(t.buy)} 매수 · ${esc(nick(t.strat))}</div>
+      <div class="s2"><span class="chip neu">${c.k === 'early' ? '일찍 팜' : '늦게 팜'}</span><span class="chip off">실제 ${fd(t.sell)} ${pc(t.ret)}</span><span class="chip off">${c.open ? `아직 신호 없음 · ${fd(c.date)} 종가` : `규칙 ${fd(c.date)}`} ${pc(c.ret)}</span>${c.why ? `<span class="chip off">${esc(c.why)}</span>` : ''}</div></div>`).join('')}</div>${L.length > N ? '<button type="button" class="btn sm" data-act="rvRuleMore">10건 더 보기</button>' : ''}`;
+    return h + '</div>';
+  }
+  const paintRule = () => { const el = document.getElementById('rvRule'); if (!el) return; const P = pick(), T = listOf(P.trades); el.outerHTML = ruleHtml(T, P.src); const n = document.getElementById('rvRule'); if (n && A.uiPolish) A.uiPolish(n); };
+  async function fillRules(list, my) {
+    const ctx = ruleCtx(list), by = new Map(); for (const t of list) { const c = ctx.get(t); if (c.err || ruleOf.has(c.key)) continue; if (!by.has(c.g)) by.set(c.g, []); by.get(c.g).push([t, c]); } if (!by.size) return;
+    try { await A.btMarketLoad(); } catch (e) { /* 지수가 없으면 시장 조건은 신호 없음으로 */ }
+    let at0 = Date.now(); for (const l of by.values()) {
+      const c = l[0][1]; let ds = null; try { ds = await A.stockDataset(c.st); } catch (e) { ds = null; } if (my !== seq) return;
+      const data = ds && ds.data, x = SM.rvRuleExits(c.lots, data, c.cfg); for (const [t, k] of l) ruleOf.set(k.key, SM.rvRuleCmp(t, x.get(t.lot), data));
+      if (Date.now() - at0 > 400) { paintRule(); await new Promise((r) => setTimeout(r, 0)); at0 = Date.now(); if (my !== seq) return; }
+    }
+    if (my === seq) paintRule();
+  }
   async function fillCauses(list, my) {
     const L = list.filter((t) => t.pnl < 0 && !causeOf.has(keyOf(t))); if (!L.length) return;
     try { await A.btMarketLoad(); } catch (e) { /* 지수가 없으면 시장 비교만 빠짐 */ }
@@ -100,16 +145,17 @@
     h += `<div class="cards small rvcards"><div class="stat"><span>끝난 매매</span><b>${a.n}건</b><small>평균 ${Math.round(a.avgDays)}일 보유</small></div><div class="stat"><span>승률</span><b>${Math.round(a.winRate * 100)}%</b><small>이익 ${a.wins} · 손해 ${a.n - a.wins}</small></div><div class="stat"><span>건당 평균</span><b class="${cl(a.avgRet)}">${pc(a.avgRet)}</b><small>${sw(a.avgPnl)}</small></div><div class="stat"><span>벌 때 / 잃을 때</span><b>${man(a.avgWin)} / ${man(a.avgLoss)}</b><small>손익비 ${a.pf == null ? '-' : a.pf === Infinity ? '손해 없음' : a.pf.toFixed(2)}</small></div></div>`;
     if (rv.sid !== '*') h += `<p class="rvfil"><span class="chip on">${esc(nick((rows.find((r) => r.sid === rv.sid) || {}).name || ''))}</span> 만 보는 중 <button type="button" class="btn sm" data-act="rvStrat" data-v="*">전체 보기</button></p>`;
     const C = SM.rvCurve(rv.sid === '*' ? P.sales : T.map((t) => ({ d: t.sell, pnl: t.pnl })));
-    h += `<h3 class="rvh">누적 실현손익</h3>${curveSvg(C)}<h3 class="rvh">전략별 번 돈 · 잃은 돈 <small class="muted">누르면 그 전략만</small></h3>${stratBars(rows)}${rows.every((r) => !r.rank) ? `<p class="hint keep">순위는 ${SM.RV_FEW}건 넘게 쌓인 전략이 두 개 이상일 때부터 매깁니다.</p>` : ''}<h3 class="rvh">손해 복기</h3>${lossHtml(T)}`;
+    h += `<h3 class="rvh">누적 실현손익</h3>${curveSvg(C)}<h3 class="rvh">전략별 번 돈 · 잃은 돈 <small class="muted">누르면 그 전략만</small></h3>${stratBars(rows)}${rows.every((r) => !r.rank) ? `<p class="hint keep">순위는 ${SM.RV_FEW}건 넘게 쌓인 전략이 두 개 이상일 때부터 매깁니다.</p>` : ''}${ruleHtml(T, P.src)}<h3 class="rvh">손해 복기</h3>${lossHtml(T)}`;
     return h;
   }
   function paint() { const el = document.getElementById('rvCard'); if (!el) return; el.innerHTML = body(); bindCurve(); if (A.uiPolish) A.uiPolish(el); }
-  function go() { paint(); const el = document.getElementById('rvCard'); if (el) fillCauses(listOf(pick().trades), ++seq); }
+  function go() { paint(); const el = document.getElementById('rvCard'); if (!el) return; const P = pick(), T = listOf(P.trades), my = ++seq; (async () => { await fillCauses(T, my); if (P.src === 'real' && my === seq) await fillRules(T, my); })(); }
   A.reviewHtml = () => '<section class="card rvcard" id="rvCard" data-tone="indigo"></section>';
   A.reviewGo = go;
-  H.rvSrc = (el) => { rv.src = el.dataset.v; rv.sid = '*'; rv.more = 0; go(); };
-  H.rvPer = (el) => { rv.per = el.dataset.v; rv.more = 0; go(); };
-  H.rvStrat = (el) => { rv.sid = rv.sid === el.dataset.v ? '*' : el.dataset.v; rv.more = 0; go(); };
+  H.rvSrc = (el) => { rv.src = el.dataset.v; rv.sid = '*'; rv.more = rv.rmore = 0; go(); };
+  H.rvPer = (el) => { rv.per = el.dataset.v; rv.more = rv.rmore = 0; go(); };
+  H.rvStrat = (el) => { rv.sid = rv.sid === el.dataset.v ? '*' : el.dataset.v; rv.more = rv.rmore = 0; go(); };
+  H.rvRuleMore = () => { rv.rmore++; paintRule(); };
   H.rvMore = () => { rv.more++; paint(); };
   H.goReview = () => { rv.src = 'real'; rv.sid = '*'; A.pnlGo('strat'); };
 })();
