@@ -27,7 +27,7 @@
   const ST = { sent: ['neu', '주문 들어감'], filled: ['up', '체결'], partial: ['warnc', '일부 체결'], cancel: ['off', '취소·거부'], error: ['down', '실패'], skip: ['off', '승인 안 됨'] };
   function formHtml(c) {
     const S = A.getState(), svs = (S.strategies || []).filter((x) => x.cfg && x.folder !== SM.CAUTION_FOLDER && (x.cfg.market || 'KR') === 'KR'), on = new Set((c.strats || []).map((x) => x.sid));
-    const paSids = new Set((A.paAccts ? A.paAccts() : []).map((a) => a.sid));
+    const paSids = new Set((A.paAccts ? A.paAccts() : []).flatMap((a) => (a.mix ? a.mix.map((m) => m.sid) : [a.sid])));
     return `<form id="botForm" class="botform">
       <p><b>방식</b> <label class="chk"><input type="radio" name="mode" value="approve" ${c.mode !== 'auto' ? 'checked' : ''}> 승인형 <small class="muted">(저녁 계획 → 내가 승인한 주문만 아침에 실행)</small></label> <label class="chk"><input type="radio" name="mode" value="auto" ${c.mode === 'auto' ? 'checked' : ''}> 완전 자동</label></p>
       <p><b>전략</b> <small class="muted">최대 2개 · 켤 때의 설정을 고정(나중에 전략을 고쳐도 자동 주문은 그대로)</small></p>

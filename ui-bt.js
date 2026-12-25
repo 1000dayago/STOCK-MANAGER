@@ -1665,7 +1665,7 @@
     candScope: (el) => { const S = A.getState(); S.settings.candScope = el.dataset.v === 'all' ? 'all' : 'mine'; A.save(); A.fillTodo(false); },
     myStratPick: () => {
       const S = A.getState(), my = A.myStrats(), auto = (() => { const man = S.settings.myStrats; S.settings.myStrats = null; const x = A.myStrats(); S.settings.myStrats = man; return x.ids; })();
-      const pa = new Set((A.paAccts ? A.paAccts() : []).map((a) => a && a.sid)), core = A.coreStrats();
+      const pa = new Set((A.paAccts ? A.paAccts() : []).flatMap((a) => (a.mix ? a.mix.map((m) => m.sid) : [a.sid]))), core = A.coreStrats();
       const list = strategies().filter((q) => okStrat(q) && !isHidden(q)).sort((a, b) => (my.ids.has(b.id) - my.ids.has(a.id)) || (core.has(b.id) - core.has(a.id)) || (auto.has(b.id) - auto.has(a.id)));
       A.openModal(`<h3>내 전략 고르기 <small class="muted">홈 배지·매수 후보 기준</small></h3><p class="hint keep">지금: ${my.manual ? '직접 고른 목록' : my.core ? '핵심 전략(내 전략이 아직 없음)' : '자동(내 종목 연결·매수 기록)'}. ‘자동’은 자동으로 잡히는 전략, ‘가상 계좌’는 시험 중이라 직접 체크해야 후보에 들어가는 전략입니다. ‘핵심’ 3개가 기본 추천이고 나머지는 참고용입니다.</p>
         <div class="stratlist palist mspick">${list.map((q) => `<label class="chk"><input type="checkbox" name="myStrat" value="${esc(q.id)}" ${my.ids.has(q.id) ? 'checked' : ''}> <span>${esc(shortName(q))}${core.has(q.id) ? ' <small class="coretag">핵심</small>' : ''}${!my.core && auto.has(q.id) ? ' <small class="muted">자동</small>' : ''}${pa.has(q.id) ? ' <small class="muted">가상 계좌</small>' : ''}</span></label>`).join('') || '<p class="muted">저장된 전략이 없습니다.</p>'}</div>

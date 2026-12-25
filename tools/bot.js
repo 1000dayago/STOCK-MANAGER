@@ -76,7 +76,7 @@ function makePlan(bot, ctl, univ, names, cash, settings, at, equity) {
   const D = SM.paSettled(univ, at), orders = [], miss = [], cuts = []; if (!D) return { date: '', orders, miss, cuts };
   const rates = SM.ratesOf(Object.assign(SM.DEFAULT_SETTINGS(), settings || {}), 'KR') || { buyFee: 0.015 }, slots = slotsOf(ctl), d2 = Math.max(0, n0(cash, 0));
   for (const code of Object.keys(bot.pos)) { const d = univ.get(code); if (!d || idxAt(d, D) < 0) miss.push(code); }
-  const strats = ctl.strats.map((s) => ({ sid: s.sid, cfg: s.cfg })), acct = { cfg: strats[0] && strats[0].cfg, pos: bot.pos, slots, per: Math.max(0, n0(ctl.per, 0)), slip: SLIP, rule: 2, cash: d2 };
+  const strats = ctl.strats.map((s) => ({ sid: s.sid, cfg: s.cfg })), acct = { cfg: strats[0] && strats[0].cfg, pos: bot.pos, slots, per: Math.max(0, n0(ctl.per, 0)), slip: SLIP, rule: 3, cash: d2 };
   if (slots) acct.cash = Math.max(0, n0(equity, d2) - SM.valueOn(acct, univ, D));
   const pl = SM.paPlan(acct, univ, D, Object.assign(SM.DEFAULT_SETTINGS(), settings || {}), { names, strats });
   let budget = d2, dayAmt = 0; const maxO = Math.max(0, Math.floor(n0(ctl.maxOrders, 5))), maxAmt = Math.max(0, n0(ctl.maxDayAmt, 0)), cap = Math.max(0, n0(ctl.buyCap, 3));

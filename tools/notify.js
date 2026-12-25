@@ -98,14 +98,14 @@ function runOnce(state, prev, univ, names, opt) {
   // 예전 방식(본 자료 안 paperAuto) 계좌는 아직 옮겨지지 않았을 때만 예전처럼 server 문서의 paper에 남김
   const prevPaper = prev.paper || {}, paper = {}, sums = [], paOut = [], fresh = SM.paNormalize({ accts: opt.paper || [] }).accts, freshIds = new Set(fresh.map((a) => a.id)), gone = opt.paperIds || new Set();
   for (const a0 of fresh) {
-    const a = JSON.parse(JSON.stringify(a0)), before = a.last || '';
+    const a = JSON.parse(JSON.stringify(a0)), before = a.last || '', rule0 = a.rule, moved = () => (a.last || '') !== before || a.rule !== rule0;
     if (a.wide) { /* 넓은 종목 계좌: 서버만 처리. 끝나면 ‘같은 기간 백테스트’도 같이 계산(앱에는 자료가 없음) */
       const W = opt.wide && opt.wide(); if (W && W.univ.size >= (opt.wideMin || WIDE_MIN)) {
         try { const end = SM.paSettled(W.univ, opt.at); if (end) SM.paStep(a, W.univ, state.settings, { names: W.names, end }); } catch (e) { continue; }
-        if ((a.last || '') !== before) { try { const items = []; for (const [code, d] of W.univ) { const it = SM.paBtItem(a, code, d, W.names.get(code), state.settings); if (it) items.push(it); } const ret = SM.paBtSum(a, items, state.settings); if (ret != null) a.bt = { ret, last: a.last, at: Date.now() }; } catch (e) { /* 비교만 건너뜀 */ } a.un = W.univ.size; }
+        if (moved()) { try { const items = []; for (const [code, d] of W.univ) items.push(...SM.paBtItems(a, code, d, W.names.get(code), state.settings)); const ret = SM.paBtSum(a, items, state.settings); if (ret != null) a.bt = { ret, last: a.last, at: Date.now() }; } catch (e) { /* 비교만 건너뜀 */ } a.un = W.univ.size; }
       }
     } else if (plan.date) try { SM.paStep(a, univ, state.settings, { names, end: plan.date }); } catch (e) { continue; }
-    if ((a.last || '') !== before) { a.upd = Date.now(); paOut.push(a); }
+    if (moved()) { a.upd = Date.now(); paOut.push(a); }
     sums.push({ name: a.name, wide: !!a.wide, sum: SM.paSummary(a, univ) });
   }
   for (const a0 of (state.paperAuto && state.paperAuto.accts) || []) {

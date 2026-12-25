@@ -37,7 +37,7 @@
         if (f.side !== 'S' || !Number.isFinite(f.pnl)) continue;
         sales.push({ d: f.d, pnl: f.pnl }); if (!p) continue; /* 산 기록이 오래돼 지워진 매도는 누적에만 */
         p.q -= f.qty; p.sq += f.qty; p.sa += f.qty * f.px; p.pnl += f.pnl; p.cost += f.qty * f.px - (f.fee || 0) - (f.tax || 0) - f.pnl;
-        if (p.q <= 0) { open.delete(f.code); trades.push({ code: String(f.code), name: f.name || f.code, market: 'KR', stId: '', no: null, sid: a.sid, strat: a.name, buy: p.buy, sell: f.d, bp: p.ba / p.bq, sp: p.sa / p.sq, pnl: p.pnl, cost: p.cost, ret: p.cost > 0 ? p.pnl / p.cost : 0, days: days(p.buy, f.d), why: f.why || '' }); }
+        if (p.q <= 0) { open.delete(f.code); trades.push({ code: String(f.code), name: f.name || f.code, market: 'KR', stId: '', no: null, sid: f.sid || a.sid, strat: ((a.mix || []).find((m) => m.sid === f.sid) || a).name, buy: p.buy, sell: f.d, bp: p.ba / p.bq, sp: p.sa / p.sq, pnl: p.pnl, cost: p.cost, ret: p.cost > 0 ? p.pnl / p.cost : 0, days: days(p.buy, f.d), why: f.why || '' }); }
       }
     }
     return { trades, sales };

@@ -779,7 +779,7 @@
     const pos = []; let order = 0;
     for (const it of items) {
       const r = it.res; if (!r || r.error) continue; const rates = SM.ratesOf(settings, it.market || 'KR'), ix = new Map(it.data.d.map((d, k) => [d, k]));
-      const mk = (buyDate, price, qty, sellDate, sellPrice, pnl) => { const gross = qty * price, cost = gross + gross * rates.buyFee / 100; pos.push({ code: it.code, name: it.name, data: it.data, ix, buyDate, qty, cost, sellDate, pnlRealized: pnl, ord: order++, price }); };
+      const mk = (buyDate, price, qty, sellDate, sellPrice, pnl) => { const gross = qty * price, cost = gross + gross * rates.buyFee / 100; pos.push({ code: it.code, src: it.src || '', name: it.name, data: it.data, ix, buyDate, qty, cost, sellDate, pnlRealized: pnl, ord: order++, price }); };
       for (const t of r.trades) mk(t.buyDate, t.buyPrice, t.qty, t.sellDate, t.sellPrice, t.pnl);
       for (const l of r.openLots || []) mk(l.date, l.price, l.qty, null, null, null);
     }
@@ -790,7 +790,7 @@
     let cash = capital, accepted = [], rejected = { cash: 0, count: 0, per: 0, slots: 0 }, nextBuy = 0, peakUse = 0, maxHeld = 0, useSum = 0;
     const open = [], held = new Map(), eq = [], per = new Map(), sellsAt = new Map();
     /* 자금 배분(opt.slots): 한 종목 한 칸, 한 칸 = 전날 평가금 ÷ 칸 수. 신호의 수량 대신 칸 금액에 맞춰 비례로 줄이거나 늘림(나눠 판 매수는 한 묶음으로) */
-    const slots = Math.max(0, Math.floor(num(opt.slots, 0))), lotQ = new Map(), fit = new Map(), lk = (p) => p.code + '|' + p.buyDate;
+    const slots = Math.max(0, Math.floor(num(opt.slots, 0))), lotQ = new Map(), fit = new Map(), lk = (p) => p.code + '|' + p.src + '|' + p.buyDate;
     if (slots) for (const p of pos) lotQ.set(lk(p), (lotQ.get(lk(p)) || 0) + p.qty);
     const closeAt = (p, d) => { let k = p.ix.get(d); if (k == null) { k = -1; for (let j = p.data.d.length - 1; j >= 0; j--) if (p.data.d[j] <= d) { k = j; break; } } return k < 0 ? p.price : p.data.c[k]; };
     for (const d of dates) {
