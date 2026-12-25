@@ -316,7 +316,7 @@
   const stratRisk = (ids) => [].concat(ids || []).some((id) => SM.riskyAvgDown(cfgOf(id)));
   const riskMark = (ids) => (stratRisk(ids) ? `<button type="button" class="qm warn rmark" data-act="qm" aria-label="위험한 전략: 이유 보기" data-t="${esc(RISK_TXT)}">!</button>` : '');
   let flowWait = false; /* todoHtml·후보 카드를 그리기 직전에 갱신 */
-  const waitMark = (ids) => (flowWait && [].concat(ids || []).some((id) => { const c = cfgOf(id); return c && SM.needsFlow(c); }) ? '<span class="chip warnc">수급 대기</span>' : '');
+  const waitMark = (ids) => (flowWait && [].concat(ids || []).some((id) => { const c = cfgOf(id); return c && SM.needsFlow(c); }) ? '<span class="chip warnc">수급 대기</span>' : '') + (A.edgeMark ? A.edgeMark(ids) : ''); /* 뒤에 시장 대비 등급(ui-edge.js) */
   A.applyBadge = () => paintBadge(A.badgeN || 0, A.badgeB || 0); A.setBadge = (n, b) => paintBadge(n, b || 0);
   const paintBadge = (n, b) => { A.badgeN = n; A.badgeB = b || 0; document.querySelectorAll('[data-act=nav][data-v=home]').forEach((el) => { if (n > 0) el.setAttribute('data-badge', String(n)); else el.removeAttribute('data-badge'); if (b > 0) el.setAttribute('data-badge2', String(b)); else el.removeAttribute('data-badge2'); }); try { const t = document.title.replace(/^\(.*?\) /, ''); document.title = n + (b || 0) > 0 ? `(매도 ${n}·매수 ${b || 0}) ${t}` : t; } catch (e) { /* 제목은 선택 */ } };
   // 후보 줄의 바로 가기 버튼: 매수 후보는 ‘+ 보유 매수’(기록 창)·‘+ 관심’, 매도 후보는 내 보유면 ‘내 보유 매도 기록’, 아니면 ‘+ 관심’. 누르면 곧바로 기록되지 않고 확인 창을 거침
@@ -709,7 +709,7 @@
     const row = (x) => {
       const s = statOf(x), on = bt.strategyId === x.id;
       const o = oosOf(x), f = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))}%`, sub = o ? `처음 보는 종목 이익 <b>${o[1]}%</b> · 뒤 30% 연 ${f(o[4])} · 내 37종목 연 ${f(s[5])} · 종목당 연 ${o[2]}회` : s ? `이익 종목 <b>${s[1]}</b>/37 · 최근 <b>${s[3]}</b>/37 · 최근 연 ${f(s[6])} · 최대 손실 ${s[4]}만` : '시험값 없음';
-      return `<li><button type="button" class="spi ${on ? 'on' : ''}" data-act="btStratChoose" data-id="${esc(x.id)}"><span class="spl"><span class="spt">${esc(shortName(x))}</span><span class="sps">${x.folder && bt.folder === '*' ? esc(x.folder) + ' · ' : ''}${sub}</span></span><span class="spr ${s ? (headOf(x) >= 0 ? 'up' : 'dn') : 'na'}"><b>${s ? fmtAvg(headOf(x)) : '—'}</b><small>${o ? '처음 보는 310종목' : s ? '37종목 연환산' : ''}</small></span></button></li>`;
+      return `<li><button type="button" class="spi ${on ? 'on' : ''}" data-act="btStratChoose" data-id="${esc(x.id)}"><span class="spl"><span class="spt">${esc(shortName(x))}</span>${A.edgeMark ? A.edgeMark(x.id, true) : ''}<span class="sps">${x.folder && bt.folder === '*' ? esc(x.folder) + ' · ' : ''}${sub}</span></span><span class="spr ${s ? (headOf(x) >= 0 ? 'up' : 'dn') : 'na'}"><b>${s ? fmtAvg(headOf(x)) : '—'}</b><small>${o ? '처음 보는 310종목' : s ? '37종목 연환산' : ''}</small></span></button></li>`;
     };
     return `<div class="spsheet"><div class="sphead"><h3>전략 고르기</h3><button type="button" class="btn sm" data-act="closeModal">닫기</button></div>
       <div class="spsort" role="group" aria-label="정렬">${SORTS_ST.map(([v, l]) => `<button type="button" class="chip ${(bt.stratSort || 'base') === v ? 'on' : ''}" data-act="btSortSet" data-v="${v}">${l}</button>`).join('')}</div>
@@ -2577,7 +2577,7 @@
     const tb = (v, t) => `<button class="${(bt.simTab || 'bt') === v ? 'on' : ''}" data-act="simTab" data-v="${v}">${t}</button>`;
     const more = !!bt.simMore || ['sig', 'paper'].includes(bt.simTab); // 자주 쓰지 않는 ‘날짜별 신호·가상 매매’는 ‘기타’ 뒤에 접어 둠(기능·기록은 그대로)
     const tabs = `<div class="grpseg-wrap"><div class="seg2 grpseg">${tb('bt', '백테스트')}${tb('follow', '따라하기')}${tb('score', '성적표')}${tb('sig', '날짜별 신호')}</div></div>`; void more;
-    return tabs + (bt.simTab === 'paper' ? A.paperOverview() : bt.simTab === 'sig' ? sgView() : bt.simTab === 'follow' ? '<div id="followCard"></div>' : bt.simTab === 'score' ? '<div id="scoreCard">' + scoreHtml() + '</div>' : A.renderers.btMain());
+    return tabs + (bt.simTab === 'paper' ? A.paperOverview() : bt.simTab === 'sig' ? sgView() : bt.simTab === 'follow' ? '<div id="followCard"></div>' : bt.simTab === 'score' ? '<div id="scoreCard">' + scoreHtml() + '</div>' + (A.edgeCard ? A.edgeCard() : '') : A.renderers.btMain());
   };
   /* ---------- 신호 성적표: 기록을 시작한 날부터 ‘전략이 내일 사라고 한 종목’을 5·10·20거래일 뒤 채점한 결과(GitHub Actions가 매일 갱신)와 과거 기준선 비교 ---------- */
   const sc = { res: null, busy: false, loaded: false };

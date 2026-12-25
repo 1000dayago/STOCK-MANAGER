@@ -1,0 +1,22 @@
+/* 시장 대비 성적·등급: 합치는 규칙, 등급을 올리고 내리는 조건, 기준 파일이 지금 전략 설정과 맞는지 */
+const assert = require('assert'), fs = require('fs'), path = require('path'), R = path.join(__dirname, '..');
+const E = require('../tools/edge.js'), SM = require('../core.js'); let ok = 0; const t = (n, f) => { try { f(); ok++; console.log('✓', n); } catch (e) { console.log('✗', n, e.message); process.exitCode = 1; } };
+const P = (ex, se, a, b) => ({ n: 1000, win: 0.4, ex, se, a: a == null ? ex : a, b: b == null ? ex : b }), Q = (n, m, ex, se, g) => ({ n, m, ex, se, g: g || 12 });
+t('과거 = 12개월치: 3개월 20%, 12개월 50%, 24개월 67%', () => {
+  const p = P(0.059, 0.017), v = (m, ex) => E.gradeOf(p, Q(m * 10, m, ex, 0.01)); assert.deepEqual([v(3, 0.1).ex, v(12, 0.1).ex, v(3, -0.05).ex, v(12, -0.05).ex], [0.0672, 0.0795, 0.0372, 0.0045]); assert.deepEqual([v(3, 0.1).w, v(12, 0.1).w, v(24, 0.1).w], [0.2, 0.5, 0.6667]); assert.equal(E.gradeOf(p, null).ex, 0.059);
+});
+t('등급: 뚜렷함·조금 나음·비슷함·못함, 한 구간에서만 좋았으면 뚜렷함이 아님', () => { const g = (...a) => E.gradeOf(P(...a), null).g; assert.deepEqual([g(0.02, 0.005), g(0.02, 0.015), g(0.02, 0.005, -0.01, 0.04), g(0.001, 0.0001), g(-0.01, 0.002)], [3, 2, 2, 1, 0]); });
+t('올릴 때는 30건·3개월부터, 내릴 때는 10건부터', () => {
+  const p = P(0.004, 0.002); assert.equal(E.gradeOf(p, Q(29, 2.9, 0.1, 0.01)).g, 1); assert.ok(E.gradeOf(p, Q(40, 4, 0.1, 0.01)).g >= 2); const h = P(0.006, 0.002);
+  assert.equal(E.gradeOf(h, Q(9, 0.9, -0.2, 0.01)).g, 3); assert.equal(E.gradeOf(h, Q(10, 1, -0.2, 0.01)).g, 0);
+});
+t('약해지는 중: 10건·4주 이상이고 새 성적이 뚜렷하게 나쁠 때만', () => { const p = P(0.05, 0.01), w = (...a) => E.gradeOf(p, Q(...a)).warn; assert.deepEqual([w(20, 2, -0.05, 0.02, 5), w(20, 2, -0.05, 0.05, 5), w(9, 0.9, -0.05, 0.02, 5), w(20, 2, -0.05, 0.02, 3), w(20, 2, 0.05, 0.02, 5)], [1, 0, 0, 0, 0]); });
+t('새 기록 개월 수: 매매 10건당 1개월을 넘지 못하고, 지난 날 수도 넘지 못함', () => { const T = (n) => Array.from({ length: n }, (_, i) => [`2027-0${1 + (i % 4)}-1${i % 9}`, 0.01, 0, 0]); assert.equal(E.liveOf(T(8), 80).m, 0.8); assert.equal(E.liveOf(T(80), 63).m, 3); assert.equal(E.liveOf(T(80), 210).m, 4); });
+t('시장과 매매 계산: 시가에 산 날의 밤사이 상승은 시장 몫에서 빠지고, 안 판 매매도 마지막 종가로 들어감. 시작 전에 산 것은 세지 않음', () => {
+  const days = Array.from({ length: 90 }, (_, i) => new Date(Date.UTC(2026, 0, 1) + i * 864e5).toISOString().slice(0, 10)), mk = (sig, up) => { const d = { d: days.slice(), o: [], h: [], l: [], c: [], v: [], hasVol: true }; let c = 10000; days.forEach((_, i) => { const o = c * 1.01; c = o * (i > sig && up ? 1.01 : 1); d.o.push(o); d.h.push(c); d.l.push(o); d.c.push(c); d.v.push(i === sig ? 2e6 : 9e5); }); return d; };
+  const L = (ty, o) => Object.assign(Object.fromEntries([['type', ty], ...SM.COND_DEFS[ty].params.map((q) => [q.k, q.def])]), o), e = [L('vol', { n: 1500000 })], x = [L('sl', { pct: 10 })], cfg = Object.assign(SM.blankCfg(), { qtyMode: 'amount', qty: 1e6, maxLots: 1, fill: 'nextOpen', entries: { mode: 'AND', conds: e, expr: { op: 'AND', items: e } }, exits: { mode: 'OR', conds: x, expr: { op: 'OR', items: x } } });
+  const U = new Map([['A', mk(70, true)], ['B', mk(200, false)], ['C', mk(30, false)]]), M = E.marketOf(U), T = E.tradesOf(cfg, U, M, days[60], '', SM.DEFAULT_SETTINGS(), 420); assert.equal(T.length, 1); const [b, r, m, open] = T[0]; assert.deepEqual([b, open], [days[71], 1]);
+  assert.ok(Math.abs(r - (U.get('A').c[89] / U.get('A').o[71] - 1 - 0.006)) < 1e-9); let l = 1; for (let i = 71; i < 90; i++) l *= (i > 71 ? 1.01 : 1) * (1 + 0.01 / 3); assert.ok(Math.abs(m - (l - 1)) < 1e-9, m + ' ' + (l - 1));
+});
+t('기준 파일(data/edge-base.json)이 지금 기본 전략 설정과 모두 맞음(안 맞으면 node tools/edge.js base <전략id>)', () => { const b = JSON.parse(fs.readFileSync(path.join(R, 'data/edge-base.json'), 'utf8')); assert.deepEqual(E.listOf().filter((e) => !b.strategies[e.id] || b.strategies[e.id].ver !== e.ver).map((e) => e.id), []); });
+console.log(ok + ' passed');

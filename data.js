@@ -130,6 +130,7 @@
   D.verify = (force) => memo('verify', () => get('data/verify.json'), force); // 자료 검산 결과(tools/verify.js): 이상이 있어 매수 신호에서 빼는 종목
   D.earn = (force) => memo('earn', () => get('data/earn.json'), force); // 종목별 [공시일, 영업이익 증가율](tools/earn.js) — ‘영업이익 증가율’ 조건용
   D.cand = (force) => memo('cand', () => get('data/cand.json'), force);
+  D.edge = (force) => memo('edge', () => get('data/edge.json'), force); // 시장 대비 성적·등급(tools/edge.js, 매일 GitHub Actions가 갱신)
   D.scorecard = (force) => memo('scorecard', () => get('data/scorecard-summary.json'), force); // 신호 성적표 요약(매일 GitHub Actions가 갱신)
   // 수집 대상이 아니면 다른 파일은 요청하지 않습니다(404 방지). 상태 파일에 성공으로 기록된 항목만 읽습니다.
   D.all = async (c, force) => {

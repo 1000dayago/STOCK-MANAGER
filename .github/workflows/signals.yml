@@ -119,6 +119,11 @@ jobs:
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
           TG_CHAT: ${{ secrets.TG_CHAT }}
         run: node tools/backup.js
+      - name: 시장 대비 성적·등급 (data/edge.json)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 6
+        run: node tools/edge.js
       - name: 처리 상태 기록 (멈춤 감시용 · 성공/실패만, data/health.json)
         if: ${{ !cancelled() }}
         continue-on-error: true
@@ -132,7 +137,7 @@ jobs:
           node tools/health.js
           git config user.name "신호 알림 봇"
           git config user.email "actions@users.noreply.github.com"
-          bash tools/git-save.sh "처리 상태 기록" data/health.json
+          bash tools/git-save.sh "처리 상태 기록" data/health.json data/edge.json
 
   # 자료 수집이 실패하면 텔레그램으로 알려 줌(설정한 경우만). 내 자료는 읽지 않음
   collect-failed:
