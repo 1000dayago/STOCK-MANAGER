@@ -687,6 +687,9 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           const g2 = await page.evaluate(() => { const g = SM.app.paGoCheck(SM.app.paAccts()[1]); return { crit: SM.app.paCrit().days, d: g.items.find((x) => x.k === 'days').ok, t: g.items.find((x) => x.k === 'trades').ok }; });
           ok('기준 바꾸기 → 저장되고 점검 결과에 바로 반영', g2.crit === 5 && g2.d === true && g2.t === true, g2);
           await page.evaluate(() => SM.app.handlers.goCritReset());
+          const dd = await page.evaluate(() => { const a = SM.app.paAccts()[0], pos = a.pos, fills = a.fills, draw = () => { const d = document.createElement('div'); d.innerHTML = SM.app.paHtml(); const q = (s) => (d.querySelector(s) || {}).textContent || ''; return { i: q('.idlebox'), x: q('.deadbox'), t: [...d.querySelectorAll('.patab td')].some((t) => /거래 끊김 · 마지막 26-12-11/.test(t.textContent)) }; };
+            const r = [draw()]; a.pos = { Z9: { name: '끊긴<b>종목', lots: [{ date: '2026-12-01', qty: 5, price: 1000, fee: 0 }], rc: 900, idle: { n: 8, d: '2026-12-11' } } }; a.fills = fills.concat([{ d: '2026-12-24', st: 'ok', side: 'S', code: 'Z8', name: '정리됨', qty: 1, px: 900, pnl: -100, ret: -0.1, why: '거래 끊김 정리', note: '마지막 거래 2026-11-20 가격', dead: 1 }]); r.push(draw()); a.pos = pos; a.fills = fills; return r; });
+          ok('거래 끊김: 보유 표시·안내, 정리한 매매는 점검표에 경고(없으면 안 보임)', !dd[0].i && !dd[0].x && /거래 끊김 1종목/.test(dd[1].i) && /끊긴<b>종목\(8거래일째\)/.test(dd[1].i) && /정리한 매매 1건/.test(dd[1].x) && dd[1].t, dd);
         }
         await page.click('#paCard [data-act=paDel] >> nth=1'); await page.waitForTimeout(150); await page.click('#paCard [data-act=paDel] >> nth=0'); await page.waitForTimeout(150);
         ok('계좌 삭제(확인 후)', await page.evaluate(() => SM.app.paAccts().length === 0));

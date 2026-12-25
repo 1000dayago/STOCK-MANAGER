@@ -700,6 +700,17 @@ t('가상 계좌 정확도: 액면분할 환산(보유·주문·신호)·돈이 
     const used = SM.paNew({ sid: 's', cfg: ex, rule: 2, start: days[15], cash: 9e6, slots: 3, slip: 0 }); used.fills.push({ d: days[15], st: 'cancel', side: 'B', code: 'A' }); SM.paStep(used, M, S0, { end: days[30] }); assert.equal(used.rule, 2); assert.equal(Object.keys(used.pos).length, 0); assert.equal(SM.paGate(used, days[30]).ok, false); assert.equal(SM.paGate(n3, days[30]).ok, true);
     const ib = [...M].map(([k, d]) => SM.paBtItem(n3, k, d, k, S0)); assert.ok(Math.abs(SM.paBtSum(n3, ib, S0) - SM.paSummary(n3, M).ret) < 1e-9); SM.market = mk0;
   }
+  { // 거래 끊김: 5거래일 넘게 거래가 없으면 표시, 20거래일 넘으면 마지막 가격으로 정리하고 칸을 비움. 다시 거래되면 표시를 지움
+    const dn = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString().slice(0, 10)), pr = (skip) => { const d = { d: [], o: [], h: [], l: [], c: [], v: [], hasVol: true }; dn.forEach((x, i) => { if (skip(i)) return; const c = i < 21 ? 10000 : 9500; d.d.push(x); d.o.push(c); d.h.push(c); d.l.push(c); d.c.push(c); d.v.push(i === 20 ? 2000000 : 900000); }); return d; };
+    const M = () => new Map([['Z', pr(() => false)], ['A', pr((i) => i > 25)], ['B', pr((i) => i > 25 && i < 36)]]), mkA = () => SM.paNew({ sid: 's', cfg, start: dn[15], cash: 9e6, slots: 3, slip: 0 }), a = mkA(), u = M();
+    SM.paStep(a, u, S0, { end: dn[30] }); assert.equal(Object.keys(a.pos).length, 3); assert.equal(a.pos.A.idle, undefined);
+    SM.paStep(a, u, S0, { end: dn[31] }); assert.deepEqual([a.pos.A.idle, a.pos.B.idle, a.pos.Z.idle], [{ n: 6, d: dn[25] }, { n: 6, d: dn[25] }, undefined]); assert.deepEqual(SM.paSummary(a, u).pos.find((p) => p.code === 'A').idle, { n: 6, d: dn[25] });
+    SM.paStep(a, u, S0, { end: dn[45] }); assert.ok(a.pos.A && a.pos.A.idle.n === 20); assert.equal(a.pos.B.idle, undefined); const eq0 = a.eq[a.eq.length - 1][1];
+    SM.paStep(a, u, S0, { end: dn[46] }); assert.ok(!a.pos.A && a.pos.B); const f = a.fills[a.fills.length - 1]; assert.deepEqual([f.code, f.side, f.st, f.px, f.dead, f.d], ['A', 'S', 'ok', 9500, 1, dn[46]]); assert.ok(Math.abs(f.ret + 0) < 1e-9 || f.ret < 0); assert.equal(a.eq[a.eq.length - 1][1], eq0); /* 이미 마지막 가격으로 평가하고 있었으므로 평가금은 그대로 */
+    assert.equal(SM.paSummary(a, u).dead, 1); assert.equal(SM.paCheck(a, {}).sm.dead, 1);
+    const one = mkA(); for (let i = 15; i <= 46; i++) SM.paStep(one, u, S0, { end: dn[i] }); assert.deepEqual([one.cash, one.fills.length, one.eq], [a.cash, a.fills.length, a.eq]); /* 매일 처리해도, 몰아서 처리해도 같음 */
+    const g = mkA(), u2 = M(); SM.paStep(g, u2, S0, { end: dn[25] }); u2.delete('A'); SM.paStep(g, u2, S0, { end: dn[55] }); assert.ok(g.pos.A && g.pos.A.idle.n === 30, '시세 자료가 아예 없으면 표시만'); assert.equal(SM.paSummary(g, u2).dead, 0);
+  }
   { // 쉬는 이유(paWait): 시장 조건 대기 · 밀림(멈춤) · 빈 칸 없음 · 맞는 종목 없음
     const mk0 = SM.market, set = (f) => { SM.market = { KOSPI: { d: days.slice(), c: days.map((_, i) => f(i)) } }; }, m = L('mkt', { idx: 'KOSPI', ma: 'sma', n: 10, dir: 'above' }), its = [e[0], m], cm = Object.assign({}, cfg, { entries: { mode: 'AND', conds: its, expr: { op: 'AND', items: its } } });
     const M = new Map([['A', mk(20)], ['B', mk(20)], ['C', mk(20)], ['D', mk(20)]]), go = (c, end) => { const a = SM.paNew({ sid: 's', cfg: c, start: days[15], cash: 9e6, slots: 3, slip: 0 }); if (end) SM.paStep(a, M, S0, { end }); return a; }, w = (a, i) => SM.paWait(a, { end: days[i], cal: days });
