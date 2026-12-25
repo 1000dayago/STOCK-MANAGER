@@ -30,6 +30,7 @@
      2로 만든 계좌라도 아직 아무것도 사지 않았고 추가 규칙이 있으면 3으로 봄(지난 기록이 바뀌지 않음) */
   const hasExtra = (c) => !!(c && Array.isArray(c.rules) && c.rules.length);
   const ruleOf = (a) => (a.rule === 2 && hasExtra(a.cfg) && !(a.fills || []).length && !(a.pend || []).length && !Object.keys(a.pos || {}).length ? 3 : a.rule || 1);
+  const newSig = (sigs) => sigs.reduce((m, x) => (!m || n0(x.qty, 0) > n0(m.qty, 0) ? x : m), null); /* 새로 살 신호: 기본·추가 규칙 중 하나라도 맞으면 삼, 여럿이면 수량이 큰 쪽(백테스트와 같음). 가상 계좌·모의 주문·텔레그램 후보 공용 */
   const stratsOf = (a) => (a.mix && a.mix.length ? a.mix : [{ sid: '', name: a.name, cfg: a.cfg }]);
   /* 계좌의 시장 조건: 전략마다 보고 하나라도 살 수 있으면 열림. on = 지금 살 수 있는 전략 수, of = 전략 수 */
   function gateOfAcct(a, date) {
@@ -142,7 +143,7 @@
       if (held && maxLots && p.lots.length >= maxLots) continue;
       const put = (x) => { seen.add(code); if (sid) x.od.sid = sid; cands.push(x); };
       let sigs = []; try { sigs = SM.entrySignalsAt(sigData(v, i), cfg, i); } catch (e) { sigs = []; }
-      let s = sigs.find((x) => (held ? x.rule > 0 : x.rule === 0)); if (!held && extra) for (const x of sigs) if (!s || n0(x.qty, 0) > n0(s.qty, 0)) s = x; /* 여러 규칙이 같이 맞으면 수량이 큰 쪽(백테스트와 같음) */
+      const s = !held && extra ? newSig(sigs) : sigs.find((x) => (held ? x.rule > 0 : x.rule === 0));
       if (!s) continue; // 새로 사기 = 기본 매수 조건(기준 3부터는 추가 규칙도), 보유 중 = 추가 매수 규칙
       if (slots) { const c = rawAt(d, v, 'c', i), q = Math.floor(slotAmt / c); if (!(q > 0)) { dear++; continue; } put({ val: drawOf(D, code), od: { d: D, code, name: nm(code), side: 'B', qty: q, px: c, why: (s.why || []).map((x) => x.type).join('+') || '매수 조건' } }); continue; }
       const c = rawAt(d, v, 'c', i), amt0 = cfg.qtyMode === 'amount' ? n0(s.qty, 0) : n0(s.qty, 0) * c, room = acct.per > 0 ? acct.per - posCost(p) : Infinity, q = Math.floor(Math.min(amt0, room) / c);
@@ -347,7 +348,7 @@
       const names = []; let qty = 0;
       for (const sv of strats) {
         let sg = []; try { sg = SM.entrySignalsAt(sigData(v, i), sv.cfg, i); } catch (e) { sg = []; }
-        const s0 = sg.find((x) => x.rule === 0); if (!s0) continue;
+        const s0 = newSig(sg); if (!s0) continue;
         names.push(short(sv.name)); const q = sv.cfg.qtyMode === 'amount' ? Math.floor(n0(s0.qty, 0) / px) : n0(s0.qty, 0); qty = Math.max(qty, q);
       }
       if (names.length) res.buys.push({ code, name: nm(code), close: px, n: names.length, strats: names, qty });
