@@ -93,7 +93,7 @@
     for (const l of lots) {
       const i = at(data.d, l.date); if (i < 0 || data.d[i] !== l.date) { out.set(l.id, { err: 'data' }); continue; }
       const near = l.price > 0 && Math.abs(Math.log(l.price / data.c[i])) < 0.35; /* 분할 전 가격으로 적힌 기록은 일봉 종가로 */
-      live.push({ id: l.id, i, near, left: 1, sum: 0, parts: new Set(), l: { date: l.date, price: near ? l.price : data.c[i], qty: l.qty } });
+      live.push({ id: l.id, i, near, left: 1, sum: 0, qty0: l.qty, l: { date: l.date, price: near ? l.price : data.c[i], qty: l.qty } });
     }
     if (!live.length) return out;
     for (let k = Math.min(...live.map((x) => x.i)) + 1; k < n && live.some((x) => x.left > 0); k++) {
@@ -101,8 +101,8 @@
       let r = null; try { r = SM.exitSignalsAt(data, cfg, on.map((x) => x.l), k); } catch (e) { r = null; } if (!r || !r.signals.length) continue;
       const e = k + 1 < n ? k + 1 : k, px = k + 1 < n ? (data.o && data.o[e] > 0 ? data.o[e] : data.c[e]) : data.c[k];
       for (const x of on) {
-        const hit = r.signals.filter((g) => g.lots === 'all' || g.lots.includes(x.l.date)), full = hit.find((g) => g.why !== '분할 익절'); let q = full ? x.left : 0;
-        if (!full) for (const g of hit) { if (x.parts.has(g.text)) continue; x.parts.add(g.text); const m = /— ([\d.]+)%만/.exec(g.text); q += Math.min(x.left - q, (x.left - q) * (m ? Number(m[1]) / 100 : 0.5)); }
+        const hit = r.signals.filter((g) => g.lots === 'all' || g.ref === x.l), full = hit.find((g) => !g.part); let q = full ? x.left : 0;
+        if (!full && hit.length) { q = Math.min(x.left, hit[0].part / x.qty0); x.l.partDone = true; x.l.qty -= hit[0].part; }
         if (!(q > 0)) continue; x.sum += q * px; x.left = x.left - q < 1e-6 ? 0 : x.left - q; if (!x.left) { x.date = data.d[e]; x.e = e; x.why = full ? full.why : '분할 익절'; }
       }
     }

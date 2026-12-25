@@ -1166,10 +1166,10 @@
   const lotHas = (l, q) => sameStrat(q, SM.lotMain(l)); // 주 전략(첫째)만 — 참고 전략은 매도 신호에 쓰지 않음
   A.stratLots = (st, q) => { // 이 전략에 속한 남은 보유분: 전략이 기록된 매수 + (전략이 하나뿐이면) 기록 없는 매수
     const one = (st.strats || []).length === 1;
-    return st.lots.map((l) => ({ l, rem: SM.lotRem(st, l) })).filter((x) => x.rem > 0 && (SM.lotStrats(x.l).length ? lotHas(x.l, q) : one)).map((x) => ({ date: x.l.date, qty: x.rem, price: x.l.price }));
+    return st.lots.map((l) => ({ l, rem: SM.lotRem(st, l) })).filter((x) => x.rem > 0 && (SM.lotStrats(x.l).length ? lotHas(x.l, q) : one)).map((x) => ({ date: x.l.date, qty: x.rem, price: x.l.price, partDone: x.rem < x.l.qty - 1e-9 }));
   };
   // 매도 후보용: 이 전략으로 기록한 매수 + 전략 기록이 없는 매수(전략이 여럿이어도 포함, untagged 표시). 같은 보유분이 여러 전략의 매도 신호에 같이 뜰 수 있어 문구로 알림
-  A.stratLotsAll = (st, q) => st.lots.map((l) => ({ l, rem: SM.lotRem(st, l) })).filter((x) => x.rem > 0 && (SM.lotStrats(x.l).length ? lotHas(x.l, q) : true)).map((x) => ({ date: x.l.date, qty: x.rem, price: x.l.price, untagged: !x.l.strat }));
+  A.stratLotsAll = (st, q) => st.lots.map((l) => ({ l, rem: SM.lotRem(st, l) })).filter((x) => x.rem > 0 && (SM.lotStrats(x.l).length ? lotHas(x.l, q) : true)).map((x) => ({ date: x.l.date, qty: x.rem, price: x.l.price, untagged: !x.l.strat, partDone: x.rem < x.l.qty - 1e-9 }));
   A.stratSignal = async (st, q) => {
     if (!q.cfg) return { err: '저장된 전략 설정이 없습니다' };
     const lots = A.stratLots(st, q); if (!lots.length) return { none: true };
@@ -1527,9 +1527,8 @@
   const simSellOf = (sv, d, S) => { // 이 전략을 10년 전부터 그대로 따랐다면 지금 들고 있을 종목 중 오늘 팔 신호가 난 것
     const lim = limOf(sv.id), cfg = lim.qty > 0 ? SM.withBuyAmount(sv.cfg, lim.qty) : sv.cfg;
     const rs = SM.runBacktest(d, Object.assign(clone(cfg), { from: '', to: '' }), S.settings); if (rs.error || !(rs.openLots || []).length) return null;
-    const lots = rs.openLots.map((l) => ({ date: l.date, qty: l.qty, price: l.price })), sg = SM.exitSignalsAt(d, cfg, lots, d.c.length - 1); if (!sg || !sg.signals.length) return null;
-    const dates = new Set(); let allQ = false; sg.signals.forEach((x) => { if (x.lots === 'all') allQ = true; else x.lots.forEach((k) => dates.add(k)); });
-    return { qty: lots.filter((l) => allQ || dates.has(l.date)).reduce((a, l) => a + l.qty, 0), close: sg.close, avg: sg.avg, text: [...new Set(sg.signals.map((x) => x.why + ': ' + x.text))].join(' · ') };
+    const lots = rs.openLots.map((l) => ({ date: l.date, qty: l.qty, price: l.price, partDone: l.partDone })), sg = SM.exitSignalsAt(d, cfg, lots, d.c.length - 1); if (!sg || !sg.signals.length) return null;
+    return { qty: SM.sellQtyOf(sg, lots).qty, close: sg.close, avg: sg.avg, text: [...new Set(sg.signals.map((x) => x.why + ': ' + x.text))].join(' · ') };
   };
   A.fillCandAll = async (force) => {
     if (cAll.busy || (!force && cAll.at && Date.now() - cAll.at < 300000)) return;
@@ -1641,15 +1640,13 @@
         const ds = await A.stockDataset(st); if (!ds || !ds.data) continue; const d = ds.data, idx = d.c.length - 1, sg = SM.exitSignalsAt(d, cfgNow, lots, idx); if (!sg) continue;
         if (sg.levels && sg.levels.upHold) holdUp++;
         if (!sg.signals.length) continue;
-        const dates = new Set(); let allQ = false; sg.signals.forEach((x) => { if (x.lots === 'all') allQ = true; else x.lots.forEach((k) => dates.add(k)); });
-        sells.push({ id: st.id, name: st.name, qty: lots.filter((l) => allQ || dates.has(l.date)).reduce((a, l) => a + l.qty, 0), close: sg.close, avg: sg.avg, text: [...new Set(sg.signals.map((x) => x.why + ': ' + x.text))].join(' · ') });
+        sells.push({ id: st.id, name: st.name, qty: SM.sellQtyOf(sg, lots).qty, close: sg.close, avg: sg.avg, text: [...new Set(sg.signals.map((x) => x.why + ': ' + x.text))].join(' · ') });
       }
       r.simSells = []; // 시뮬레이션이 마지막 봉까지 들고 있는 매수분(전체 기간) 중 오늘 팔 신호가 난 종목
       const cfgSim = lim.qty > 0 ? SM.withBuyAmount(cfgNow, lim.qty) : cfgNow;
       for (const w of repo.list || []) { const c = await A.btRepoLoad(w.code); if (!c || !c.data) continue; const d = c.data; let rs; try { rs = SM.runBacktest(d, Object.assign(clone(cfgSim), { from: '', to: '' }), S.settings); } catch (e) { continue; } if (rs.error || !(rs.openLots || []).length) continue;
-        const lots = rs.openLots.map((l) => ({ date: l.date, qty: l.qty, price: l.price })), sg = SM.exitSignalsAt(d, cfgSim, lots, d.c.length - 1); if (!sg || !sg.signals.length) continue;
-        const dates = new Set(); let allQ = false; sg.signals.forEach((x) => { if (x.lots === 'all') allQ = true; else x.lots.forEach((k) => dates.add(k)); });
-        r.simSells.push({ code: w.code, name: w.name, qty: lots.filter((l) => allQ || dates.has(l.date)).reduce((a, l) => a + l.qty, 0), close: sg.close, avg: sg.avg, text: [...new Set(sg.signals.map((x) => x.why + ': ' + x.text))].join(' · ') });
+        const lots = rs.openLots.map((l) => ({ date: l.date, qty: l.qty, price: l.price, partDone: l.partDone })), sg = SM.exitSignalsAt(d, cfgSim, lots, d.c.length - 1); if (!sg || !sg.signals.length) continue;
+        r.simSells.push({ code: w.code, name: w.name, qty: SM.sellQtyOf(sg, lots).qty, close: sg.close, avg: sg.avg, text: [...new Set(sg.signals.map((x) => x.why + ': ' + x.text))].join(' · ') });
         await new Promise((r2) => setTimeout(r2, 0)); }
       r.invested = invested; r.linked = linked; r.holdUp = holdUp; r.sells = sells;
       if (!cAll.cand) { try { cAll.cand = await SM.data.cand(); } catch (e) { cAll.cand = null; } }
@@ -1772,8 +1769,8 @@
     const buys = [], sells = [], buysPx = [], sellsPx = [], sellsRet = []; for (const cy of r.cycles || []) { for (const b of cy.buys || []) { buys.push(b.date); buysPx.push(b.price); } if (!cy.open && cy.endDate) { sells.push(cy.endDate); sellsPx.push(cy.sellPrice); sellsRet.push(cy.ret); } }
     let tomorrow = null, buy = null, sell = null, lv = null;
     try { const stt = SM.entryStatusAt(d, cfg, last, S.settings); if (stt && !stt.sellAll && !stt.rest) { const ok = (stt.rules || []).filter((sr) => !sr.why.length && !(sr.trig && stt.filled) && sr.qty > 0); if (ok.length) { tomorrow = 'B'; buy = { qty: Math.max(...ok.map((x) => x.qty)), px: d.c[last] }; } } } catch (e) { /* 매수 신호 없음으로 */ }
-    try { const my = A.stratLots(st, q), lots = my.length ? my : (r.openLots || []).map((l) => ({ date: l.date, qty: l.qty, price: l.price })), sg = lots.length ? SM.exitSignalsAt(d, my.length ? q.cfg : cfg, lots, last) : null; if (sg) lv = Object.assign({}, sg.levels, { avg: sg.avg });
-      if (sg && sg.signals.length) { const dates = new Set(); let allQ = false; sg.signals.forEach((x) => { if (x.lots === 'all') allQ = true; else x.lots.forEach((k) => dates.add(k)); }); tomorrow = tomorrow || 'S'; sell = { mine: my.length > 0, qty: lots.filter((l) => allQ || dates.has(l.date)).reduce((a, l) => a + l.qty, 0), text: [...new Set(sg.signals.map((x) => x.why + ': ' + x.text))].join(' · ') }; if (sell.mine && tomorrow === 'B') tomorrow = 'S'; } } catch (e) { /* 매도 신호 없음으로 */ }
+    try { const my = A.stratLots(st, q), lots = my.length ? my : (r.openLots || []).map((l) => ({ date: l.date, qty: l.qty, price: l.price, partDone: l.partDone })), sg = lots.length ? SM.exitSignalsAt(d, my.length ? q.cfg : cfg, lots, last) : null; if (sg) lv = Object.assign({}, sg.levels, { avg: sg.avg });
+      if (sg && sg.signals.length) { tomorrow = tomorrow || 'S'; sell = { mine: my.length > 0, qty: SM.sellQtyOf(sg, lots).qty, text: [...new Set(sg.signals.map((x) => x.why + ': ' + x.text))].join(' · ') }; if (sell.mine && tomorrow === 'B') tomorrow = 'S'; } } catch (e) { /* 매도 신호 없음으로 */ }
     const cycles = (r.cycles || []).map((cy) => ({ no: cy.no, start: cy.startDate, end: cy.endDate || null, open: !!cy.open, ret: cy.ret, buys: (cy.buys || []).map((b) => ({ date: b.date, price: b.price, qty: b.qty, seq: b.seq })) }));
     const sm = r.summary || {}; return { buys, sells, buysPx, sellsPx, sellsRet, tomorrow, buy, sell, from, wide, range: ro, ref, short, dataFrom: d.d[0], hasMine: mine.length > 0, asOf: d.d[last], close: d.c[last], cycles, lv, stat: { n: sm.closed, win: sm.winRate, ret: sm.retOnPeak, mdd: sm.peakInvested ? Math.abs(sm.mdd || 0) / sm.peakInvested : null, bh: sm.bh, buyCount: sm.buyCount, open: sm.open } };
   };
@@ -1888,7 +1885,7 @@
     for (const cy of (r.cycles || []).concat(r.openCycle ? [r.openCycle] : [])) { for (const b of cy.buys || []) { buys.push(b.date); buysPx.push(b.price); } if (!cy.open && cy.endDate) { sells.push(cy.endDate); sellsPx.push(cy.sellPrice); sellsRet.push(cy.ret); } }
     let tomorrow = null, buy = null, sell = null; // 마지막 봉 종가 기준 ‘내일’ 신호(시뮬레이션 상태 기준)
     try { const stt = SM.entryStatusAt(d, cfg, last, settings); if (stt && !stt.sellAll && !stt.rest) { const ok = (stt.rules || []).filter((sr) => !sr.why.length && !(sr.trig && stt.filled) && sr.qty > 0); if (ok.length) { tomorrow = 'B'; buy = { qty: Math.max(...ok.map((x) => x.qty)) }; } } } catch (e) { /* 매수 신호 없음 */ }
-    try { const lots = (r.openLots || []).map((l) => ({ date: l.date, qty: l.qty, price: l.price })), sg = lots.length ? SM.exitSignalsAt(d, cfg, lots, last) : null; if (sg && sg.signals.length) { tomorrow = 'S'; sell = { text: [...new Set(sg.signals.map((x) => x.why + ': ' + x.text))].join(' · ') }; } } catch (e) { /* 매도 신호 없음 */ }
+    try { const lots = (r.openLots || []).map((l) => ({ date: l.date, qty: l.qty, price: l.price, partDone: l.partDone })), sg = lots.length ? SM.exitSignalsAt(d, cfg, lots, last) : null; if (sg && sg.signals.length) { tomorrow = 'S'; sell = { text: [...new Set(sg.signals.map((x) => x.why + ': ' + x.text))].join(' · ') }; } } catch (e) { /* 매도 신호 없음 */ }
     return { buys, sells, buysPx, sellsPx, sellsRet, tomorrow, buy, sell, close: d.c[last], asOf: d.d[last] };
   };
   A.fillMulti = async () => {
@@ -2700,7 +2697,7 @@
   const fdTomorrow = (d, cfg, r, S) => {
     let tm = null; const last = d.c.length - 1;
     try { const stt = SM.entryStatusAt(d, cfg, last, S.settings); if (stt && !stt.sellAll && !stt.rest && (stt.rules || []).some((sr) => !sr.why.length && !(sr.trig && stt.filled) && sr.qty > 0)) tm = 'B'; } catch (e) { /* 매수 신호 없음 */ }
-    try { const lots = (r.openLots || []).map((l) => ({ date: l.date, qty: l.qty, price: l.price })), sg2 = lots.length ? SM.exitSignalsAt(d, cfg, lots, last) : null; if (sg2 && sg2.signals.length) tm = 'S'; } catch (e) { /* 매도 신호 없음 */ }
+    try { const lots = (r.openLots || []).map((l) => ({ date: l.date, qty: l.qty, price: l.price, partDone: l.partDone })), sg2 = lots.length ? SM.exitSignalsAt(d, cfg, lots, last) : null; if (sg2 && sg2.signals.length) tm = 'S'; } catch (e) { /* 매도 신호 없음 */ }
     return tm;
   };
   const fitCode = (st) => (st && st.market === 'KR' ? String(st.code || '').trim().toUpperCase() : '');
@@ -2850,8 +2847,7 @@
       if (own) for (const q of own.strats) {
         if (!q.cfg) continue; const lots = A.stratLotsAll(own, q); if (!lots.length) continue;
         const r = SM.exitSignalsAt(d, q.cfg, lots, idx); if (!r || !r.signals.length) continue;
-        const dates = new Set(); let allQ = false; r.signals.forEach((x) => { if (x.lots === 'all') allQ = true; else x.lots.forEach((k) => dates.add(k)); });
-        const qty = lots.filter((l) => allQ || dates.has(l.date)).reduce((a, l) => a + l.qty, 0);
+        const qty = SM.sellQtyOf(r, lots).qty;
         res.sells.push({ id: own.id, sid: q.id || '', loose: lots.some((l) => l.untagged) && (own.strats || []).length > 1, name: own.name, sname: q.name, text: [...new Set(r.signals.map((x) => x.why + ': ' + x.text))].join(' · '), qty, close: r.close, avg: r.avg });
       }
     }

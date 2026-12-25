@@ -26,10 +26,9 @@ function candOf(d, cfg, settings) {
   }
   const rs = SM.runBacktest(d, Object.assign(JSON.parse(JSON.stringify(cfg)), { from: '', to: '' }), settings);
   if (!rs.error && (rs.openLots || []).length) {
-    const lots = rs.openLots.map((l) => ({ date: l.date, qty: l.qty, price: l.price })), sg = SM.exitSignalsAt(d, cfg, lots, idx);
+    const lots = rs.openLots.map((l) => ({ date: l.date, qty: l.qty, price: l.price, partDone: l.partDone })), sg = SM.exitSignalsAt(d, cfg, lots, idx);
     if (sg && sg.signals.length) {
-      const dates = new Set(); let allQ = false; sg.signals.forEach((x) => { if (x.lots === 'all') allQ = true; else x.lots.forEach((k) => dates.add(k)); });
-      out.sell = { qty: lots.filter((l) => allQ || dates.has(l.date)).reduce((a, l) => a + l.qty, 0), avg: sg.avg, text: [...new Set(sg.signals.map((x) => x.why + ': ' + x.text))].join(' · ') };
+      out.sell = { qty: SM.sellQtyOf(sg, lots).qty, avg: sg.avg, text: [...new Set(sg.signals.map((x) => x.why + ': ' + x.text))].join(' · ') };
     }
   }
   return out;

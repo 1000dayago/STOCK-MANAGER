@@ -1489,6 +1489,44 @@ t('차트 실적: 전년 동기 대비·흑전/적전·공시일 추정·기준�
   // 날짜 위치 찾기
   const ds = ['2026-01-02', '2026-01-05', '2026-01-06']; assert.equal(SM.chartFirstIdx(ds, '2026-01-03'), 1); assert.equal(SM.chartFirstIdx(ds, '2026-01-02'), 0); assert.equal(SM.chartFirstIdx(ds, '2026-02-01'), -1); assert.equal(SM.chartFirstIdx(ds, '2025-12-01'), 0);
 });
+t('주문 수량 맞추기: 백테스트 = 가상 계좌 = 모의 주문(분할 익절·칸 배분·한도)', () => {
+  const BT = require('../tools/bot.js'), S0 = SM.DEFAULT_SETTINGS(), R = SM.ratesOf(S0, 'KR'), days = Array.from({ length: 160 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
+  const L = (ty, o) => { const x = { type: ty }; SM.COND_DEFS[ty].params.forEach((q) => { x[q.k] = q.def; }); return Object.assign(x, o || {}); };
+  const mkCfg = (exits, o) => { const c = SM.blankCfg(), e = [L('vol', { n: 5000000 })], x = exits.map(([ty, p]) => L(ty, p)); Object.assign(c, { qtyMode: 'shares', qty: 11, maxLots: 1, growth: 1, fill: 'nextOpen' }, o); c.entries = { mode: 'AND', conds: e, expr: { op: 'AND', items: e } }; c.exits = { mode: 'OR', conds: x, expr: { op: 'OR', items: x } }; return c; };
+  const wave = (k) => { const d = { d: days.slice(), o: [], h: [], l: [], c: [], v: [], hasVol: true, hasHL: true }; days.forEach((_, i) => { const c = Math.round(9000 + k * 700 + 1800 * Math.sin((i + k * 7) / 9) + 13 * ((i * 7 + k) % 5)), o = Math.round(c * (1 + (((i * 3 + k) % 7) - 3) / 400)); d.c.push(c); d.o.push(o); d.h.push(Math.max(o, c)); d.l.push(Math.min(o, c)); d.v.push((i + k * 5) % 37 === 3 ? 6000000 : 2000000); }); return d; };
+  const U = new Map(Array.from({ length: 12 }, (_, k) => [String(100000 + k), wave(k)])), EX = [['tpPart', { pct: 8, part: 30 }], ['trail', { pct: 9 }]], cfg = mkCfg(EX);
+  /* ① 순번 하나: 신호의 수량 = 엔진 수량, 한 번 판 뒤·1주뿐일 때·전부 파는 신호가 있을 때는 없음 */
+  const up = { d: days.slice(0, 5), c: [100, 104, 108, 109, 110] }, sg = (lot, ex) => { const lots = [Object.assign({ date: days[0], qty: 11, price: 100 }, lot)]; return SM.sellQtyOf(SM.exitSignalsAt(up, mkCfg(ex || EX), lots), lots); };
+  assert.deepEqual(sg({}), { qty: 3, take: [[days[0], 3, 1]] }); assert.equal(sg({ partDone: true }).qty, 0); assert.equal(sg({ qty: 1 }).qty, 0); assert.deepEqual(sg({}, EX.concat([['tp', { pct: 9 }]])), { qty: 11, take: [[days[0], 11]] });
+  /* ② 종목마다: 백테스트 매매 = 가상 계좌 체결(날짜·수량·이유) */
+  let parts = 0; const only = (code) => new Map([[code, U.get(code)]]);
+  for (const [code, d] of U) {
+    const r = SM.runBacktest(d, Object.assign({}, cfg, { from: '', to: '' }), S0), a = SM.paNew({ cfg, start: days[0], cash: 1e9, per: 0, slip: 0 }); SM.paStep(a, only(code), S0, { end: days[159] });
+    const bt = r.trades.map((x) => [x.buyDate, x.sellDate, x.qty, x.reason]).sort(), last = {}, pa = []; a.fills.filter((f) => f.st === 'ok').forEach((f) => { if (f.side === 'B') last.b = f.d; else pa.push([last.b, f.d, f.qty, f.why]); });
+    assert.ok(bt.length > 1); assert.deepEqual(pa.sort(), bt, code); parts += bt.filter((x) => x[3] === '분할 익절').length;
+    assert.deepEqual((a.pos[code] ? a.pos[code].lots : []).map((l) => [l.date, l.qty, !!l.partDone]), r.openLots.map((l) => [l.date, l.qty, !!l.partDone]));
+  }
+  assert.ok(parts > 10, String(parts));
+  /* ③ 한 자금·5칸: 날마다 가상 계좌 주문 = 모의 주문(코드·방향·수량). 모의 계좌에는 5억 원이 있고 그중 1,000만 원만 굴림 */
+  const names = new Map(), pa = SM.paNew({ sid: 's1', cfg, start: days[0], cash: 1e7, slots: 5 }), bot = BT.newBot(), ctl = BT.ctlOf({ strats: [{ sid: 's1', cfg }], slots: 5, fund: 1e7, maxOrders: 30, maxDayAmt: 1e8, buyCap: 29 }), k0 = (o) => o.code + '|' + o.side + '|' + o.qty; let cash = 5e8, n = 0, pn = 0;
+  const cutTo = (i) => new Map([...U].map(([c, d]) => [c, Object.assign({}, d, { d: d.d.slice(0, i + 1), o: d.o.slice(0, i + 1), h: d.h.slice(0, i + 1), l: d.l.slice(0, i + 1), c: d.c.slice(0, i + 1), v: d.v.slice(0, i + 1) })]));
+  for (let i = 0; i < 160; i++) {
+    const u = cutTo(i), rows = [], prev = bot.plan ? bot.plan.orders : [];
+    SM.paStep(pa, u, S0, { end: days[i] });
+    /* 체결은 가상 계좌의 그날 체결 수량을 따름(돈을 거의 다 쓴 날 시가가 뛰면 가상 계좌는 현금만큼 줄여 삼 — 계획 수량은 같음) */
+    prev.slice().sort((x, y) => (x.side === y.side ? 0 : x.side === 'S' ? -1 : 1)).forEach((o, j) => { const no = i + '-' + j, fq = pa.fills.filter((f) => f.d === days[i] && f.code === o.code && f.side === o.side && f.st === 'ok').reduce((t0, f) => t0 + f.qty, 0), px = U.get(o.code).o[i] * (o.side === 'B' ? 1.002 : 0.998); bot.log.push({ d: days[i], side: o.side, code: o.code, name: o.name, qty: o.qty, sid: o.sid, take: o.take, odno: no, st: 'sent', fillQty: 0 }); cash += o.side === 'B' ? -fq * px * (1 + R.buyFee / 100) : fq * px * (1 - (R.sellFee + R.sellTax) / 100); const h = Math.floor(fq / 2); if (h) BT.applyOrders(bot, [{ d: days[i], odno: no, qty: h, px }]); if (fq) rows.push({ d: days[i], odno: no, qty: fq, px }); }); BT.applyOrders(bot, rows); // 절반씩 나눠 체결돼도 같은 결과
+    const mv = SM.valueOn({ pos: bot.pos }, u, days[i]), eq = BT.equityOf(bot, ctl, { cash: { tot: cash + mv } }), pl = BT.makePlan(bot, ctl, u, names, 5e8, S0, '', eq); bot.plan = pl;
+    assert.deepEqual(pl.orders.map(k0), pa.pend.map(k0), days[i]); assert.equal(pl.cuts.length, 0); n += pl.orders.length; pn += pl.orders.filter((o) => o.take).length;
+  }
+  assert.ok(n > 40 && pn > 5, n + '/' + pn); assert.ok(bot.base.fund === 1e7 && bot.base.tot === 5e8);
+  /* ④ 안전 한도는 줄이기만 하고, 줄였다고 알림. 굴릴 돈을 바꾸면 그날부터 다시 셈 */
+  const day = days.findIndex((_, i) => i > 0 && [...U.values()].filter((d) => d.v[i] > 5000000).length >= 1), u = cutTo(day), b0 = BT.newBot(), full = BT.makePlan(b0, ctl, u, names, 5e8, S0, '', 1e7), lim = BT.makePlan(b0, Object.assign({}, ctl, { maxDayAmt: 5e5, buyCap: 3 }), u, names, 5e8, S0, '', 1e7);
+  assert.equal(full.orders[0].qty, Math.floor(2e6 / full.orders[0].close)); assert.ok(lim.orders[0].qty < full.orders[0].qty && /하루 총액 한도/.test(lim.orders[0].cut) && lim.cuts.length >= 1); assert.equal(BT.makePlan(b0, Object.assign({}, ctl, { maxOrders: 0 }), u, names, 5e8, S0, '', 1e7).orders.length, 0);
+  const b1 = BT.newBot(); assert.equal(BT.equityOf(b1, ctl, { cash: { tot: 5e8 } }), 1e7); assert.equal(BT.equityOf(b1, ctl, { cash: { tot: 4.99e8 } }), 9e6); assert.equal(BT.equityOf(b1, Object.assign({}, ctl, { fund: 2e7 }), { cash: { tot: 4.99e8 } }), 2e7); assert.equal(BT.equityOf(b1, Object.assign({}, ctl, { fund: 0 }), { cash: { tot: 4.99e8 } }), 4.99e8); assert.equal(BT.equityOf(b1, ctl, {}), 0);
+  const b2 = BT.newBot(); BT.safety(b2, ctl, { hold: [], cash: { tot: 5e8 } }, '2026-02-03'); assert.ok(/하루 손실/.test(BT.safety(b2, ctl, { hold: [], cash: { tot: 5e8 - 4e5 } }, '2026-02-04').reason)); // 손실 한도도 굴리는 돈 기준(5억 기준이면 -0.08%라 안 걸림)
+  /* 내 매매 기록: 일부 판 순번은 분할 익절 신호를 다시 내지 않음 */
+  assert.equal(sg({ qty: 8, partDone: true }).qty, 0);
+});
 t('새 조건: N일 전 기준(ago), 상대강도(rs), ATR 손절·목표·트레일링, 분할 익절(tpPart)', () => {
   const px = []; for (let i = 0; i < 80; i++) px.push(100 + i * 1.5 + (i % 5) * 2); for (let i = 0; i < 30; i++) px.push(px[px.length - 1] * 0.97);
   const d = { d: [], o: px.slice(), h: px.map((x) => x * 1.01), l: px.map((x) => x * 0.99), c: px.slice(), v: px.map(() => 1000), hasVol: true, hasHL: true }, dt = new Date('2025-01-01'); px.forEach(() => { d.d.push(dt.toISOString().slice(0, 10)); dt.setDate(dt.getDate() + 1); });
@@ -1670,12 +1708,12 @@ t('버전 비교', () => {
   const mk = (vol, base) => { const d = { d: days.slice(), o: [], h: [], l: [], c: [], v: [] }; days.forEach((_, i) => { const c = (base || 10000) + i * 10; d.o.push(c); d.h.push(c); d.l.push(c); d.c.push(c); d.v.push(i === 29 ? vol : 1000000); }); return d; };
   const univ = new Map([['A', mk(5000000)], ['B', mk(5000000, 20000)], ['C', mk(5000000, 30000)], ['H', mk(10)]]), names = new Map([['A', '에이'], ['B', '비'], ['C', '씨'], ['H', '보유']]);
   const cfg = SM.blankCfg(); Object.assign(cfg, { qtyMode: 'amount', qty: 1000000, maxLots: 1 }); const e = [L('vol', { n: 2000000 })]; cfg.entries = { mode: 'AND', conds: e, expr: { op: 'AND', items: e } }; const x = [L('holdDays', { n: 3 })]; cfg.exits = { mode: 'OR', conds: x, expr: { op: 'OR', items: x } };
-  const ctl = BT.ctlOf({ on: true, mode: 'approve', strats: [{ sid: 's1', name: '전략', cfg }], per: 2000000, maxOrders: 3, maxDayAmt: 2500000, buyCap: 3 });
+  const ctl = BT.ctlOf({ on: true, mode: 'approve', strats: [{ sid: 's1', name: '전략', cfg }], slots: 0, per: 2000000, maxOrders: 3, maxDayAmt: 2500000, buyCap: 3 });
   const bot = BT.newBot(); bot.pos.H = { name: '보유', sid: 's1', lots: [{ date: days[10], qty: 5, price: 10000 }] };
   const pl = BT.makePlan(bot, ctl, univ, names, 10000000, {});
   assert.equal(pl.date, D); assert.equal(pl.orders[0].side, 'S'); assert.equal(pl.orders[0].code, 'H'); assert.equal(pl.orders[0].price, 0);
   const buys = pl.orders.filter((o) => o.side === 'B'); assert.equal(pl.orders.length, 3); // 건수 한도 3
-  const a = buys[0]; assert.equal(a.code, 'A'); assert.equal(a.qty, Math.floor(1000000 / 10290)); assert.equal(a.price, SM.roundTick(10290 * 1.03, 'down')); assert.equal(a.key, D + '|A|B');
+  const a = buys[0], ac = univ.get(a.code).c[29]; assert.ok(SM.drawOf(D, buys[0].code) > SM.drawOf(D, buys[1].code)); /* 가상 계좌와 같은 추첨 순서 */ assert.equal(a.qty, Math.floor(1000000 / ac)); assert.equal(a.price, SM.roundTick(ac * 1.03, 'down')); assert.equal(a.key, D + '|' + a.code + '|B');
   assert.ok(buys.reduce((s, o) => s + o.qty * o.price, 0) <= 2500000); // 하루 총액 한도
   assert.equal(BT.makePlan(bot, ctl, univ, names, 500000, {}).orders.filter((o) => o.side === 'B').reduce((s, o) => s + o.qty * o.price, 0) <= 500000, true); // 예수금 한도
   // 체결 반영(여러 번 돌려도 같은 결과)

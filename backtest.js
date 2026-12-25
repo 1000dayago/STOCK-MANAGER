@@ -879,9 +879,9 @@
     for (const [code, ps] of held) {
       const it = byCode.get(code), d = it.data, li = d.c.length - 1, close = d.c[li], qty = ps.reduce((a, p) => a + p.qty, 0), cost = ps.reduce((a, p) => a + p.cost, 0);
       holdings.push({ code, name: it.name, qty, avg: cost / qty, cost, close, value: qty * close, ret: qty * close / cost - 1, first: ps[0].buyDate, lots: ps.length });
-      const lots = ps.map((p) => ({ date: p.buyDate, qty: p.qty, price: p.price }));
+      const lots = ps.map((p) => ({ date: p.buyDate, qty: p.qty, price: p.price, partDone: base.positions.some((o) => !o.open && o.code === code && o.buyDate === p.buyDate) }));
       let sig = null; try { sig = exitSignalsAt(d, c0, lots, li); } catch (e) { sig = null; }
-      if (sig && sig.signals.length) { let all = false; const dates = new Set(); sig.signals.forEach((x) => { if (x.lots === 'all') all = true; else x.lots.forEach((k) => dates.add(k)); }); const q = lots.filter((l) => all || dates.has(l.date)).reduce((a, l) => a + l.qty, 0); sells.push({ code, name: it.name, qty: q, close, why: [...new Set(sig.signals.map((x) => x.why))].join(' · '), text: [...new Set(sig.signals.map((x) => x.text))].join(' · ') }); }
+      if (sig && sig.signals.length) { const q = sellQtyOf(sig, lots).qty; sells.push({ code, name: it.name, qty: q, close, why: [...new Set(sig.signals.map((x) => x.why))].join(' · '), text: [...new Set(sig.signals.map((x) => x.text))].join(' · ') }); }
     }
     // 내일 매수: 마지막 봉에 각 종목 시뮬레이션이 산다고 본 규칙 → 계좌 현금·동시 보유 수·종목당 한도 순서대로 적용
     let cash = base.cash, slots = maxStocks > 0 ? maxStocks - held.size : Infinity; const buys = [];
@@ -928,6 +928,13 @@
     }
     return { buys: out, skipped, remaining: remaining === Infinity ? null : remaining };
   }
+  const partQty = (qty, part) => { const q = Math.floor(qty * Math.min(100, Math.max(1, num(part, 50))) / 100); return q >= 1 && q < qty ? q : 0; };
+  /* 매도 신호 → 실제로 팔 수량(백테스트·가상 계좌·모의 주문·화면이 모두 이것을 씀). take: 순번마다 [매수일, 팔 수량, 일부만이면 1] */
+  function sellQtyOf(sg, lots) {
+    const take = []; let qty = 0;
+    for (const l of lots || []) { const h = ((sg && sg.signals) || []).filter((x) => x.lots === 'all' || (x.ref ? x.ref === l : (x.lots || []).includes(l.date))); if (!h.length) continue; const part = h.every((x) => x.part > 0), q = part ? h[0].part : l.qty; if (!(q > 0)) continue; qty += q; take.push(part ? [l.date, q, 1] : [l.date, q]); }
+    return { qty: Math.round(qty * 1e6) / 1e6, take };
+  }
   function exitSignalsAt(data, cfg, lots, asOfIdx) {
     if (data && data.c && asOfIdx != null && asOfIdx >= 0 && asOfIdx < data.c.length - 1) { data = truncData(data, asOfIdx + 1); lots = (lots || []).filter((l) => l.date <= data.d[asOfIdx]); }
     const n = data && data.c ? data.c.length : 0; if (!n || !lots || !lots.length) return null;
@@ -951,15 +958,16 @@
     for (const l of lots) {
       const li = idxOf(l.date), ret = c / l.price - 1; let peak = l.price; for (let j = li; j <= i; j++) if (data.c[j] > peak) peak = data.c[j];
       const held = i - li; levels.daysHeld = Math.max(levels.daysHeld == null ? 0 : levels.daysHeld, held);
-      const hit = (why, text) => signals.push({ why, text, lots: [l.date] });
+      const sg0 = signals.length, hit = (why, text) => signals.push({ why, text, lots: [l.date], ref: l });
       for (const x of dyn('tp')) { const lv = l.price * (1 + num(x.pct) / 100); levels.target = levels.target == null ? lv : Math.min(levels.target, lv); if (ret >= num(x.pct) / 100) hit('목표수익', `${l.date} 매수분 +${num(x.pct)}% 도달`); else if (Math.abs(c / lv - 1) < 0.03) near.push({ why: '목표수익', gap: (lv / c - 1) * 100 }); }
       for (const x of dyn('sl')) { const lv = l.price * (1 - num(x.pct) / 100); levels.stop = levels.stop == null ? lv : Math.max(levels.stop, lv); if (ret <= -num(x.pct) / 100) hit('손절', `${l.date} 매수분 -${num(x.pct)}% 도달`); else if (Math.abs(c / lv - 1) < 0.03) near.push({ why: '손절', gap: (lv / c - 1) * 100 }); }
       for (const x of dyn('trail')) { const lv = peak * (1 - num(x.pct) / 100); levels.trail = levels.trail == null ? lv : Math.max(levels.trail, lv); if (held > 0 && c <= lv) hit('트레일링', `${l.date} 매수분 고점 대비 -${num(x.pct)}% 이탈`); else if (Math.abs(c / lv - 1) < 0.03) near.push({ why: '트레일링', gap: (lv / c - 1) * 100 }); }
       for (const x of dyn('atrStop')) { const a = atrOf(data, Math.max(1, Math.floor(num(x.n, 14))), ctx), av = a[li] != null ? a[li] : a[i]; if (av == null) continue; const lv = l.price - num(x.k, 2) * av; levels.stop = levels.stop == null ? lv : Math.max(levels.stop, lv); if (c <= lv) hit('변동성 손절', `${l.date} 매수분 ATR×${num(x.k, 2)} 손절선 이탈`); else if (Math.abs(c / lv - 1) < 0.03) near.push({ why: '변동성 손절', gap: (lv / c - 1) * 100 }); }
       for (const x of dyn('atrTarget')) { const a = atrOf(data, Math.max(1, Math.floor(num(x.n, 14))), ctx), av = a[li] != null ? a[li] : a[i]; if (av == null) continue; const lv = l.price + num(x.k, 3) * av; levels.target = levels.target == null ? lv : Math.min(levels.target, lv); if (c >= lv) hit('변동성 목표', `${l.date} 매수분 ATR×${num(x.k, 3)} 목표 도달`); else if (Math.abs(c / lv - 1) < 0.03) near.push({ why: '변동성 목표', gap: (lv / c - 1) * 100 }); }
       for (const x of dyn('atrTrail')) { const av = atrOf(data, Math.max(1, Math.floor(num(x.n, 14))), ctx)[i]; if (av == null) continue; const lv = peak - num(x.k, 3) * av; levels.trail = levels.trail == null ? lv : Math.max(levels.trail, lv); if (held > 0 && c <= lv) hit('변동성 트레일링', `${l.date} 매수분 고점 − ATR×${num(x.k, 3)} 이탈`); else if (Math.abs(c / lv - 1) < 0.03) near.push({ why: '변동성 트레일링', gap: (lv / c - 1) * 100 }); }
-      for (const x of dyn('tpPart')) { if (ret >= num(x.pct, 10) / 100) hit('분할 익절', `${l.date} 매수분 +${num(x.pct, 10)}% 도달 — ${num(x.part, 50)}%만 먼저 매도`); }
       for (const x of dyn('holdDays')) { const left = num(x.n) - held, upNow = num(x.up, 0) > 0 && upTrendAt(data, x.up, i, ctx); levels.holdLeft = levels.holdLeft == null ? left : Math.min(levels.holdLeft, left); if (left <= 0 && upNow) { levels.upHold = true; } else if (left <= 0) hit('보유기간', `${l.date} 매수분 ${num(x.n)}거래일 보유 초과${num(x.up, 0) > 0 ? ' · 상승 추세 아님' : ''}`); else if (left <= 2) near.push({ why: '보유기간', left }); }
+      /* 분할 익절은 엔진과 같게: 그 순번을 다 파는 신호가 없을 때만, 순번마다 한 번, 정한 비율의 주식 수만(1주 미만이거나 전부면 안 팖) */
+      if (!l.partDone && signals.length === sg0 && !signals.some((x) => x.lots === 'all')) { const x = dyn('tpPart').find((y) => ret >= num(y.pct, 10) / 100), q = x ? partQty(l.qty, x.part) : 0; if (q) { hit('분할 익절', `${l.date} 매수분 +${num(x.pct, 10)}% 도달 — ${num(x.part, 50)}%만 먼저 매도`); signals[signals.length - 1].part = q; } }
     }
     return { asOf: data.d[i], close: c, avg, qty, signals, levels, near };
   }
@@ -1116,7 +1124,7 @@
             else if ((wcond = atC.find((x) => { const a = atrAt(x, i); return l.idx < i && a != null && c <= l.peak - num(x.k, 3) * a; }))) why = '변동성 트레일링';
             else if ((wcond = hdC.find((x) => i - l.idx >= num(x.n) && !(num(x.up, 0) > 0 && upTrendAt(data, x.up, i, ctx))))) why = '보유기간';
             if (why) sellOrders.push({ t: 'sell', lot: l, why, wc: [Object.assign({}, wcond)] });
-            else if (!l.partDone && (wcond = tppC.find((x) => ret >= num(x.pct, 10) / 100))) { const q = Math.floor(l.qty * Math.min(100, Math.max(1, num(wcond.part, 50))) / 100); if (q >= 1 && q < l.qty) { l.partDone = true; sellOrders.push({ t: 'sell', lot: l, why: '분할 익절', part: q, wc: [Object.assign({}, wcond)] }); } }
+            else if (!l.partDone && (wcond = tppC.find((x) => ret >= num(x.pct, 10) / 100))) { const q = partQty(l.qty, wcond.part); if (q) { l.partDone = true; l.partAt = i; sellOrders.push({ t: 'sell', lot: l, why: '분할 익절', part: q, wc: [Object.assign({}, wcond)] }); } }
           }
         }
       }
@@ -1177,7 +1185,7 @@
     const dist = {}; for (const x of cycles) dist[x.lots] = (dist[x.lots] || 0) + 1; // 몇 번 매수하고 청산됐는지의 분포
     const cycleStats = { count: cycles.length, avgDays: cd.length ? cd.reduce((a, b) => a + b, 0) / cd.length : null, maxDays: cd.length ? Math.max(...cd) : null, minDays: cd.length ? Math.min(...cd) : null, maxLots: Math.max(0, ...cycles.map((x) => x.maxLots), openCycle ? openCycle.maxLots : 0), maxInvest: Math.max(0, ...cycles.map((x) => x.peakInv), openCycle ? openCycle.peakInv : 0), worst: Math.min(0, ...cycles.map((x) => x.worst), openCycle ? openCycle.worst : 0), wins: cycles.filter((x) => x.realized > 0).length, avgLots: avg(cycles.map((x) => x.lots)), avgInvest: avg(cycles.map((x) => x.peakInv)), avgQty: avg(cycles.map((x) => x.qty)), maxQty: mx(cycles.map((x) => x.qty)), maxLotsDone: mx(cycles.map((x) => x.lots)), maxInvestDone: mx(cycles.map((x) => x.peakInv)), dist };
     return {
-      cycles, openCycle, cycleStats, cfg, trades, buys, sells, equity, startIdx, endIdx, lastSignal, openLots: open.map((l) => ({ date: l.date, price: l.price, qty: l.qty, fee: l.fee })), lastClose: lastC, lastDate: data.d[endIdx],
+      cycles, openCycle, cycleStats, cfg, trades, buys, sells, equity, startIdx, endIdx, lastSignal, openLots: open.map((l) => Object.assign({ date: l.date, price: l.price, qty: l.qty, fee: l.fee }, l.partDone && (fillClose || l.partAt < endIdx) ? { partDone: true } : {})), lastClose: lastC, lastDate: data.d[endIdx],
       summary: {
         buyCount: buys.length, closed: trades.length, open: open.length, openQty, wins,
         winRate: trades.length ? wins / trades.length : null,
@@ -1539,7 +1547,7 @@
   Object.assign(SM, { summarizeMulti });
   SM.market = SM.market || {};
   SM.rsNow = rsNow; SM.withEarn = withEarn; SM.TEST_IDS = EXAMPLES.filter((e) => /^tx-/.test(e.id)).map((e) => e.id);
-  Object.assign(SM, { withBuyAmount, followPlan, forwardEvents, summarizeForward, entryStatusAt, compareToSim, portfolioReplay, buildOrderSheet, exitSignalsAt, exitPlan, entrySignalsAt, marketGate, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
+  Object.assign(SM, { withBuyAmount, followPlan, forwardEvents, summarizeForward, entryStatusAt, compareToSim, portfolioReplay, buildOrderSheet, exitSignalsAt, sellQtyOf, exitPlan, entrySignalsAt, marketGate, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
   Object.assign(SM, { dataInfo, detectFlowUnit, parseOHLCV, parseTable, guessFlowCols, mergeFlow, parseDate, splitTable, guessCols, kindOf, analyzeTable, buildDataset, mergeDatasets, sameStockScore, sma, ema, rsi, macd, bollinger, COND_DEFS, runBacktest, runSplitValidation, overlayLines, blankCfg, closeOn, buyHoldFrom, needsFlow });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

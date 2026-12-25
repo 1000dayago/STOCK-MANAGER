@@ -11,6 +11,7 @@
   const PA_MAX = 10, EQ_MAX = 1000, FILL_MAX = 1500, VOL_CAP = 0.01, LIMIT_UP = 0.295;
   const n0 = (v, d) => { const x = Number(v); return Number.isFinite(x) ? x : d; };
   const clone = (o) => JSON.parse(JSON.stringify(o));
+  const ratesFor = (settings) => (SM.ratesOf ? SM.ratesOf(settings, 'KR') : { buyFee: 0.015, sellFee: 0.015, sellTax: 0.18 });
   const ymd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
   // 새 가상 계좌. o: {sid, name, cfg, start(첫 신호를 볼 날짜 = 보통 마지막 수집일), cash(시작 자금), per(종목당 한도), slots(자금 배분 칸 수, 0 = 안 씀), slip(%)}
@@ -96,10 +97,53 @@
   function valueOn(acct, univ, D, mark) {
     let mv = 0; for (const [code, p] of Object.entries(acct.pos)) { const d = univ.get(code), c = d ? rawOn(d, D) : null; if (mark && c && c.c > 0) { p.at = c.date; p.rc = c.c; } mv += posQty(p) * ((c && c.c) || p.rc || (p.lots[0] ? p.lots[0].price : 0)); } return mv;
   }
+  /* 매도 체결을 순번에 반영. take = [[매수일, 수량, 일부만이면 1]](없으면 먼저 산 순번부터), sf = 주문 뒤 액면분할 비율, on(순번, 수량) = 빼기 직전에 부름. 뺀 수량을 돌려줌 */
+  function takeLots(p, q, take, sf, on) {
+    let left = q; const sub = (l, n) => { n = Math.min(n, left, l.qty); if (!(n > 0)) return 0; if (on) on(l, n); l.qty -= n; left -= n; return n; };
+    if (take) for (const [date, tq, part] of take) for (const l of p.lots) { if (l.date !== date) continue; if (sub(l, Math.floor(tq * (sf || 1) + 1e-6)) && part && l.qty > 0) l.partDone = true; break; }
+    else for (const l of p.lots) sub(l, l.qty);
+    p.lots = p.lots.filter((l) => l.qty > 0); return q - left;
+  }
+  /* D일 종가로 다음 거래일 주문 만들기. 가상 계좌와 모의 자동 주문(tools/bot.js)이 같은 함수를 써서 수량이 같음.
+     acct: {cfg, cash, pos, slots, per, slip, rule}, opt.strats = [{sid, cfg}](여러 전략이 한 자금을 쓸 때). 반환 {orders, slotAmt, free, skipped, dear} */
+  function paPlan(acct, univ, D, settings, opt) {
+    opt = opt || {}; const slots = slotsOf(acct), rates = ratesFor(settings), slip = n0(acct.slip, 0) / 100, strats = opt.strats || [{ sid: '', cfg: acct.cfg }], orders = [], nm = (code) => (opt.names && opt.names.get(code)) || code; let skipped = 0, dear = 0;
+    const selling = new Set(); let budget = acct.cash;
+    for (const [code, p] of Object.entries(acct.pos)) {
+      const d = univ.get(code), i = d ? idxAt(d, D) : -1; if (i < 0) continue; const v = viewOf(d), sv = strats.find((x) => p.sid && x.sid === p.sid) || strats[0]; if (!sv) continue; const lots = p.lots.map((l) => ({ date: l.date, qty: l.qty, price: l.price, partDone: l.partDone }));
+      let sg = null; try { sg = SM.exitSignalsAt(sigData(v, i), sv.cfg, lots, i); } catch (e) { sg = null; }
+      if (!sg || !sg.signals || !sg.signals.length) continue;
+      const sl = SM.sellQtyOf(sg, lots), q = sl.qty; if (!(q > 0)) continue;
+      const od = { d: D, code, name: p.name, side: 'S', qty: q, why: [...new Set(sg.signals.map((x) => x.why))].join(' · ') }; if (sl.take.some((t) => t[2]) || sl.take.length < p.lots.length) od.take = sl.take; /* 순번 일부만 팔 때: 어느 순번을 몇 주 */ if (p.sid) od.sid = p.sid; orders.push(od); if (q >= posQty(p)) selling.add(code);
+      budget += q * rawAt(d, v, 'c', i) * (1 - slip) * (1 - (rates.sellFee + rates.sellTax) / 100);
+    }
+    /* 자금 배분: 한 칸 = 오늘 종가 평가금 ÷ 칸 수, 빈 칸 = 칸 수 − 내일도 들고 있을 종목 */
+    const slotAmt = slots ? Math.floor(Math.round(acct.cash + valueOn(acct, univ, D)) / slots) : 0; let free = slots ? slots - Object.keys(acct.pos).filter((c) => !selling.has(c)).length : 0;
+    const cands = [], seen = new Set();
+    for (const { sid, cfg } of strats) { const maxLots = Math.max(0, Math.floor(n0(cfg.maxLots, 0)));
+    for (const [code, d] of univ) {
+      if (selling.has(code) || seen.has(code)) continue; const i = idxAt(d, D); if (i < 0 || !(d.c[i] > 0)) continue; const v = viewOf(d);
+      const p = acct.pos[code], held = posQty(p) > 0;
+      if (held && (slots || (sid && p.sid && p.sid !== sid))) continue; /* 한 종목 한 칸 · 다른 전략이 든 종목은 건드리지 않음 */
+      if (held && maxLots && p.lots.length >= maxLots) continue;
+      const put = (x) => { seen.add(code); if (sid) x.od.sid = sid; cands.push(x); };
+      let sigs = []; try { sigs = SM.entrySignalsAt(sigData(v, i), cfg, i); } catch (e) { sigs = []; }
+      const s = sigs.find((x) => (held ? x.rule > 0 : x.rule === 0)); if (!s) continue; // 새로 사기 = 기본 매수 조건, 보유 중 = 추가 매수 규칙
+      if (slots) { const c = rawAt(d, v, 'c', i), q = Math.floor(slotAmt / c); if (!(q > 0)) { dear++; continue; } put({ val: drawOf(D, code), od: { d: D, code, name: nm(code), side: 'B', qty: q, px: c, why: (s.why || []).map((x) => x.type).join('+') || '매수 조건' } }); continue; }
+      const c = rawAt(d, v, 'c', i), amt0 = cfg.qtyMode === 'amount' ? n0(s.qty, 0) : n0(s.qty, 0) * c, room = acct.per > 0 ? acct.per - posCost(p) : Infinity, q = Math.floor(Math.min(amt0, room) / c);
+      if (!(q > 0)) continue;
+      put({ val: drawOf(D, code), od: { d: D, code, name: nm(code), side: 'B', qty: q, px: c, why: (s.why || []).map((x) => x.type).join('+') || '매수 조건' } });
+    } }
+    if (acct.rule >= 2) { /* 추첨 순서로, 쓸 수 있는 돈(현금 + 내일 팔 금액)까지만 주문. 못 넣은 신호는 개수만 셈 */
+      cands.sort((x, y) => y.val - x.val || (x.od.code < y.od.code ? -1 : 1));
+      for (const { od } of cands) { const unit = od.px * (1 + slip) * (1 + rates.buyFee / 100), q = Math.min(od.qty, Math.floor(budget / unit)); if (!(q > 0) || (slots && (free < 1 || (q < od.qty && q * od.px < slotAmt / 2)))) { skipped++; continue; } od.qty = q; budget -= q * unit; free--; orders.push(od); }
+    } else for (const { od } of cands) orders.push(od);
+    return { orders, slotAmt, free, skipped, dear };
+  }
   // 계좌를 end 날짜까지 이어서 처리. univ: Map(code → {d,o,h,l,c,v}), names: Map(code → 이름)(선택). 처리한 날 수를 돌려줌
   function paStep(acct, univ, settings, opt) {
     opt = opt || {}; const end = opt.end || paEndDate(univ); if (!end || !acct || !acct.cfg) return 0;
-    const slots = slotsOf(acct), rates = SM.ratesOf ? SM.ratesOf(settings, 'KR') : { buyFee: 0.015, sellFee: 0.015, sellTax: 0.18 }, slip = n0(acct.slip, 0) / 100, cfg = acct.cfg;
+    const slots = slotsOf(acct), rates = ratesFor(settings), slip = n0(acct.slip, 0) / 100;
     const cal = new Set(); for (const d of univ.values()) for (const x of (d && d.d) || []) if (x >= acct.start && x > (acct.last || '') && x <= end) cal.add(x);
     const days = [...cal].sort(); if (!days.length) return 0;
     const nm = (code) => (opt.names && opt.names.get(code)) || code;
@@ -124,44 +168,15 @@
           acct.fills.push(Object.assign(base, { st: 'ok', qty: q, px, fee, note }));
         } else {
           const have = posQty(p), q = Math.min(Math.floor(n0(od.qty, 0)), have); if (!(q > 0)) { acct.fills.push(Object.assign(base, { st: 'cancel', note: '보유 없음', qty: od.qty })); continue; }
-          const px = o * (1 - slip), fee = q * px * rates.sellFee / 100, tax = q * px * rates.sellTax / 100; let left = q, basis = 0;
-          while (left > 0 && p.lots.length) { const l = p.lots[0], take = Math.min(left, l.qty), fr = take / l.qty; basis += take * l.price + (l.fee || 0) * fr; l.fee = (l.fee || 0) * (1 - fr); l.qty -= take; left -= take; if (l.qty <= 0) p.lots.shift(); }
+          const px = o * (1 - slip), fee = q * px * rates.sellFee / 100, tax = q * px * rates.sellTax / 100; let basis = 0;
+          takeLots(p, q, od.take, sf, (l, take) => { const fr = take / l.qty; basis += take * l.price + (l.fee || 0) * fr; l.fee = (l.fee || 0) * (1 - fr); });
           if (!p.lots.length) delete acct.pos[od.code];
           const pnl = q * px - fee - tax - basis; acct.cash += q * px - fee - tax;
           acct.fills.push(Object.assign(base, { st: 'ok', qty: q, px, fee, tax, pnl, ret: basis > 0 ? pnl / basis : null }));
         }
       }
-      acct.pend = [];
       // ② D 종가로 다음 날 주문 만들기: 매도(보유분) 먼저, 그다음 매수
-      const selling = new Set(); let budget = acct.cash;
-      for (const [code, p] of Object.entries(acct.pos)) {
-        const d = univ.get(code), i = d ? idxAt(d, D) : -1; if (i < 0) continue; const v = viewOf(d);
-        let sg = null; try { sg = SM.exitSignalsAt(sigData(v, i), cfg, p.lots.map((l) => ({ date: l.date, qty: l.qty, price: l.price })), i); } catch (e) { sg = null; }
-        if (!sg || !sg.signals || !sg.signals.length) continue;
-        const dates = new Set(); let all = false; sg.signals.forEach((x) => { if (x.lots === 'all') all = true; else (x.lots || []).forEach((k) => dates.add(k)); });
-        const q = p.lots.filter((l) => all || dates.has(l.date)).reduce((a, l) => a + l.qty, 0); if (!(q > 0)) continue;
-        acct.pend.push({ d: D, code, name: p.name, side: 'S', qty: q, why: [...new Set(sg.signals.map((x) => x.why))].join(' · ') }); if (q >= posQty(p)) selling.add(code);
-        budget += q * rawAt(d, v, 'c', i) * (1 - slip) * (1 - (rates.sellFee + rates.sellTax) / 100);
-      }
-      /* 자금 배분: 한 칸 = 오늘 종가 평가금 ÷ 칸 수, 빈 칸 = 칸 수 − 내일도 들고 있을 종목 */
-      const slotAmt = slots ? Math.floor(Math.round(acct.cash + valueOn(acct, univ, D)) / slots) : 0; let free = slots ? slots - Object.keys(acct.pos).filter((c) => !selling.has(c)).length : 0;
-      const cands = [], maxLots = Math.max(0, Math.floor(n0(cfg.maxLots, 0)));
-      for (const [code, d] of univ) {
-        if (selling.has(code)) continue; const i = idxAt(d, D); if (i < 0 || !(d.c[i] > 0)) continue; const v = viewOf(d);
-        const p = acct.pos[code], held = posQty(p) > 0;
-        if (held && slots) continue; /* 한 종목 한 칸 */
-        if (held && maxLots && p.lots.length >= maxLots) continue;
-        let sigs = []; try { sigs = SM.entrySignalsAt(sigData(v, i), cfg, i); } catch (e) { sigs = []; }
-        const s = sigs.find((x) => (held ? x.rule > 0 : x.rule === 0)); if (!s) continue; // 새로 사기 = 기본 매수 조건, 보유 중 = 추가 매수 규칙
-        if (slots) { const c = rawAt(d, v, 'c', i), q = Math.floor(slotAmt / c); if (!(q > 0)) { acct.dear = (acct.dear || 0) + 1; continue; } cands.push({ val: drawOf(D, code), od: { d: D, code, name: nm(code), side: 'B', qty: q, px: c, why: (s.why || []).map((x) => x.type).join('+') || '매수 조건' } }); continue; }
-        const c = rawAt(d, v, 'c', i), amt0 = cfg.qtyMode === 'amount' ? n0(s.qty, 0) : n0(s.qty, 0) * c, room = acct.per > 0 ? acct.per - posCost(p) : Infinity, q = Math.floor(Math.min(amt0, room) / c);
-        if (!(q > 0)) continue;
-        cands.push({ val: drawOf(D, code), od: { d: D, code, name: nm(code), side: 'B', qty: q, px: c, why: (s.why || []).map((x) => x.type).join('+') || '매수 조건' } });
-      }
-      if (acct.rule >= 2) { /* 추첨 순서로, 쓸 수 있는 돈(현금 + 내일 팔 금액)까지만 주문. 못 넣은 신호는 개수만 셈 */
-        cands.sort((x, y) => y.val - x.val || (x.od.code < y.od.code ? -1 : 1));
-        for (const { od } of cands) { const unit = od.px * (1 + slip) * (1 + rates.buyFee / 100), q = Math.min(od.qty, Math.floor(budget / unit)); if (!(q > 0) || (slots && (free < 1 || (q < od.qty && q * od.px < slotAmt / 2)))) { acct.skipped = (acct.skipped || 0) + 1; continue; } od.qty = q; budget -= q * unit; free--; acct.pend.push(od); }
-      } else for (const { od } of cands) acct.pend.push(od);
+      const pl = paPlan(acct, univ, D, settings, opt); acct.pend = pl.orders; if (pl.dear) acct.dear = (acct.dear || 0) + pl.dear; if (pl.skipped) acct.skipped = (acct.skipped || 0) + pl.skipped;
       // ③ 평가금
       const mv = valueOn(acct, univ, D, true);
       acct.eq.push([D, Math.round(acct.cash + mv)]); acct.last = D;
@@ -283,11 +298,10 @@
       const fac = (l) => v.ev.reduce((f, e) => (e.date > l.date && e.date <= date && !done(e) ? f * e.factor : f), 1);
       for (const q of stock.strats) {
         const sv = (q.id && saved.get(q.id)) || null, cfg = (sv && sv.cfg) || q.cfg; if (!cfg) continue;
-        const lots = open.filter((x) => (SM.lotStrats(x.l).length ? sameStrat(q, SM.lotMain(x.l)) : true)).map((x) => { const f = fac(x.l); return { date: x.l.date, qty: x.rem * f, price: x.l.price / f }; }); if (!lots.length) continue;
+        const lots = open.filter((x) => (SM.lotStrats(x.l).length ? sameStrat(q, SM.lotMain(x.l)) : true)).map((x) => { const f = fac(x.l); return { date: x.l.date, qty: x.rem * f, price: x.l.price / f, partDone: x.rem < x.l.qty - 1e-9 }; }); if (!lots.length) continue;
         let r = null; try { r = SM.exitSignalsAt(sigData(v, i), cfg, lots, i); } catch (e) { r = null; }
         if (!r || !r.signals || !r.signals.length) continue;
-        const dates = new Set(); let all = false; r.signals.forEach((x) => { if (x.lots === 'all') all = true; else (x.lots || []).forEach((k) => dates.add(k)); });
-        const qty = Math.round(lots.filter((l) => all || dates.has(l.date)).reduce((a, l) => a + l.qty, 0) * 1e6) / 1e6; if (!(qty > 0)) continue;
+        const qty = SM.sellQtyOf(r, lots).qty; if (!(qty > 0)) continue;
         res.sells.push({ code, name: stock.name || nm(code), sname: short(q.name), qty, close: rawAt(d, v, 'c', i), avg: r.avg || null, why: [...new Set(r.signals.map((x) => x.why))].join(' · ') });
       }
     }
@@ -346,6 +360,6 @@
     const bad = rows.filter((r) => r.kind === 'qty' || r.kind === 'onlyApp' || r.kind === 'onlyBk').length;
     return { ok: !bad && !props.length, rows, props, n: bad + props.length };
   }
-  Object.assign(SM, { PA_MAX, paWait, paBtItem, paBtSum, paNew, paStep, paSummary, paEndDate, paSettled, dataStatus, riskyAvgDown, paNormalize, usedStratIds, coreStratIds, CORE_IDS, DUP_OF, hiddenIds, noExitStocks, drawOf, myStratScope, myPlan, brokerRecon, paCheck, goCrit, GO_DEF });
+  Object.assign(SM, { PA_MAX, paWait, paBtItem, paBtSum, paNew, paStep, paPlan, takeLots, valueOn, paSummary, paEndDate, paSettled, dataStatus, riskyAvgDown, paNormalize, usedStratIds, coreStratIds, CORE_IDS, DUP_OF, hiddenIds, noExitStocks, drawOf, myStratScope, myPlan, brokerRecon, paCheck, goCrit, GO_DEF });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof window !== 'undefined' ? window : globalThis);

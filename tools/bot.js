@@ -2,7 +2,7 @@
 /* tools/bot.js - 4단계: 모의투자 계좌 자동 주문(실전 주소로는 주문을 보낼 수 없게 막혀 있음).
    node tools/bot.js plan  : (저녁, 수집 뒤) 체결 반영 → 안전 점검 → 다음 거래일 주문 계획 저장(승인형이면 승인 대기)
    node tools/bot.js exec  : (아침 08:35 무렵) 계획 중 실행할 주문을 장전 동시호가에 넣음(중복 확인 · 08:30~08:58만)
-   앱이 쓰는 제어 문서: users/{uid}/app/control  {on, mode:'approve'|'auto', strats:[{sid,name,cfg,ver}], per, maxOrders, maxDayAmt, buyCap, lossDay, lossTotal, approve:{date,keys}, ack}
+   앱이 쓰는 제어 문서: users/{uid}/app/control  {on, mode:'approve'|'auto', strats:[{sid,name,cfg,ver}], slots, fund, per, maxOrders, maxDayAmt, buyCap, lossDay, lossTotal, approve:{date,keys}, ack}
    서버가 쓰는 장부:   users/{uid}/app/bot      {plan, pos, log, eq, halt, status, msg, runAt}
    환경 변수(GitHub Secrets): KIS_MOCK_APPKEY, KIS_MOCK_APPSECRET, KIS_MOCK_ACCOUNT (없으면 KIS_MOCK=1 일 때만 KIS_* 사용), FIREBASE_SA, FB_UID, TG_TOKEN, TG_CHAT
    ※ 공개 저장소의 Actions 기록에는 종목·수량·금액을 쓰지 않습니다. */
@@ -15,11 +15,20 @@ const N = require('./notify.js'), B = require('./broker.js');
 const ORDER_PATH = '/uapi/domestic-stock/v1/trading/order-cash';
 const ORDER_TR = { B: process.env.BOT_TR_BUY || 'VTTC0012U', S: process.env.BOT_TR_SELL || 'VTTC0011U' };
 const ORDER_ALLOW = ['VTTC0012U', 'VTTC0011U', 'VTTC0802U', 'VTTC0801U'];
-const DEF = { mode: 'approve', per: 2000000, maxOrders: 5, maxDayAmt: 6000000, buyCap: 3, lossDay: 3, lossTotal: 10 };
+/* slots = 자금을 나눌 칸 수(0 = 전략에 적힌 금액, per 한도), fund = 이 계좌에서 굴릴 돈(0 = 모의 계좌 전체) */
+const DEF = { mode: 'approve', slots: 20, fund: 10000000, per: 2000000, maxOrders: 20, maxDayAmt: 10000000, buyCap: 3, lossDay: 3, lossTotal: 10 };
 const LOG_MAX = 1500, EQ_MAX = 1000;
 const n0 = (v, d) => { const x = Number(v); return Number.isFinite(x) ? x : d; };
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const kstNow = (t) => { const d = new Date((t || Date.now()) + 9 * 3600000); return { date: d.toISOString().slice(0, 10), hm: d.getUTCHours() * 100 + d.getUTCMinutes(), dow: d.getUTCDay() }; };
+const SLIP = 0.2; // 살 돈을 셀 때 쓰는 여유(%): 가상 계좌 기본값과 같음
+const slotsOf = (ctl) => { const n = Math.round(n0(ctl && ctl.slots, 0)); return n > 0 ? Math.min(50, Math.max(3, n)) : 0; };
+/* 자동 주문이 굴리는 돈의 지금 평가금 = 처음 정한 돈 + (모의 계좌 총평가 변화). 모의 계좌는 보통 수억 원이라 그대로 나누면 가상 계좌와 금액이 달라짐. 금액을 바꾸면 그날부터 다시 셈 */
+function equityOf(bot, ctl, bal) {
+  const tot = n0(bal && bal.cash && bal.cash.tot, 0), fund = slotsOf(ctl) ? Math.max(0, n0(ctl.fund, 0)) : 0; if (!(tot > 0)) return 0;
+  if (!bot.base ? fund > 0 : bot.base.fund !== fund) { bot.base = { fund, eff: fund > 0 ? Math.min(fund, tot) : tot, tot }; bot.eq = []; }
+  return bot.base && fund > 0 ? Math.max(0, Math.min(tot, bot.base.eff + tot - bot.base.tot)) : tot;
+}
 const idxAt = (d, date) => { for (let j = d.d.length - 1; j >= 0; j--) { if (d.d[j] === date) return j; if (d.d[j] < date) return -1; } return -1; };
 const posQty = (p) => (p && p.lots ? p.lots.reduce((a, l) => a + l.qty, 0) : 0);
 const posCost = (p) => (p && p.lots ? p.lots.reduce((a, l) => a + l.qty * l.price, 0) : 0);
@@ -37,8 +46,11 @@ function applyOrders(bot, rows) {
     const delta = n0(r.qty, 0) - n0(e.fillQty, 0);
     if (delta > 0) {
       const px = r.px || e.price || 0, p = bot.pos[e.code] || (bot.pos[e.code] = { name: e.name, sid: e.sid, lots: [] });
-      if (e.side === 'B') p.lots.push({ date: e.d, qty: delta, price: px });
-      else { let left = delta; while (left > 0 && p.lots.length) { const l = p.lots[0], take = Math.min(left, l.qty); l.qty -= take; left -= take; if (l.qty <= 0) p.lots.shift(); } if (!p.lots.length) delete bot.pos[e.code]; }
+      if (e.side === 'B') { const l = p.lots.find((x) => x.odno === e.odno && x.date === e.d); if (l) { l.qty += delta; l.price = px; } else p.lots.push({ date: e.d, qty: delta, price: px, odno: e.odno }); } // 나눠 체결된 한 주문은 한 순번(px = 그 주문의 누적 평균)
+      else { // 순번을 정한 매도: 이미 반영한 만큼(e.fillQty)은 앞 순번부터 뺀 것으로 보고 이어서 뺌
+        let done = n0(e.fillQty, 0); const take = e.take && e.take.map(([dt, q, part]) => { const u = Math.min(done, q); done -= u; return [dt, q - u, part]; });
+        SM.takeLots(p, delta, take); if (!p.lots.length) delete bot.pos[e.code];
+      }
       e.fillQty = n0(r.qty, 0); e.px = px; ch++;
     }
     const st = r.qty >= e.qty ? 'filled' : r.qty > 0 ? 'partial' : r.cancel || r.rej > 0 ? 'cancel' : e.st;
@@ -50,7 +62,7 @@ function applyOrders(bot, rows) {
 function safety(bot, ctl, bal, today) {
   const bh = new Map((bal.hold || []).map((h) => [h.code, h.qty])), diffs = [];
   for (const code of new Set([...Object.keys(bot.pos), ...bh.keys()])) { const a = posQty(bot.pos[code]), b = bh.get(code) || 0; if (Math.abs(a - b) > 1e-9) diffs.push(code); }
-  const tot = n0(bal.cash && bal.cash.tot, 0);
+  const tot = Math.round(equityOf(bot, ctl, bal));
   if (tot > 0) { const last = bot.eq[bot.eq.length - 1]; if (last && last[0] === today) last[1] = tot; else bot.eq.push([today, tot]); if (bot.eq.length > EQ_MAX) bot.eq.splice(0, bot.eq.length - EQ_MAX); }
   if (diffs.length) return { reason: `장부와 모의 계좌 잔고가 다름(${diffs.length}종목) — 직접 주문했거나 체결 반영이 어긋남`, codes: diffs };
   const eq = bot.eq; if (eq.length >= 2) { const a = eq[eq.length - 2][1], b = eq[eq.length - 1][1]; if (a > 0 && (b / a - 1) * 100 < -n0(ctl.lossDay, 3)) return { reason: `하루 손실 한도(-${ctl.lossDay}%) 넘음` }; }
@@ -58,43 +70,27 @@ function safety(bot, ctl, bal, today) {
   if (pk > 0 && cur > 0 && (cur / pk - 1) * 100 < -n0(ctl.lossTotal, 10)) return { reason: `누적 낙폭 한도(-${ctl.lossTotal}%) 넘음` };
   return null;
 }
-// 다음 거래일 주문 계획(D = 마지막 수집일 종가 기준). 매도 먼저, 그다음 매수(자금·종목당 한도·건수·하루 총액·거래량 1%)
-function makePlan(bot, ctl, univ, names, cash, settings, at) {
-  const D = SM.paSettled(univ, at), orders = [], miss = []; if (!D) return { date: '', orders, miss };
-  let rates = null; try { rates = SM.ratesOf(Object.assign(SM.DEFAULT_SETTINGS(), settings || {}), 'KR'); } catch (e) { rates = null; } rates = rates || { buyFee: 0.015 }; const selling = new Set();
-  const sOf = (sid) => ctl.strats.find((s) => s.sid === sid) || ctl.strats[0];
-  for (const [code, p] of Object.entries(bot.pos)) {
-    const d = univ.get(code), i = d ? idxAt(d, D) : -1; if (i < 0) { miss.push(code); continue; }
-    const sv = sOf(p.sid); if (!sv) continue; let sg = null;
-    try { sg = SM.exitSignalsAt(d, sv.cfg, p.lots.map((l) => ({ date: l.date, qty: l.qty, price: l.price })), i); } catch (e) { sg = null; }
-    if (!sg || !sg.signals || !sg.signals.length) continue;
-    const dates = new Set(); let all = false; sg.signals.forEach((x) => { if (x.lots === 'all') all = true; else (x.lots || []).forEach((k) => dates.add(k)); });
-    const q = p.lots.filter((l) => all || dates.has(l.date)).reduce((a, l) => a + l.qty, 0); if (!(q > 0)) continue;
-    orders.push({ key: `${D}|${code}|S`, side: 'S', code, name: p.name || names.get(code) || code, qty: q, price: 0, close: d.c[i], sid: sv.sid, why: [...new Set(sg.signals.map((x) => x.why))].join(' · ') });
-    if (q >= posQty(p)) selling.add(code);
+/* 다음 거래일 주문 계획(D = 마지막 수집일 종가 기준). 무엇을 몇 주 살지·팔지는 가상 계좌와 같은 SM.paPlan이 정하고,
+   여기서는 안전 한도(예수금·건수·하루 총액·거래량 1%)로 줄이기만 함. equity = 굴리는 돈의 평가금(칸 배분일 때) */
+function makePlan(bot, ctl, univ, names, cash, settings, at, equity) {
+  const D = SM.paSettled(univ, at), orders = [], miss = [], cuts = []; if (!D) return { date: '', orders, miss, cuts };
+  const rates = SM.ratesOf(Object.assign(SM.DEFAULT_SETTINGS(), settings || {}), 'KR') || { buyFee: 0.015 }, slots = slotsOf(ctl), d2 = Math.max(0, n0(cash, 0));
+  for (const code of Object.keys(bot.pos)) { const d = univ.get(code); if (!d || idxAt(d, D) < 0) miss.push(code); }
+  const strats = ctl.strats.map((s) => ({ sid: s.sid, cfg: s.cfg })), acct = { cfg: strats[0] && strats[0].cfg, pos: bot.pos, slots, per: Math.max(0, n0(ctl.per, 0)), slip: SLIP, rule: 2, cash: d2 };
+  if (slots) acct.cash = Math.max(0, n0(equity, d2) - SM.valueOn(acct, univ, D));
+  const pl = SM.paPlan(acct, univ, D, Object.assign(SM.DEFAULT_SETTINGS(), settings || {}), { names, strats });
+  let budget = d2, dayAmt = 0; const maxO = Math.max(0, Math.floor(n0(ctl.maxOrders, 5))), maxAmt = Math.max(0, n0(ctl.maxDayAmt, 0)), cap = Math.max(0, n0(ctl.buyCap, 3));
+  for (const o of pl.orders) {
+    const d = univ.get(o.code), i = idxAt(d, D), name = o.name || names.get(o.code) || o.code, sid = o.sid || strats[0].sid;
+    if (o.side === 'S') { const x = { key: `${D}|${o.code}|S`, side: 'S', code: o.code, name, qty: o.qty, price: 0, close: d.c[i], sid, why: o.why }; if (o.take) x.take = o.take; orders.push(x); continue; }
+    if (orders.length >= maxO) { cuts.push([o.code, '하루 건수']); continue; }
+    const lim = Math.max(o.px, SM.roundTick(o.px * (1 + cap / 100), 'down')), unit = lim * (1 + (rates.buyFee || 0) / 100); let q = o.qty, cut = '';
+    const by = (n, t) => { if (n < q) { q = Math.max(0, n); cut = t; } };
+    if (d.v && d.v[i] > 0) by(Math.floor(d.v[i] * 0.01), '거래량 1%'); by(Math.floor(budget / unit), '예수금'); if (maxAmt > 0) by(Math.floor((maxAmt - dayAmt) / lim), '하루 총액');
+    if (cut) cuts.push([o.code, cut]); if (!(q > 0)) continue; budget -= q * unit; dayAmt += q * lim;
+    const x = { key: `${D}|${o.code}|B`, side: 'B', code: o.code, name, qty: q, price: lim, close: o.px, sid, why: o.why }; if (cut) x.cut = `${cut} 한도로 ${o.qty}주 → ${q}주`; orders.push(x);
   }
-  let budget = Math.max(0, n0(cash, 0)), dayAmt = 0; const maxO = Math.max(0, Math.floor(n0(ctl.maxOrders, 5))), maxAmt = Math.max(0, n0(ctl.maxDayAmt, 0)), per = Math.max(0, n0(ctl.per, 0)), cap = Math.max(0, n0(ctl.buyCap, 3));
-  const cands = [];
-  for (const sv of ctl.strats) {
-    const maxLots = Math.max(0, Math.floor(n0(sv.cfg.maxLots, 0)));
-    for (const [code, d] of univ) {
-      if (selling.has(code)) continue; const i = idxAt(d, D); if (i < 0 || !(d.c[i] > 0)) continue;
-      const p = bot.pos[code], held = posQty(p) > 0; if (held && p.sid && p.sid !== sv.sid) continue; if (held && maxLots && p.lots.length >= maxLots) continue;
-      let sg = []; try { sg = SM.entrySignalsAt(d, sv.cfg, i); } catch (e) { sg = []; }
-      const s = sg.find((x) => (held ? x.rule > 0 : x.rule === 0)); if (!s) continue;
-      const c = d.c[i], amt0 = sv.cfg.qtyMode === 'amount' ? n0(s.qty, 0) : n0(s.qty, 0) * c; cands.push({ code, d, i, c, amt0, p, sv, why: (s.why || []).map((x) => x.type).join('+') || '매수 조건' });
-    }
-  }
-  const seen = new Set();
-  for (const x of cands) {
-    if (orders.length >= maxO) break; if (seen.has(x.code)) continue;
-    const lim = Math.max(x.c, SM.roundTick(x.c * (1 + cap / 100), 'down')), unit = lim * (1 + (rates.buyFee || 0) / 100);
-    const room = per > 0 ? per - posCost(x.p) : Infinity; let q = Math.floor(Math.min(x.amt0, room) / x.c);
-    const vc = x.d.v && x.d.v[x.i] > 0 ? Math.floor(x.d.v[x.i] * 0.01) : Infinity; q = Math.min(q, vc, Math.floor(budget / unit)); if (maxAmt > 0) q = Math.min(q, Math.floor((maxAmt - dayAmt) / lim));
-    if (!(q > 0)) continue; seen.add(x.code); budget -= q * unit; dayAmt += q * lim;
-    orders.push({ key: `${D}|${x.code}|B`, side: 'B', code: x.code, name: names.get(x.code) || x.code, qty: q, price: lim, close: x.c, sid: x.sv.sid, why: x.why });
-  }
-  return { date: D, orders: orders.slice(0, Math.max(maxO, orders.filter((o) => o.side === 'S').length)), miss };
+  return { date: D, orders, miss, cuts, slotAmt: pl.slotAmt };
 }
 // 주문 보내기(모의 주소 + 허용 거래 ID만). kis = broker.kisClient(mock)
 async function sendOrder(kis, o) {
@@ -116,6 +112,7 @@ const planText = (pl, mode) => {
   const esc = N.esc, won = N.won, L = [`🤖 <b>모의 자동 주문 계획</b> (${esc(pl.date)} 종가 기준 · 다음 거래일 08:35 실행)`];
   if (!pl.orders.length) L.push('주문 없음');
   for (const o of pl.orders) L.push(`• ${o.side === 'B' ? '매수' : '매도'} ${esc(o.name)} ${won(o.qty)}주 ${o.side === 'B' ? '지정가 ' + won(o.price) : '시장가'}`);
+  if (pl.cut) L.push(`<i>안전 한도 때문에 줄이거나 뺀 매수 ${pl.cut}건</i>`);
   if (pl.orders.length && mode === 'approve') L.push('', '⏳ <b>승인형</b>: 앱 손익 화면 ‘모의 자동 주문’에서 승인한 주문만 실행됩니다.');
   return L.join('\n').slice(0, 4000);
 };
@@ -126,12 +123,12 @@ async function runPlan(ctx) {
   const from = kstNow(now - 10 * 86400000).date, rows = await kis.fills(from, today).then((x) => x.map((f) => Object.assign({}, f))).catch(() => null);
   if (rows) { const allRows = []; for (const e of bot.log) if (e.odno && e.d >= from) { const r = rows.filter((f) => f.odno === e.odno && f.d === e.d); if (r.length) allRows.push({ d: e.d, odno: e.odno, qty: r.reduce((a, f) => a + f.qty, 0), px: r.reduce((a, f) => a + f.qty * f.px, 0) / r.reduce((a, f) => a + f.qty, 0) }); } applyOrders(bot, allRows); }
   const bal = await kis.balance();
-  if (!bot.halt) { const h = safety(bot, ctl, bal, today); if (h) { bot.halt = Object.assign(h, { at: Date.now() }); out.halted = true; } } else safety({ pos: bot.pos, eq: bot.eq }, ctl, bal, today);
+  if (!bot.halt) { const h = safety(bot, ctl, bal, today); if (h) { bot.halt = Object.assign(h, { at: Date.now() }); out.halted = true; } } else safety(bot, ctl, bal, today);
   if (bot.halt) { bot.status = 'halt'; bot.msg = bot.halt.reason; return out; }
-  const pl = makePlan(bot, ctl, univ, names, bal.cash && bal.cash.d2, settings, ctx.at);
+  const pl = makePlan(bot, ctl, univ, names, bal.cash && bal.cash.d2, settings, ctx.at, equityOf(bot, ctl, bal));
   if (!pl.date) { bot.status = 'warn'; bot.msg = '시세 자료를 읽지 못함'; return out; }
   if (bot.plan && bot.plan.date >= pl.date) { bot.status = 'ok'; bot.msg = '같은 기준일 계획 유지(새 시세 없음)'; return out; } // 아침 보완 수집 등 — 승인 상태를 지우지 않음
-  bot.plan = { date: pl.date, at: Date.now(), mode: ctl.mode, orders: pl.orders, miss: pl.miss, done: '' };
+  bot.plan = { date: pl.date, at: Date.now(), mode: ctl.mode, orders: pl.orders, miss: pl.miss, cut: pl.cuts.length, slotAmt: pl.slotAmt || 0, done: '' };
   bot.status = 'ok'; bot.msg = pl.miss.length ? `보유 ${pl.miss.length}종목은 시세가 없어 매도 신호를 보지 못함` : ''; out.newPlan = true;
   return out;
 }
@@ -147,7 +144,7 @@ async function runExec(ctx) {
   const ex = await kis.orders(today), exSet = new Set(ex.filter((r) => !r.cancel).map((r) => r.code + '|' + r.side));
   const ord = pl.orders.slice().sort((a, b) => (a.side === b.side ? 0 : a.side === 'S' ? -1 : 1));
   for (const o of ord) {
-    const base = { d: today, key: o.key, side: o.side, code: o.code, name: o.name, qty: o.qty, price: o.price, sigPx: o.close, sid: o.sid, why: o.why };
+    const base = { d: today, key: o.key, side: o.side, code: o.code, name: o.name, qty: o.qty, price: o.price, sigPx: o.close, sid: o.sid, why: o.why }; if (o.take) base.take = o.take;
     if (!ok.has(o.key)) { bot.log.push(Object.assign(base, { st: 'skip', note: '승인 안 됨' })); out.skipped++; continue; }
     if (exSet.has(o.code + '|' + o.side) || bot.log.some((e) => e.key === o.key && e.odno)) { out.skipped++; continue; } // 이미 낸 주문(다시 실행돼도 중복 없음)
     try { const odno = await sendOrder(kis, o); bot.log.push(Object.assign(base, { st: 'sent', odno, fillQty: 0 })); out.sent++; } catch (e) { bot.log.push(Object.assign(base, { st: 'error', note: e.message })); out.errors++; }
@@ -189,5 +186,5 @@ async function main() {
     process.exitCode = 1;
   }
 }
-module.exports = { applyOrders, safety, makePlan, sendOrder, runPlan, runExec, timeOk, ctlOf, newBot, credsOf, planText, ORDER_ALLOW, ORDER_TR };
+module.exports = { equityOf, applyOrders, safety, makePlan, sendOrder, runPlan, runExec, timeOk, ctlOf, newBot, credsOf, planText, ORDER_ALLOW, ORDER_TR };
 if (require.main === module) main().catch(() => { console.log('오류'); process.exitCode = 1; });
