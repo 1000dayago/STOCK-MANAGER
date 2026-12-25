@@ -19,9 +19,12 @@
   };
   /* 표시 자리. 자료가 아직 없으면 빈자리를 두었다가 읽은 뒤 채움(화면을 다시 그리지 않음) */
   A.edgeMark = (ids, long) => { const l = [].concat(ids || []).filter((x) => /^seed-/.test(x)); if (!l.length) return ''; load(); return `<span class="eg" data-eg="${esc(l.join(','))}" data-long="${long ? 1 : ''}">${E.d ? inner(l, long) : ''}</span>`; };
-  A.edgeOf = edgeOf;
-  const paint = () => { document.querySelectorAll('.eg[data-eg]').forEach((el) => { el.innerHTML = inner(el.dataset.eg.split(','), !!el.dataset.long); }); const c = document.getElementById('edgeCard'); if (c) c.innerHTML = body(); };
-  async function load(force) { if (!SM.data || !SM.data.edge || (E.st && !force)) return; E.st = 'load'; try { E.d = await SM.data.edge(!!force); } catch (e) { E.d = null; } E.st = 'ok'; paint(); }
+  A.edgeOf = edgeOf; A.edgeLoad = (force) => load(force);
+  /* 등급 높은 순 → 시장보다 더 번 몫 순. 등급이 없는 전략(직접 만든 것 등)은 ‘조금 나음’과 ‘비슷함’ 사이. 같은 순위는 원래 순서 */
+  A.edgeSort = (list) => list.map((x, i) => { const e = edgeOf(x.id); return { x, i, g: e ? e.g : 1.5, v: e ? e.ex : 0 }; }).sort((a, b) => b.g - a.g || b.v - a.v || a.i - b.i).map((q) => q.x);
+  const paint = () => { document.querySelectorAll('.eg[data-eg]').forEach((el) => { el.innerHTML = inner(el.dataset.eg.split(','), !!el.dataset.long); }); const c = document.getElementById('edgeCard'); if (c) c.innerHTML = body(); if (A.sheetRefresh) A.sheetRefresh(); };
+  let job = null; const load = (force) => (job && !force ? job : (job = read(force)));
+  async function read(force) { if (!SM.data || !SM.data.edge || (E.st && !force)) return; E.st = 'load'; try { E.d = await SM.data.edge(!!force); } catch (e) { E.d = null; } E.st = 'ok'; paint(); }
   function body() {
     const d = E.d, h = `<section class="card"><h2>시장 대비 성적과 등급${A.qtip ? A.qtip(TIP, '', '시장 대비 성적 설명') : ''}</h2>`; if (!d || !d.strategies) return h + `<p class="muted">${E.st === 'ok' ? '아직 계산 결과가 없습니다.' : '읽는 중…'}</p></section>`;
     const rows = (A.getState().strategies || []).map((sv) => ({ sv, x: edgeOf(sv.id) })).filter((r) => r.x).sort((a, b) => b.x.ex - a.x.ex), c = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : ''), n = [3, 2, 1, 0].map((g) => `${NM[g]} ${rows.filter((r) => r.x.g === g).length}개`);

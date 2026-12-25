@@ -577,11 +577,11 @@ t('자금 자동 배분: 총 자산 ÷ 칸, 손익 따라 변함, 보유·빈 �
   { const r = run({ free: 1, bought: new Map([['A', 15], ['C', 2]]) }, ['A', 'C']); assert.deepEqual(show(r), ['A15,C5,D5', 'B,E,F', 4500000]); } // 산 후보는 남고 칸·현금은 다시 쓰지 않음
   SM.drawOf = real;
 });
-t('닮은 전략 자동 숨김: 직접 켠 것·직접 고른 내 전략은 보이고, 남긴 전략·핵심 전략은 숨기지 않음', () => {
-  const ids = SM.EXAMPLES.map((e) => e.id), st = SM.newState(), dup = Object.keys(SM.DUP_OF);
+t('닮은 전략·시장보다 못한 전략 자동 숨김: 직접 켠 것·직접 고른 내 전략은 보이고, 남긴 전략·핵심 전략은 숨기지 않음', () => {
+  const ids = SM.EXAMPLES.map((e) => e.id), st = SM.newState(), dup = Object.keys(SM.DUP_OF), low = SM.LOW_IDS;
   dup.forEach((k) => assert.ok(ids.includes(k) && ids.includes(SM.DUP_OF[k]) && !SM.DUP_OF[SM.DUP_OF[k]] && !SM.CORE_IDS.includes(k), k));
-  assert.equal(SM.hiddenIds(st).size, dup.length); st.settings.showStrats = ['seed-up-gc']; st.settings.myStrats = ['seed-mg-hi']; st.settings.hiddenStrats = ['x'];
-  const h = SM.hiddenIds(SM.normalizeState(JSON.parse(JSON.stringify(st)))); assert.ok(h.has('x') && !h.has('seed-up-gc') && !h.has('seed-mg-hi') && h.has('seed-wp-bb10')); assert.equal(h.size, dup.length - 1);
+  assert.ok(low.every((k) => ids.includes(k) && !dup.includes(k))); assert.equal(SM.hiddenIds(st).size, dup.length + low.length); st.settings.showStrats = ['seed-up-gc']; st.settings.myStrats = ['seed-mg-hi']; st.settings.hiddenStrats = ['x'];
+  const h = SM.hiddenIds(SM.normalizeState(JSON.parse(JSON.stringify(st)))); assert.ok(h.has('x') && !h.has('seed-up-gc') && !h.has('seed-mg-hi') && h.has('seed-wp-bb10')); assert.equal(h.size, dup.length + low.length - 1); assert.ok(h.has('seed-nw-flow'));
 });
 t('매도 기준 없는 보유 종목: 전략 연결·매도 조건·알림 끔·관심·미국 주식 구분', () => {
   const x = { type: 'holdDays', n: 3 }, cfg = Object.assign(SM.blankCfg(), { exits: { mode: 'OR', conds: [x], expr: { op: 'OR', items: [x] } } }), none = Object.assign(SM.blankCfg(), { exits: { mode: 'OR', conds: [], expr: { op: 'OR', items: [] } } });

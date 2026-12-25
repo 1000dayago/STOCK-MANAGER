@@ -306,8 +306,10 @@
   const CORE_IDS = ['nw-dip', 'nw-brk', 'nw-lead'];
   /* 거의 같이 움직이는 전략(한 계좌로 2017-12~2026-12을 굴린 5일 수익률 상관 0.85 이상): 성적이 나은 쪽만 보이고 나머지는 기본으로 숨김 {숨김: 남긴 전략} */
   const DUP_OF = { 'tr-rsi4': 'tr-ens', 'wp-bb10': 'wp-rsi2', 'rsi2-a': 'wp-ret2', 'down-streak': 'wp-ret2', 'fq-ret2': 'wp-ret2', 'up-gc': 'fl-pure', 'mg-hi': 'fl-pure', 'up-stoch': 'up-pull', 'k-bb-merge': 'k-bb' };
-  /* 숨긴 전략 = 직접 숨긴 것 + 닮은 전략. 직접 켠 것(showStrats)과 직접 고른 ‘내 전략’은 숨기지 않음(내 기록에 쓰인 전략은 부르는 쪽에서 뺌) */
-  function hiddenIds(state) { const s = (state && state.settings) || {}, show = new Set([...(s.showStrats || []), ...(Array.isArray(s.myStrats) ? s.myStrats : [])]), h = new Set(s.hiddenStrats || []); for (const id of Object.keys(DUP_OF)) if (!show.has('seed-' + id)) h.add('seed-' + id); return h; }
+  /* 과거 9년 매매가 시장 평균보다 0.5%p 넘게 못한 전략(data/edge-base.json 등급 ‘못함’, 이미 닮아서 숨긴 것은 뺌). 앱과 서버 후보가 같아야 하므로 날마다 바뀌는 등급이 아니라 고정 목록. tests/edge.test.js 가 등급과 맞는지 확인 */
+  const LOW_IDS = ['bb-mid', 'up-pull', 'down-stoch', 'nw-flow'], AUTO_HIDE = [...Object.keys(DUP_OF), ...LOW_IDS];
+  /* 숨긴 전략 = 직접 숨긴 것 + 닮은 전략 + 시장보다 못한 전략. 직접 켠 것(showStrats)과 직접 고른 ‘내 전략’은 숨기지 않음(내 기록에 쓰인 전략은 부르는 쪽에서 뺌) */
+  function hiddenIds(state) { const s = (state && state.settings) || {}, show = new Set([...(s.showStrats || []), ...(Array.isArray(s.myStrats) ? s.myStrats : [])]), h = new Set(s.hiddenStrats || []); for (const id of AUTO_HIDE) if (!show.has('seed-' + id)) h.add('seed-' + id); return h; }
   function usedStratIds(state) { const u = new Set(); for (const st of (state && state.stocks) || []) { (st.strats || []).forEach((q) => q.id && u.add(q.id)); (st.lots || []).forEach((l) => SM.lotStrats(l).forEach((x) => x.id && u.add(x.id))); } return u; }
   const okStrat = (q) => !!(q && q.cfg && q.folder !== SM.CAUTION_FOLDER && (q.cfg.market || 'KR') === 'KR');
   function coreStratIds(state, used) {
@@ -410,6 +412,6 @@
     const bad = rows.filter((r) => r.kind === 'qty' || r.kind === 'onlyApp' || r.kind === 'onlyBk').length;
     return { ok: !bad && !props.length, rows, props, n: bad + props.length };
   }
-  Object.assign(SM, { IDLE_WARN, IDLE_OUT, PA_MAX, MIX_MAX, paWait, paRuleOf: ruleOf, paGate: gateOfAcct, paStrats: stratsOf, paBtItems, paBtItem, paBtSum, paNew, paStep, paPlan, takeLots, valueOn, paSummary, paEndDate, paSettled, dataStatus, riskyAvgDown, paNormalize, usedStratIds, coreStratIds, CORE_IDS, DUP_OF, hiddenIds, noExitStocks, drawOf, myStratScope, myPlan, brokerRecon, paCheck, luckOf, tTail, LUCK_MIN, goCrit, GO_DEF });
+  Object.assign(SM, { IDLE_WARN, IDLE_OUT, PA_MAX, MIX_MAX, paWait, paRuleOf: ruleOf, paGate: gateOfAcct, paStrats: stratsOf, paBtItems, paBtItem, paBtSum, paNew, paStep, paPlan, takeLots, valueOn, paSummary, paEndDate, paSettled, dataStatus, riskyAvgDown, paNormalize, usedStratIds, coreStratIds, CORE_IDS, DUP_OF, LOW_IDS, AUTO_HIDE, hiddenIds, noExitStocks, drawOf, myStratScope, myPlan, brokerRecon, paCheck, luckOf, tTail, LUCK_MIN, goCrit, GO_DEF });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof window !== 'undefined' ? window : globalThis);

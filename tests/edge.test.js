@@ -19,4 +19,8 @@ t('시장과 매매 계산: 시가에 산 날의 밤사이 상승은 시장 몫�
   assert.ok(Math.abs(r - (U.get('A').c[89] / U.get('A').o[71] - 1 - 0.006)) < 1e-9); let l = 1; for (let i = 71; i < 90; i++) l *= (i > 71 ? 1.01 : 1) * (1 + 0.01 / 3); assert.ok(Math.abs(m - (l - 1)) < 1e-9, m + ' ' + (l - 1));
 });
 t('기준 파일(data/edge-base.json)이 지금 기본 전략 설정과 모두 맞음(안 맞으면 node tools/edge.js base <전략id>)', () => { const b = JSON.parse(fs.readFileSync(path.join(R, 'data/edge-base.json'), 'utf8')); assert.deepEqual(E.listOf().filter((e) => !b.strategies[e.id] || b.strategies[e.id].ver !== e.ver).map((e) => e.id), []); });
+t('기본으로 숨긴 ‘시장보다 못한 전략’ 목록(SM.LOW_IDS)이 과거 등급과 맞고, 추천·핵심 전략은 들어 있지 않음', () => {
+  const b = JSON.parse(fs.readFileSync(path.join(R, 'data/edge-base.json'), 'utf8')).strategies, low = Object.keys(b).filter((k) => E.gradeOf(b[k], null).g === 0 && !SM.DUP_OF[k]).sort(); assert.deepEqual([...SM.LOW_IDS].sort(), low); assert.ok(!SM.LOW_IDS.some((k) => SM.CORE_IDS.includes(k)));
+  const u = fs.readFileSync(path.join(R, 'ui-paper.js'), 'utf8'), pre = [...u.matchAll(/const PA_(?:PRESET|NEW|MIX) = \[([^\]]+)\]/g)].flatMap((m) => m[1].match(/seed-[\w-]+/g)).map((x) => x.slice(5)); assert.equal(pre.length, 11); assert.deepEqual(pre.filter((k) => E.gradeOf(b[k], null).g < 2), []);
+});
 console.log(ok + ' passed');

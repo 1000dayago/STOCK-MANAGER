@@ -675,12 +675,13 @@
   }
   const SEED_ORDER = ['seed-fl-knee', 'seed-fl-trend', 'seed-fl-pure', 'seed-bb-mid', 'seed-bb-sq', 'seed-wp-ret2', 'seed-wp-rsi2', 'seed-wp-bb10', 'seed-tr-ens', 'seed-fq-rsi3', 'seed-fq-ret2', 'seed-tr-rsi4', 'seed-tr-bb10', 'seed-tr-ret7', 'seed-bo-20', 'seed-k-bb', 'seed-k-bb-merge', 'seed-k-dip5', 'seed-k-rsi', 'seed-rsi2-a', 'seed-rsi2-b', 'seed-down-streak', 'seed-ll-oops', 'seed-sw-rsi', 'seed-sw-stoch', 'seed-sw-low10', 'seed-minervini', 'seed-ll-vb', 'seed-up-stoch', 'seed-up-pull', 'seed-up-gc', 'seed-down-stoch', 'seed-down-ret', 'seed-k-ma20', 'seed-k-ma60', 'seed-mg', 'seed-mg-hi']; // 기본 제공 전략의 목록 순서(볼린저 하단이 맨 위)
   /* 정렬: 기본 제공 전략의 37종목(슬리피지 0.2%) 시험값 기준. [전체 평균 이익, 이익 종목 수, 뒤 30% 평균 이익, 뒤 30% 이익 종목 수, 평균 최대 손실폭] — 시험값이 없는 전략(내 전략 등)은 맨 뒤 */
-  const SORTS_ST = [['base', '기본순'], ['avg', '수익률순'], ['recent', '최근 수익률순'], ['wins', '이익 종목순'], ['mdd', '손실폭순'], ['name', '이름순']];
+  const SORTS_ST = [['grade', '등급순'], ['base', '기본순'], ['avg', '수익률순'], ['recent', '최근 수익률순'], ['wins', '이익 종목순'], ['mdd', '손실폭순'], ['name', '이름순']];
   const statOf = (x) => (SM.EX_STATS && SM.EX_STATS[String(x.id).replace(/^seed-/, '')]) || null, oosOf = (x) => (SM.EX_OOS && SM.EX_OOS[String(x.id).replace(/^seed-/, '')]) || null;
   const headOf = (x) => { const o = oosOf(x), s = statOf(x); return o ? o[0] : s ? s[5] : null; }; // 맨 오른쪽 숫자: 처음 보는 310종목 연환산(없으면 37종목)
   const sortKey = { recent: (s, x) => (oosOf(x) ? oosOf(x)[4] : s[6]), avg: (s, x) => headOf(x), wins: (s, x) => (oosOf(x) ? oosOf(x)[1] : s[1] / 37 * 100), mdd: (s) => s[4] };
   const orderedStrats = (list) => {
-    const rank = (x) => { const i = SEED_ORDER.indexOf(x.id); return i < 0 ? 1e6 : i; }, base = list.map((x, i) => [x, i]).sort((a, b) => (rank(a[0]) - rank(b[0])) || (a[1] - b[1])).map((q) => q[0]), m = bt.stratSort || 'base';
+    const rank = (x) => { const i = SEED_ORDER.indexOf(x.id); return i < 0 ? 1e6 : i; }, base = list.map((x, i) => [x, i]).sort((a, b) => (rank(a[0]) - rank(b[0])) || (a[1] - b[1])).map((q) => q[0]), m = bt.stratSort || 'grade';
+    if (m === 'grade') return A.edgeSort ? A.edgeSort(base) : base;
     if (m === 'base') return base; if (m === 'name') return base.slice().sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     return base.map((x, i) => [x, i]).sort((a, b) => { const sa = statOf(a[0]), sb = statOf(b[0]); if (!sa !== !sb) return sa ? -1 : 1; if (!sa) return a[1] - b[1]; return (sortKey[m](sb, b[0]) - sortKey[m](sa, a[0])) || (a[1] - b[1]); }).map((q) => q[0]);
   };
@@ -712,12 +713,13 @@
       return `<li><button type="button" class="spi ${on ? 'on' : ''}" data-act="btStratChoose" data-id="${esc(x.id)}"><span class="spl"><span class="spt">${esc(shortName(x))}</span>${A.edgeMark ? A.edgeMark(x.id, true) : ''}<span class="sps">${x.folder && bt.folder === '*' ? esc(x.folder) + ' · ' : ''}${sub}</span></span><span class="spr ${s ? (headOf(x) >= 0 ? 'up' : 'dn') : 'na'}"><b>${s ? fmtAvg(headOf(x)) : '—'}</b><small>${o ? '처음 보는 310종목' : s ? '37종목 연환산' : ''}</small></span></button></li>`;
     };
     return `<div class="spsheet"><div class="sphead"><h3>전략 고르기</h3><button type="button" class="btn sm" data-act="closeModal">닫기</button></div>
-      <div class="spsort" role="group" aria-label="정렬">${SORTS_ST.map(([v, l]) => `<button type="button" class="chip ${(bt.stratSort || 'base') === v ? 'on' : ''}" data-act="btSortSet" data-v="${v}">${l}</button>`).join('')}</div>
+      <div class="spsort" role="group" aria-label="정렬">${SORTS_ST.map(([v, l]) => `<button type="button" class="chip ${(bt.stratSort || 'grade') === v ? 'on' : ''}" data-act="btSortSet" data-v="${v}">${l}</button>`).join('')}</div>
       ${foldersOf().length ? `<div class="spsort fold" role="group" aria-label="폴더">${[['*', '전체'], ...foldersOf().map((f) => [f, f])].map(([v, l]) => `<button type="button" class="chip ${bt.folder === v ? 'on' : ''}" data-act="btSheetFolder" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>` : ''}
       <p class="hint spnote">오른쪽 숫자는 전략을 고를 때 쓰지 않은 <b>처음 보는 310종목</b>(코스피·코스닥 시가총액 상위)·10년·슬리피지 0.2% 시험의 <b>연환산 수익률</b>입니다. 내 37종목 값은 고를 때 써서 부풀려져 있어 부제로만 보여 줍니다. 과거 값이라 앞으로를 보장하지 않습니다.</p>
-      <ul class="splist">${ord.map(row).join('') || '<li class="muted">이 폴더에는 전략이 없습니다.</li>'}</ul>${nHid ? `<div class="btns"><button type="button" class="btn sm" data-act="btShowHidden">${bt.showHidden ? '숨긴 전략 감추기' : `숨긴 전략 ${nHid}개도 보기`}</button></div>` : ''}</div>`;
+      <ul class="splist">${ord.map(row).join('') || `<li class="muted">${list.some(inFolder) ? '이 폴더의 전략은 모두 숨겨져 있습니다. 아래 버튼을 누르면 볼 수 있습니다.' : '이 폴더에는 전략이 없습니다.'}</li>`}</ul>${nHid ? `<div class="btns"><button type="button" class="btn sm" data-act="btShowHidden">${bt.showHidden ? '숨긴 전략 감추기' : `숨긴 전략 ${nHid}개도 보기`}</button></div>` : ''}</div>`;
   };
   const sheetRefresh = () => { const b = document.querySelector('.spsheet'); if (b) { const top = b.querySelector('.splist') ? b.querySelector('.splist').scrollTop : 0; b.outerHTML = sheetHtml(); const l = document.querySelector('.spsheet .splist'); if (l) l.scrollTop = top; } };
+  A.sheetRefresh = sheetRefresh; /* 등급을 읽은 뒤 다시 정렬(ui-edge.js) */
   A.changeHandlers.btFolderPick = (el) => { if (el.value !== '__new') return; const nm = cleanFolder(prompt('새 폴더 이름')); if (!nm) { A.render(); return; } const stt = A.getState(); if (!foldersOf().includes(nm)) { stt.stratFolders.push(nm); A.save(); } A.render(); const sel = document.getElementById('stratFolder'); if (sel) sel.value = nm; };
   const folderSelect = (cur) => `<select id="stratFolder" class="inp" data-change="btFolderPick" aria-label="저장할 폴더"><option value="" ${!cur ? 'selected' : ''}>폴더 없음</option>${foldersOf().map((f) => `<option value="${esc(f)}" ${cur === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}<option value="__new">＋ 새 폴더…</option></select>`;
   const stratNote = (list) => { const x = list.find((q) => q.id === bt.strategyId); return x && x.note ? `<details class="stratnote"><summary>전략 설명 · 시험값</summary><p class="hint">${esc(x.note)}</p></details>` : ''; }; // 길어서 기본은 접어 둠
@@ -2600,7 +2602,7 @@
     try { sc.res = await SM.data.scorecard(!!force); } catch (e) { sc.res = null; }
     sc.busy = false; sc.loaded = true; const el = document.getElementById('scoreCard'); if (el) el.innerHTML = scoreHtml();
   };
-  Object.assign(A.handlers, { scoreRefresh: () => A.fillScore(true), simMore: () => { bt.simMore = !bt.simMore; A.render(); } });
+  Object.assign(A.handlers, { scoreRefresh: () => { if (A.edgeLoad) A.edgeLoad(true); return A.fillScore(true); }, simMore: () => { bt.simMore = !bt.simMore; A.render(); } });
   A.afterRender.backtest = ((orig) => function () { if (bt.simTab === 'follow' && A.fillFollow) A.fillFollow(false); if (bt.simTab === 'score') A.fillScore(false);  if ((bt.simTab || 'bt') === 'bt' && orig) orig(); const c = document.getElementById('pfChart'); if (c && pf.res && pf.res.equity) SM.drawLine(c, pf.res.equity.map((e) => e.d), pf.res.equity.map((e) => e.v), 160, {}); })(A.afterRender.backtest);
 
   /* ---------- 외국인·기관 순매수 순위(수집한 종목 안에서): data/rank.json 을 받아 정렬. 종목을 누르면 위 검색처럼 전략별 성적을 계산 ---------- */
@@ -2803,13 +2805,13 @@
     const list = strategies(), used = usedStratIds(), hid = hiddenSet(), nHid = list.filter(isHidden).length;
     const groups = {}; for (const sv of list) (groups[sv.folder || '폴더 없음'] = groups[sv.folder || '폴더 없음'] || []).push(sv);
     const dupNm = (sv) => { const k = SM.DUP_OF[String(sv.id).replace(/^seed-/, '')], q = k && list.find((x) => x.id === 'seed-' + k); return q ? shortName(q).split(' → ')[0] : ''; };
-    const row = (sv) => { const lock = used.has(sv.id), off = hid.has(sv.id) && !lock; return `<label class="hrow2 ${off ? 'off' : ''}"><span class="hn">${esc(shortName(sv))}${lock ? ' <span class="chip neu" title="보유·관심 종목이나 매수 기록에 쓰여 숨길 수 없습니다">내 기록에 사용</span>' : ''}${dupNm(sv) ? `<small class="muted dupnm">‘${esc(dupNm(sv))}’와 거의 같이 움직임</small>` : ''}</span><input type="checkbox" class="sw" data-change="stratShow" data-id="${esc(sv.id)}" ${off ? '' : 'checked'} ${lock ? 'disabled' : ''} aria-label="${esc(shortName(sv))} 보이기"></label>`; };
+    const row = (sv) => { const lock = used.has(sv.id), off = hid.has(sv.id) && !lock; return `<label class="hrow2 ${off ? 'off' : ''}"><span class="hn">${esc(shortName(sv))}${lock ? ' <span class="chip neu" title="보유·관심 종목이나 매수 기록에 쓰여 숨길 수 없습니다">내 기록에 사용</span>' : ''}${dupNm(sv) ? `<small class="muted dupnm">‘${esc(dupNm(sv))}’와 거의 같이 움직임</small>` : SM.LOW_IDS.includes(String(sv.id).replace(/^seed-/, '')) ? '<small class="muted dupnm">과거 9년 성적이 시장 평균보다 못함</small>' : ''}</span><input type="checkbox" class="sw" data-change="stratShow" data-id="${esc(sv.id)}" ${off ? '' : 'checked'} ${lock ? 'disabled' : ''} aria-label="${esc(shortName(sv))} 보이기"></label>`; };
     return `<section class="card simgo nofold"><h2>전략 설정</h2><div class="simgrid">${SIM_ENTRIES.map(([v, icn, t, d]) => `<button type="button" class="simbtn" data-act="openSim" data-v="${v}"><i>${ic(icn) || ''}</i><b>${t}</b><small>${d}</small></button>`).join('')}</div></section>
       <section class="card" id="stratHide"><div class="row between wrap"><h2>전략 목록 정리 <small class="muted">보이는 ${list.length - nHid} · 숨김 ${nHid}</small></h2><span class="row gap"><button type="button" class="btn sm primary" data-act="stratHideRec">추천대로 숨기기</button><button type="button" class="btn sm" data-act="stratShowAll" ${nHid ? '' : 'disabled'}>모두 보이기</button></span></div>
-      <p class="hint">숨긴 전략은 지워지지 않고 ‘오늘 할 일’·추천 후보·‘이 종목에 맞는 전략’·전략 고르기 목록에서만 빠집니다. <b>거의 같이 움직이는 전략 9개</b>는 성적이 나은 쪽만 남기고 처음부터 숨겨 두었습니다(스위치로 다시 켤 수 있음). 추천은 비용(수수료·슬리피지)에 약한 전략과, 새 데이터 채점에서 과거보다 승률이 10%p 넘게 떨어진 전략(30건 이상)입니다. 내 기록에 쓰인 전략은 숨길 수 없습니다.</p>
+      <p class="hint">숨긴 전략은 지워지지 않고 ‘오늘 할 일’·추천 후보·‘이 종목에 맞는 전략’·전략 고르기 목록에서만 빠집니다. <b>거의 같이 움직이는 전략 9개</b>는 성적이 나은 쪽만 남기고, <b>과거 성적이 시장 평균보다 못한 전략 ${SM.LOW_IDS.length}개</b>와 함께 처음부터 숨겨 두었습니다(스위치로 다시 켤 수 있음). 추천은 비용(수수료·슬리피지)에 약한 전략과, 새 데이터 채점에서 과거보다 승률이 10%p 넘게 떨어진 전략(30건 이상)입니다. 내 기록에 쓰인 전략은 숨길 수 없습니다.</p>
       ${Object.keys(groups).map((g) => `<details class="hgrp2" ${Object.keys(groups).length <= 2 ? 'open' : ''}><summary><b>${esc(g)}</b> <small class="muted">${groups[g].filter((x) => !isHidden(x)).length}/${groups[g].length}</small></summary><div class="hlist2">${groups[g].map(row).join('')}</div></details>`).join('')}</section>`;
   };
-  const setHidden = (ids) => { const S = A.getState(), used = usedStratIds(); const on = new Set(ids); S.settings.hiddenStrats = [...on].filter((x) => !used.has(x)); S.settings.showStrats = Object.keys(SM.DUP_OF).map((x) => 'seed-' + x).filter((x) => !on.has(x) && !used.has(x)); A.save(); todo.at = 0; cAll.at = 0; fit.cache = {}; };
+  const setHidden = (ids) => { const S = A.getState(), used = usedStratIds(); const on = new Set(ids); S.settings.hiddenStrats = [...on].filter((x) => !used.has(x)); S.settings.showStrats = SM.AUTO_HIDE.map((x) => 'seed-' + x).filter((x) => !on.has(x) && !used.has(x)); A.save(); todo.at = 0; cAll.at = 0; fit.cache = {}; };
   Object.assign(A.handlers, {
     openSim: (el) => { bt.simTab = el.dataset.v || 'bt'; A.ui.view = 'backtest'; A.render(); window.scrollTo(0, 0); },
     stratHideRec: async () => { if (!sc.res && !sc.loaded) { try { sc.res = await SM.data.scorecard(false); } catch (e) { sc.res = null; } sc.loaded = true; } const rec = recommendHide(); setHidden([...hiddenSet(), ...rec]); A.render(); toast(`추천대로 ${[...rec].filter((x) => !usedStratIds().has(x)).length}개를 숨겼습니다(지우지 않음)`); },
