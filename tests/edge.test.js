@@ -31,4 +31,13 @@ t('계좌 곡선 계산: 연 수익률·최대 낙폭·기간 나누기, 똑같�
   const C = require('../tools/acct.js'), c = C.curve([['2018-01-02', 120], ['2020-03-02', 60], [C.MID, 150], [C.TO, 300]], 100), yrs = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5 / 365.25; assert.ok(Math.abs(c.dd + 50) < 1e-9); assert.ok(Math.abs(c.all - (Math.pow(3, 1 / yrs(C.FROM, C.TO)) - 1) * 100) < 1e-9); assert.ok(Math.abs(c.b - (Math.pow(2, 1 / yrs(C.MID, C.TO)) - 1) * 100) < 1e-9);
   const d = ['2017-12-01', '2017-12-28', '2018-01-02', C.TO], h = C.hold(new Map([['A', { d, c: [10, 20, 20, 20] }], ['B', { d, c: [10, 10, 10, 20] }]])); assert.ok(Math.abs(h.all - (Math.pow(1.5 * 1.5, 1 / yrs(C.FROM, C.TO)) - 1) * 100) < 1e-9);
 });
+t('상승장·하락장: 산 날 전날 종가와 120일 평균(전날 포함)으로만 나누고 그날 값은 안 씀. 과거 건수 합이 전체와 맞음', () => {
+  const d = Array.from({ length: 123 }, (_, i) => new Date(Date.UTC(2026, 0, 1) + i * 864e5).toISOString().slice(0, 10)), c = d.map(() => 100); c[120] = 130; c[121] = 50; c[122] = 200; const g = E.regimeOf({ d, c });
+  assert.deepEqual([g.by.has(d[119]), g.by.get(d[120]), g.by.get(d[121]), g.by.get(d[122]), g.next, g.turn], [false, false, true, false, true, d[122]]); assert.equal(E.regimeOf(null).next, null); assert.equal(E.regimeOf({ d: d.slice(0, 119), c: c.slice(0, 119) }).next, null);
+  const b = JSON.parse(fs.readFileSync(path.join(R, 'data/edge-base.json'), 'utf8')).strategies; for (const [k, p] of Object.entries(b)) { assert.equal(p.r.u[0] + p.r.d[0], p.n, k); const w = (p.r.u[0] * (p.r.u[3] || 0) + p.r.d[0] * (p.r.d[3] || 0)) / p.n; assert.ok(Math.abs(w - p.ex) < 2e-4, k); }
+});
+t('장별 섞기: 새 기록 없으면 과거 그대로, 과거 12개월치와 섞고, 과거가 30건 미만이면 건수대로', () => {
+  assert.deepEqual(E.regMix([100, 0.4, 0.02, 0.01, 0.005], null), [100, 0.4, 0.02, 0.01, 0.005, 0]); const q = { n: 40, win: 0.8, avg: 0.06, ex: 0.05, se: 0.01, m: 4 }, x = E.regMix([100, 0.4, 0.02, 0.01, 0.005], q); assert.deepEqual([x[0], x[1], x[2], x[3], x[5]], [140, 0.5, 0.03, 0.02, 40]);
+  assert.deepEqual(E.regMix([10, 0.4, 0.02, 0, 0.01], q).slice(0, 4), [50, 0.72, 0.052, 0.04]); assert.deepEqual(E.regMix([0, null, null, null, null], q), [40, 0.8, 0.06, 0.05, 0.01, 40]);
+});
 console.log(ok + ' passed');

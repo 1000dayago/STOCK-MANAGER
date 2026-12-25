@@ -675,7 +675,7 @@
   }
   const SEED_ORDER = ['seed-fl-knee', 'seed-fl-trend', 'seed-fl-pure', 'seed-bb-mid', 'seed-bb-sq', 'seed-wp-ret2', 'seed-wp-rsi2', 'seed-wp-bb10', 'seed-tr-ens', 'seed-fq-rsi3', 'seed-fq-ret2', 'seed-tr-rsi4', 'seed-tr-bb10', 'seed-tr-ret7', 'seed-bo-20', 'seed-k-bb', 'seed-k-bb-merge', 'seed-k-dip5', 'seed-k-rsi', 'seed-rsi2-a', 'seed-rsi2-b', 'seed-down-streak', 'seed-ll-oops', 'seed-sw-rsi', 'seed-sw-stoch', 'seed-sw-low10', 'seed-minervini', 'seed-ll-vb', 'seed-up-stoch', 'seed-up-pull', 'seed-up-gc', 'seed-down-stoch', 'seed-down-ret', 'seed-k-ma20', 'seed-k-ma60', 'seed-mg', 'seed-mg-hi']; // 기본 제공 전략의 목록 순서(볼린저 하단이 맨 위)
   /* 정렬: 기본 제공 전략의 37종목(슬리피지 0.2%) 시험값 기준. [전체 평균 이익, 이익 종목 수, 뒤 30% 평균 이익, 뒤 30% 이익 종목 수, 평균 최대 손실폭] — 시험값이 없는 전략(내 전략 등)은 맨 뒤 */
-  const SORTS_ST = [['grade', '등급순'], ['base', '기본순'], ['avg', '수익률순'], ['recent', '2023년 이후순'], ['wins', '이익 종목순'], ['mdd', '낙폭 작은순'], ['name', '이름순']];
+  const SORTS_ST = [['grade', '등급순'], ['now', '지금 장에서 나은순'], ['base', '기본순'], ['avg', '수익률순'], ['recent', '2023년 이후순'], ['wins', '이익 종목순'], ['mdd', '낙폭 작은순'], ['name', '이름순']];
   const oosOf = (x) => (SM.EX_OOS && SM.EX_OOS[String(x.id).replace(/^seed-/, '')]) || null;
   const bookOf = (x) => (SM.EX_BOOK && SM.EX_BOOK[String(x && x.id || x || '').replace(/^seed-/, '')]) || null; /* 계좌 하나로 굴린 과거 성적(backtest.js BOOK) */
   const headOf = (x) => { const k = bookOf(x); return k ? k[0] : null; }; // 맨 오른쪽 숫자: 계좌 기준 연 수익률(시험값이 없으면 표시 안 함)
@@ -683,6 +683,7 @@
   const orderedStrats = (list) => {
     const rank = (x) => { const i = SEED_ORDER.indexOf(x.id); return i < 0 ? 1e6 : i; }, base = list.map((x, i) => [x, i]).sort((a, b) => (rank(a[0]) - rank(b[0])) || (a[1] - b[1])).map((q) => q[0]), m = bt.stratSort || 'grade';
     if (m === 'grade') return A.edgeSort ? A.edgeSort(base) : base;
+    if (m === 'now') return A.edgeNowSort ? A.edgeNowSort(base) : base;
     if (m === 'base') return base; if (m === 'name') return base.slice().sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     return base.map((x, i) => [x, i]).sort((a, b) => { const sa = bookOf(a[0]), sb = bookOf(b[0]); if (!sa !== !sb) return sa ? -1 : 1; if (!sa) return a[1] - b[1]; return (sortKey[m](sb, b[0]) - sortKey[m](sa, a[0])) || (a[1] - b[1]); }).map((q) => q[0]);
   };
@@ -710,13 +711,13 @@
     const list = strategies(), nHid = list.filter(isHidden).length, ord = orderedStrats(list.filter(inFolder).filter((x) => bt.showHidden || !isHidden(x) || x.id === bt.strategyId));
     const row = (x) => {
       const s = bookOf(x), on = bt.strategyId === x.id;
-      const o = oosOf(x), f = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))}%`, sub = s ? `최대 낙폭 <b>${f(s[1])}</b> · 2022년까지 연 ${f(s[2])} · 2023년부터 연 ${f(s[3])}${o ? ` · 이익 난 종목 ${o[1]}%` : ''}` : '계좌로 굴린 시험값 없음';
-      return `<li><button type="button" class="spi ${on ? 'on' : ''}" data-act="btStratChoose" data-id="${esc(x.id)}"><span class="spl"><span class="spt">${esc(shortName(x))}</span>${A.edgeMark ? A.edgeMark(x.id, true) : ''}<span class="sps">${x.folder && bt.folder === '*' ? esc(x.folder) + ' · ' : ''}${sub}</span></span><span class="spr ${s ? (headOf(x) >= 0 ? 'up' : 'dn') : 'na'}"><b>${s ? fmtAvg(headOf(x)) : '—'}</b><small>${s ? '계좌 기준' : ''}</small></span></button></li>`;
+      const o = oosOf(x), f = (v) => `${v >= 0 ? '+' : '−'}${Math.abs(Math.round(v))}%`, sub = s ? `최대 낙폭 <b>${f(s[1])}</b> · 2022년까지 연 ${f(s[2])} · 2023년부터 연 ${f(s[3])}${bt.stratSort === 'wins' && o ? ` · 이익 난 종목 ${o[1]}%` : ''}` : '계좌로 굴린 시험값 없음';
+      return `<li><button type="button" class="spi ${on ? 'on' : ''}" data-act="btStratChoose" data-id="${esc(x.id)}"><span class="spl"><span class="spt">${esc(shortName(x))}</span>${A.edgeMark ? A.edgeMark(x.id, true) : ''}<span class="sps">${x.folder && bt.folder === '*' ? esc(x.folder) + ' · ' : ''}${sub}</span>${A.edgeReg ? A.edgeReg(x.id) : ''}</span><span class="spr ${s ? (headOf(x) >= 0 ? 'up' : 'dn') : 'na'}"><b>${s ? fmtAvg(headOf(x)) : '—'}</b><small>${s ? '계좌 기준' : ''}</small></span></button></li>`;
     };
     return `<div class="spsheet"><div class="sphead"><h3>전략 고르기</h3><button type="button" class="btn sm" data-act="closeModal">닫기</button></div>
       <div class="spsort" role="group" aria-label="정렬">${SORTS_ST.map(([v, l]) => `<button type="button" class="chip ${(bt.stratSort || 'grade') === v ? 'on' : ''}" data-act="btSortSet" data-v="${v}">${l}</button>`).join('')}</div>
       ${foldersOf().length ? `<div class="spsort fold" role="group" aria-label="폴더">${[['*', '전체'], ...foldersOf().map((f) => [f, f])].map(([v, l]) => `<button type="button" class="chip ${bt.folder === v ? 'on' : ''}" data-act="btSheetFolder" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>` : ''}
-      ${SM.EX_BOOK && SM.EX_BOOK._hold ? `<p class="hint spnote">오른쪽 숫자는 <b>1,000만 원 계좌 하나로 굴렸을 때</b>의 연 수익률입니다(2017-12~2026-12, 20종목 같은 비중, 비용 포함). 비교 기준은 같은 종목을 똑같은 금액씩 사서 들고 해마다 비중만 다시 맞춘 것입니다. 지금까지 살아남은 종목만 써서 모두 실제보다 좋게 나온 값이고, 앞으로를 보장하지 않습니다.</p><p class="hint keep sphold">비교: 전략 없이 똑같이 나눠 들고만 있어도 <b>연 +${SM.EX_BOOK._hold[0]}%</b> · 낙폭 −${Math.abs(SM.EX_BOOK._hold[1])}%</p>` : ''}
+      ${SM.EX_BOOK && SM.EX_BOOK._hold ? `<p class="hint spnote">오른쪽 숫자는 <b>1,000만 원 계좌 하나로 굴렸을 때</b>의 연 수익률입니다(2017-12~2026-12, 20종목 같은 비중, 비용 포함). 비교 기준은 같은 종목을 똑같은 금액씩 사서 들고 해마다 비중만 다시 맞춘 것입니다. 지금까지 살아남은 종목만 써서 모두 실제보다 좋게 나온 값이고, 앞으로를 보장하지 않습니다.</p><p class="hint keep sphold">비교: 전략 없이 똑같이 나눠 들고만 있어도 <b>연 +${SM.EX_BOOK._hold[0]}%</b> · 낙폭 −${Math.abs(SM.EX_BOOK._hold[1])}%${A.edgeNow && A.edgeNow() ? `<br><span class="regnow">${A.edgeNow()}</span>` : ''}</p>` : ''}
       <ul class="splist">${ord.map(row).join('') || `<li class="muted">${list.some(inFolder) ? '이 폴더의 전략은 모두 숨겨져 있습니다. 아래 버튼을 누르면 볼 수 있습니다.' : '이 폴더에는 전략이 없습니다.'}</li>`}</ul>${nHid ? `<div class="btns"><button type="button" class="btn sm" data-act="btShowHidden">${bt.showHidden ? '숨긴 전략 감추기' : `숨긴 전략 ${nHid}개도 보기`}</button></div>` : ''}</div>`;
   };
   const sheetRefresh = () => { const b = document.querySelector('.spsheet'); if (b) { const top = b.querySelector('.splist') ? b.querySelector('.splist').scrollTop : 0; b.outerHTML = sheetHtml(); const l = document.querySelector('.spsheet .splist'); if (l) l.scrollTop = top; } };

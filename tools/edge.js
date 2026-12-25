@@ -8,7 +8,7 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 const SM = require('../core.js'); require('../backtest.js'); require('../paper-auto.js');
-const BASE_FROM = '2017-12-01', BASE_TO = '2026-12-24', HALF = '2023', COST = 0.006, PRIOR = 12, UP = { n: 30, m: 3 }, DOWN = 10, JUMP = 0.31, MIN = 0.005, WARM = 420, RUN = 400;
+const BASE_FROM = '2017-12-01', BASE_TO = '2026-12-24', HALF = '2023', COST = 0.006, PRIOR = 12, UP = { n: 30, m: 3 }, DOWN = 10, JUMP = 0.31, MIN = 0.005, WARM = 420, RUN = 400, REG = 120;
 const r4 = (v) => (v == null || !isFinite(v) ? null : Math.round(v * 1e4) / 1e4);
 
 // 전체 종목 똑같이 산 시장: 날마다 시가까지(밤사이)·종가까지(장중) 누적 로그 수익
@@ -38,6 +38,19 @@ function tradesOf(cfg, univ, mk, from, to, settings, warm) {
   }
   return T;
 }
+/* 상승장·하락장: 산 날 전날의 코스피 종가가 최근 120일 평균(전날 포함)보다 위면 상승장. 그날 아침에 이미 알 수 있던 값만 씀. next = 다음 거래일의 장 */
+function regimeOf(m) {
+  const by = new Map(), out = { by, next: null }; if (!m || !m.d || m.d.length < REG) return out; let s = 0, turn = '';
+  for (let i = 0; i < m.d.length; i++) { s += m.c[i]; if (i >= REG) s -= m.c[i - REG]; if (i < REG - 1) continue; const up = m.c[i] > s / REG; if (out.next !== up) turn = m.d[i]; out.next = up; out.gap = r4(m.c[i] / (s / REG) - 1); if (i + 1 < m.d.length) by.set(m.d[i + 1], up); }
+  out.at = m.d[m.d.length - 1]; out.turn = turn; return out;
+}
+const splitReg = (T, by) => ({ u: T.filter((x) => by.get(x[0]) === true), d: T.filter((x) => by.get(x[0]) === false) });
+const regBase = (T, by) => { const s = splitReg(T, by), f = (L) => { const q = sumOf(L, (x) => x.slice(0, 7)); return [q.n, q.win, q.avg, q.ex, q.se]; }; return { u: f(s.u), d: f(s.d) }; };
+/* 장별 과거 + 새 기록: 등급과 같은 규칙(과거 12개월치, 새 기록 10건당 1개월까지). 과거가 30건 미만이면 건수대로 섞음. [건수, 승률, 평균, 시장보다 더 번 몫, 오차, 그중 새 기록 건수] */
+function regMix(p, q) {
+  if (!q || !q.n) return [...p, 0]; if (!p[0]) return [q.n, q.win, q.avg, q.ex, q.se, q.n];
+  const a = p[0] < 30 ? p[0] : PRIOR, b = p[0] < 30 ? q.n : q.m || 0, w = (x, y) => r4((a * x + b * y) / (a + b)), sq = q.se || (p[4] || 0) * Math.sqrt(p[0] / q.n); return [p[0] + q.n, w(p[1], q.win), w(p[2], q.avg), w(p[3], q.ex), p[4] == null ? null : r4(Math.sqrt((a * p[4]) ** 2 + (b * sq) ** 2) / (a + b)), q.n];
+}
 const week = (x) => Math.floor((Date.parse(x) / 864e5 + 3) / 7);
 // 요약. 같은 달(새 기록은 같은 주)에 산 종목은 함께 오르내리므로 묶어서 오차를 잡음
 function sumOf(T, key) {
@@ -55,18 +68,20 @@ function gradeOf(p, q) {
   return { ex: r4(ex), g, g0, w: r4(m / (PRIOR + m)), warn: q.n >= DOWN && q.g >= 4 && q.ex < 0 && q.se > 0 && q.ex / q.se <= -1.5 ? 1 : 0 };
 }
 const listOf = () => SM.EXAMPLES.filter((e) => !SM.CAUTION_IDS.includes(e.id)).map((e) => ({ id: e.id, cfg: e.mk() })).filter((e) => (e.cfg.market || 'KR') === 'KR').map((e) => Object.assign(e, { ver: SM.cfgVer(e.cfg) }));
+// 지금 전략 자체의 시장 조건(지수)에 막혀 사지 않는 전략인지
+const shut = (cfg, at) => { if (!at) return false; const g = SM.paGate(SM.paNew({ sid: 'x', cfg, start: at }), at); return !!(g && !g.ok); };
 // 새 기록까지 합친 결과
 function build(base, univ, opt) {
-  opt = opt || {}; const mk = marketOf(univ), since = mk.days.find((x) => x > base.to) || '', td = mk.days.filter((x) => x > base.to).length, S = SM.DEFAULT_SETTINGS(), out = { v: 1, from: base.from, to: base.to, since, at: mk.days[mk.days.length - 1], days: td, strategies: {} };
-  for (const e of opt.list || listOf()) { const p = base.strategies[e.id]; if (!p || p.ver !== e.ver) continue; const q = since ? liveOf(tradesOf(e.cfg, univ, mk, since, '', S, WARM), td) : null; out.strategies[e.id] = Object.assign({ ver: e.ver, p: { n: p.n, win: p.win, ex: p.ex, a: p.a, b: p.b }, q: q && q.n ? { n: q.n, win: q.win, ex: q.ex, open: q.open, m: q.m } : null }, gradeOf(p, q)); }
+  opt = opt || {}; const mk = marketOf(univ), since = mk.days.find((x) => x > base.to) || '', td = mk.days.filter((x) => x > base.to).length, S = SM.DEFAULT_SETTINGS(), rg = regimeOf((SM.market || {}).KOSPI), out = { v: 1, from: base.from, to: base.to, since, at: mk.days[mk.days.length - 1], days: td, mkt: rg.next == null ? null : { up: rg.next ? 1 : 0, at: rg.at, gap: rg.gap, since: rg.turn }, strategies: {} };
+  for (const e of opt.list || listOf()) { const p = base.strategies[e.id]; if (!p || p.ver !== e.ver) continue; const T = since ? tradesOf(e.cfg, univ, mk, since, '', S, WARM) : null, q = T ? liveOf(T, td) : null, L = T && p.r ? splitReg(T, rg.by) : null, r = p.r ? { u: regMix(p.r.u, L && liveOf(L.u, td)), d: regMix(p.r.d, L && liveOf(L.d, td)) } : null; out.strategies[e.id] = Object.assign({ ver: e.ver, p: { n: p.n, win: p.win, ex: p.ex, a: p.a, b: p.b }, q: q && q.n ? { n: q.n, win: q.win, ex: q.ex, open: q.open, m: q.m } : null, r }, gradeOf(p, q), shut(e.cfg, rg.at) ? { off: 1 } : null); }
   return out;
 }
-module.exports = { marketOf, tradesOf, sumOf, baseOf, liveOf, gradeOf, build, listOf, BASE_FROM, BASE_TO, PRIOR };
+module.exports = { regimeOf, regBase, regMix, marketOf, tradesOf, sumOf, baseOf, liveOf, gradeOf, build, listOf, BASE_FROM, BASE_TO, PRIOR };
 
 if (require.main === module) {
   const R = path.join(__dirname, '..'), dir = path.join(R, 'data'), N = require('./notify.js'), t0 = Date.now(), fb = path.join(dir, 'edge-base.json'), { univ } = N.loadWide(R, N.loadUniverse(R)), args = process.argv.slice(2);
   if (args[0] === 'base') { // 고정 과거 성적 만들기(전략 하나에 약 30초). EDGE_OUT 으로 다른 곳에 저장 가능
     const f = process.env.EDGE_OUT || fb, o = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { v: 1, from: BASE_FROM, to: BASE_TO, strategies: {} }, mk = marketOf(univ), S = SM.DEFAULT_SETTINGS();
-    for (const e of listOf()) { if (args.length > 1 && !args.includes(e.id)) continue; const T = tradesOf(e.cfg, univ, mk, BASE_FROM, BASE_TO, S); o.strategies[e.id] = Object.assign({ ver: e.ver }, baseOf(T)); fs.writeFileSync(f, JSON.stringify(o, null, 1) + '\n'); if (process.env.EDGE_DUMP) fs.writeFileSync(path.join(process.env.EDGE_DUMP, e.id + '.json'), JSON.stringify(T)); console.log(e.id, JSON.stringify(o.strategies[e.id])); }
+    for (const e of listOf()) { if (args.length > 1 && !args.includes(e.id)) continue; const T = tradesOf(e.cfg, univ, mk, BASE_FROM, BASE_TO, S); o.strategies[e.id] = Object.assign({ ver: e.ver }, baseOf(T), { r: regBase(T, regimeOf(SM.market.KOSPI).by) }); fs.writeFileSync(f, JSON.stringify(o, null, 1) + '\n'); if (process.env.EDGE_DUMP) fs.writeFileSync(path.join(process.env.EDGE_DUMP, e.id + '.json'), JSON.stringify(T)); console.log(e.id, JSON.stringify(o.strategies[e.id])); }
   } else { const r = build(JSON.parse(fs.readFileSync(fb, 'utf8')), univ); fs.writeFileSync(path.join(dir, 'edge.json'), JSON.stringify(r) + '\n'); console.log(`시장 대비 성적: 기준일 ${r.at} · 새 기록 ${r.days}거래일 · 전략 ${Object.keys(r.strategies).length}개 · ${Math.round((Date.now() - t0) / 1000)}초`); }
 }

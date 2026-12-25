@@ -2343,3 +2343,5 @@ body[data-view=home] main .evline.paline { display: flex; }
 .palist .eg:not(:empty) + br { display: none; }
 .pahid { margin-top: 6px; } .pahid > summary { cursor: pointer; padding: 8px 4px; font-weight: 600; }
 .sphold { color: var(--fg); }
+.regs { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font: 400 11px/1.4 inherit; font-size: 11px; color: var(--fg); } .reg { display: flex; gap: 6px; align-items: baseline; } .reg i { font-style: normal; color: var(--muted); flex: none; min-width: 76px; } .reg.now i { color: var(--tone-teal, var(--fg)); font-weight: 700; } .regnow b { color: var(--fg); }
+@media (min-width: 720px) { .regs { flex-direction: row; gap: 18px; } .reg i { min-width: 0; } } .regtd { white-space: nowrap; }
