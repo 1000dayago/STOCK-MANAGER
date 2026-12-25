@@ -183,6 +183,17 @@
     const g = aggOf(acct), nS = sells.length + g.nw + g.nl, nW = sells.filter((f) => f.pnl > 0).length + g.nw;
     return { equity: lastEq, ret: lastEq / acct.cash0 - 1, mdd, days: eq.length, buys: buys.length + g.b, sells: nS, wins: nW, winRate: nS ? nW / nS : null, slots: slotsOf(acct), slotAmt: slotsOf(acct) ? Math.floor(lastEq / slotsOf(acct)) : 0, realized: sells.reduce((a, f) => a + (f.pnl || 0), 0) + g.ws + g.ls, cancels: cancels.length + g.c, pos, pend: (acct.pend || []).slice() };
   }
+  /* 지금 왜 새로 사지 않는지(‘쉬는 중’과 ‘멈춤’ 구분). opt: {end: 처리돼 있어야 할 마지막 날, cal: 거래일 목록}
+     k: new(첫 처리 전) / late(n거래일 밀림) / order(살 주문 있음) / mkt(시장 조건 대기) / full(빈 칸 없음) / cash(현금 부족) / none(맞는 종목 없음). bad = 정상 대기가 아님(2거래일 이상 처리 안 됨) */
+  function paWait(acct, opt) {
+    opt = opt || {}; const last = acct.last || '', end = opt.end || '', cal = opt.cal || [], n = end ? cal.filter((x) => (last ? x > last : x >= acct.start) && x <= end).length : 0, gate = SM.marketGate ? SM.marketGate(acct.cfg, last || end || acct.start) : null;
+    const r = (k, o) => Object.assign({ k, n, bad: false, gate }, o); if (!last) return r('new', { bad: n >= 2 }); if (n) return r('late', { bad: n >= 2 });
+    const b = (acct.pend || []).filter((o) => o.side === 'B').length, slots = slotsOf(acct), sell = new Set((acct.pend || []).filter((o) => o.side === 'S').map((o) => o.code)); if (b) return r('order', { b });
+    if (gate && !gate.ok) return r('mkt');
+    if (slots && Object.keys(acct.pos).filter((c) => !sell.has(c)).length >= slots) return r('full');
+    const eq = acct.eq && acct.eq.length ? acct.eq[acct.eq.length - 1][1] : acct.cash0; if (acct.cash < (slots ? eq / slots / 2 : eq * 0.05)) return r('cash');
+    return r('none');
+  }
   // ‘같은 기간 백테스트’(앱 버튼·서버 공용): 종목 하나 결과, 그리고 계좌 하나로 합치기(살 순서는 계좌와 같은 기준)
   function paBtItem(acct, code, d, name, settings) {
     const a = viewOf(d).a; let res = null; try { res = SM.runBacktest(a, Object.assign(clone(acct.cfg), slotsOf(acct) ? { qtyMode: 'amount', qty: Math.max(1e9, acct.cash0), growth: 1, maxLots: 1, maxInvest: 0, rules: [] } : {}, { from: acct.start, to: acct.last || '' }), settings); /* 배분 계좌: 한 번만 사고, 수량은 합칠 때 칸 금액에 맞춤 */ } catch (e) { res = null; }
@@ -335,6 +346,6 @@
     const bad = rows.filter((r) => r.kind === 'qty' || r.kind === 'onlyApp' || r.kind === 'onlyBk').length;
     return { ok: !bad && !props.length, rows, props, n: bad + props.length };
   }
-  Object.assign(SM, { PA_MAX, paBtItem, paBtSum, paNew, paStep, paSummary, paEndDate, paSettled, dataStatus, riskyAvgDown, paNormalize, usedStratIds, coreStratIds, CORE_IDS, DUP_OF, hiddenIds, noExitStocks, drawOf, myStratScope, myPlan, brokerRecon, paCheck, goCrit, GO_DEF });
+  Object.assign(SM, { PA_MAX, paWait, paBtItem, paBtSum, paNew, paStep, paSummary, paEndDate, paSettled, dataStatus, riskyAvgDown, paNormalize, usedStratIds, coreStratIds, CORE_IDS, DUP_OF, hiddenIds, noExitStocks, drawOf, myStratScope, myPlan, brokerRecon, paCheck, goCrit, GO_DEF });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof window !== 'undefined' ? window : globalThis);

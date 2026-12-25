@@ -485,6 +485,21 @@
   };
   // 영업이익 증가율 표(data/earn.json → SM.earn, tools/earn.js)를 종목 자료에 붙임. 표에 없는 종목은 그대로 둠
   function withEarn(data, code) { const e = SM.earn && SM.earn[code]; if (data && e) data.earn = e; return data; }
+  /* 시장 조건 때문에 새로 살 수 없는 날인지: 매수식에서 지수 조건(이동평균·고점 대비 하락)만 실제 값, 나머지는 모두 참으로 보고도 거짓이면 막힘
+     null = 지수 조건 없음(또는 지수 자료 없음). shut = 막은 조건(지수·이동평균마다 하나) [{idx, n, dir, type, last, line, need: 넘기까지 필요한 지수 등락 %}] */
+  function marketGate(cfg, date) {
+    const ex = exprOf((cfg || {}).entries), all = exprLeaves(ex).filter((c) => COND_DEFS[c.type] && COND_DEFS[c.type].use !== 'exit'), mk = all.filter((c) => c.type === 'mkt' || c.type === 'mktDd'); if (!mk.length) return null;
+    const ctxs = {}, val = new Map(), shut = new Map(); let D = '';
+    for (const c of mk) {
+      const sym = c.idx || 'KOSPI', m = SM.market && SM.market[sym]; if (!m || !m.d || !m.d.length) return null;
+      let i = m.d.length - 1; while (i >= 0 && date && m.d[i] > date) i--; if (i < 0) return null; if (m.d[i] > D) D = m.d[i];
+      const q = ctxs[sym] || (ctxs[sym] = { data: { d: m.d, o: m.c, h: m.c, l: m.c, c: m.c, v: m.c.map(() => 0) }, ctx: {} }), v = !!condArr(q.data, c, q.ctx)[i]; val.set(c, v); if (v) continue;
+      const n = num(c.n, c.type === 'mkt' ? 120 : 60), last = m.c[i], ma = c.type === 'mkt' ? maOf(c.ma, m.c, n)[i] : Math.max(...m.c.slice(Math.max(0, i - n + 1), i + 1)) * (1 - num(c.pct, 10) / 100);
+      if (ma > 0) shut.set([sym, c.type, c.ma, n, c.dir].join(), { idx: sym, type: c.type, n, dir: c.type === 'mktDd' || c.dir === 'below' ? 'below' : 'above', last, line: ma, need: (ma / last - 1) * 100 });
+    }
+    const ok = evalExpr(ex, (c) => (val.has(c) ? val.get(c) : true), new Set(all)) !== false;
+    return { ok, date: D, shut: ok ? [] : [...shut.values()].sort((a, b) => Math.abs(b.need) - Math.abs(a.need)) };
+  }
   const isMktType = (c) => !!c && (c.type === 'mkt' || c.type === 'mktDd' || c.type === 'rs' || c.type === 'rsLine');
   // 지금(마지막 봉) 상대강도: 종목 N일 수익률 − 지수 N일 수익률(%p). 지수·자료가 없으면 null
   const rsNow = (data, sym, n) => { const mk = mktAligned(data, sym || 'KOSPI'), i = data.c.length - 1, k = Math.max(1, Math.floor(n || 20)); if (!mk || i - k < 0 || !(data.c[i - k] > 0) || !(mk[i] > 0) || !(mk[i - k] > 0)) return null; return ((data.c[i] / data.c[i - k]) - (mk[i] / mk[i - k])) * 100; };
@@ -1522,7 +1537,7 @@
   Object.assign(SM, { summarizeMulti });
   SM.market = SM.market || {};
   SM.rsNow = rsNow; SM.withEarn = withEarn; SM.TEST_IDS = EXAMPLES.filter((e) => /^tx-/.test(e.id)).map((e) => e.id);
-  Object.assign(SM, { withBuyAmount, followPlan, forwardEvents, summarizeForward, entryStatusAt, compareToSim, portfolioReplay, buildOrderSheet, exitSignalsAt, exitPlan, entrySignalsAt, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
+  Object.assign(SM, { withBuyAmount, followPlan, forwardEvents, summarizeForward, entryStatusAt, compareToSim, portfolioReplay, buildOrderSheet, exitSignalsAt, exitPlan, entrySignalsAt, marketGate, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
   Object.assign(SM, { dataInfo, detectFlowUnit, parseOHLCV, parseTable, guessFlowCols, mergeFlow, parseDate, splitTable, guessCols, kindOf, analyzeTable, buildDataset, mergeDatasets, sameStockScore, sma, ema, rsi, macd, bollinger, COND_DEFS, runBacktest, runSplitValidation, overlayLines, blankCfg, closeOn, buyHoldFrom, needsFlow });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

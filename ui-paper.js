@@ -5,7 +5,7 @@
   const { esc, toast } = A;
   const fmt = (v) => Math.round(Number(v) || 0).toLocaleString('en-US');
   const pc = (v, d = 1) => (v == null || !isFinite(v) ? '-' : (v >= 0 ? '+' : '') + (v * 100).toFixed(d) + '%');
-  const cls = (v) => (v == null ? '' : v >= 0 ? 'upc' : 'downc');
+  const cls = (v) => (v == null || v === 0 ? '' : v >= 0 ? 'upc' : 'downc');
   const shortNm = (s) => String(s || '').replace(/ : .*$/, '').replace(/^예시 · /, '');
   // ── 가상 계좌 별도 저장(최대 SM.PA_MAX개) ──
   // 이 기기: stockmgr.paper(목록·기준) + stockmgr.pa.<id>(계좌마다). 서버: users/{uid}/app/paper + app/pa_<id>
@@ -89,7 +89,7 @@
   A.paSync = pSync;
   A.paOnLogin = () => { pSync(true).then((n) => { if (n) paint(); }).catch(() => {}); };
   A.paStoreReset = () => { P.loaded = false; P.accts = []; P.crit = undefined; P.critAt = 0; P.del = {}; P.dirty.clear(); P.delDone.clear(); }; /* 시험용 */
-  let busy = false, lastU = null, err = '';
+  let busy = false, lastU = null, lastEnd = '', err = '';
   const cmp = {}; // 계좌별 ‘같은 기간 백테스트’ 비교(화면용, 저장 안 함)
 
   // 대상 종목 = 자동 수집 종목(저장소 목록). 안내창·화면 다시 그리기 없이 조용히 읽음
@@ -118,7 +118,7 @@
       await pSync(false).catch(() => 0); /* 서버·다른 기기가 더 처리한 계좌를 먼저 받음(1분에 한 번) */
       const srv = await readSrv(); /* 넓은 종목 계좌(wide)는 서버만 처리하므로 여기서는 받아 오기만 함 */
       const U = await univLoad(); lastU = U; if (!U.univ.size) { err = '자동 수집 데이터를 읽지 못했습니다'; return; }
-      const S = A.getState(), list = accts(), end = SM.paSettled(U.univ, U.at), mark = (a) => (a.last || '') + '|' + (a.upd || 0), before = new Map(list.map((a) => [a.id, mark(a)]));
+      const S = A.getState(), list = accts(), end = SM.paSettled(U.univ, U.at), mark = (a) => (a.last || '') + '|' + (a.upd || 0); lastEnd = end || lastEnd; const before = new Map(list.map((a) => [a.id, mark(a)]));
       mergeServer(list, srv); /* 예전 방식 서버 기록(server 문서의 paper)도 더 멀리 처리됐으면 받아 이어 감 */
       if (end) for (const a of list) if (!a.wide) SM.paStep(a, U.univ, S.settings, { end, names: U.names });
       const ch = list.filter((a) => before.get(a.id) !== mark(a)).map((a) => a.id); if (ch.length) pSave(ch);
@@ -130,6 +130,26 @@
     const last = eq[eq.length - 1][1];
     return `<svg class="paspark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${sy(a.cash0)}" y2="${sy(a.cash0)}" class="base"/><polyline points="${eq.map((x, i) => `${sx(i).toFixed(1)},${sy(x[1]).toFixed(1)}`).join(' ')}" class="${last >= a.cash0 ? 'up' : 'down'}"/></svg>`;
   }
+  /* 계좌마다 지금 새로 사지 않는 이유 한 줄(쉬는 중 · 멈춤 구분) */
+  const waitOf = (a) => SM.paWait(a, { end: [lastEnd, (A.todo && A.todo.res && A.todo.res.date) || ''].sort()[1], cal: (kospi() || {}).d || [] });
+  const ixNm = (k) => (k === 'KOSDAQ' ? '코스닥' : '코스피'), md = (d) => String(d || '').slice(5).replace('-', '.');
+  const gateTxt = (g) => (g.shut || []).slice(0, 2).map((x) => { const ln = x.type === 'mktDd' ? `${x.n}일 고점 대비 하락 기준` : `${x.n}일 평균선`, up = x.dir === 'above', p = Math.max(0.1, Math.abs(x.need)).toFixed(1); return `${ixNm(x.idx)} <b>${fmt(x.last)}</b> · ${ln} <b>${fmt(x.line)}</b>. 지수가 약 ${p}% ${up ? '올라야' : '내려야'} 다시 삽니다.`; }).join(' ');
+  function waitHtml(a) {
+    const w = waitOf(a), held = Object.keys(a.pos || {}).length, box = (ic, t, s, bad) => `<div class="pawait ${bad ? 'bad' : ''}" data-wait="${w.k}"><b>${ic} ${t}</b><small>${s}</small></div>`;
+    const fix = a.wide ? '서버 계산이 멈췄을 수 있습니다. 설정 › 자동 수집에서 신호 알림의 마지막 실행을 확인하세요.' : '위의 처리 상태를 확인하고 앱을 다시 열어 보세요.';
+    if (!kospi() && w.k !== 'new') return ''; /* 지수를 읽기 전에는 이유를 단정하지 않음 */
+    if (w.bad) return box('⚠️', `처리가 ${w.n}거래일 밀렸습니다`, fix, true);
+    if (w.k === 'new') return box('🕘', '첫날 처리 대기', (a.wide ? '다음 자료 수집이 끝나면 서버가 첫날을 처리합니다. 앱을 열어 두지 않아도 됩니다.' : '자료를 읽는 대로 첫날을 처리합니다.') + (w.gate && !w.gate.ok ? ` 지금은 시장 조건이 맞지 않아, 처리한 뒤에도 사지 않고 기다립니다. ${gateTxt(w.gate)}` : ''));
+    if (w.k === 'late') return box('🕘', '새 거래일 처리 대기', a.wide ? '자료 수집 뒤 서버가 처리합니다. 보통 몇 분 안에 끝납니다.' : '곧 이어서 처리합니다.');
+    if (w.k === 'order') return box('🛒', `다음 거래일에 살 주문 ${w.b}건`, `${md(a.last)} 종가로 만든 주문이고, 다음 거래일 시가로 삽니다.`);
+    if (w.k === 'mkt') return box('⏸', '시장 조건 대기 · 고장이 아닙니다', `${gateTxt(w.gate)}${held ? ' 가진 종목은 규칙대로 팝니다.' : ''} <span class="muted">(${md(w.gate.date)} 종가)</span>`);
+    if (w.k === 'full') return box('📦', '빈 칸이 없어 쉬는 중', '가진 종목을 팔면 그 칸으로 다시 삽니다.');
+    if (w.k === 'cash') return box('📦', '남은 현금이 적어 쉬는 중', '가진 종목을 팔면 그 돈으로 다시 삽니다.');
+    return box('🔎', '조건에 맞는 종목 없음 · 정상', `${md(a.last)} 종가까지 확인했고 새로 살 종목이 없었습니다.${w.gate ? ' 시장 조건은 맞습니다.' : ''}`);
+  }
+  const WAIT_NM = { mkt: '시장 조건 대기', none: '맞는 종목 없음', full: '빈 칸 없음', cash: '현금 부족', order: '살 주문 있음' };
+  const waitSum = (list) => { const m = new Map(); let bad = 0; if (kospi()) for (const a of list) { const w = waitOf(a); if (w.bad) { bad++; continue; } const k = w.k === 'new' && w.gate && !w.gate.ok ? 'mkt' : w.k; if (WAIT_NM[k]) m.set(k, (m.get(k) || 0) + 1); } return { bad, m, n: list.length }; };
+  A.paWaitSum = () => waitSum(accts());
   let openPa = ''; /* 계좌가 2개 이상이면 비교표에서 누른 계좌 하나만 펼침 */
   /* 계좌 전체 요약: 마지막 처리일 · 밀린 계좌 · 그날 체결 · 다음 주문(결과가 똑같은 중복 계좌는 한 번만 셈) */
   const paAll = () => {
@@ -141,7 +161,7 @@
   A.paHomeHtml = () => {
     const x = paAll(); if (!x) return '';
     const md = x.last ? x.last.slice(5).replace('-', '.') : '';
-    return `<button type="button" class="evline paline" id="paLine" data-act="goPaper"><span class="evk">가상 계좌</span><span class="evt"><b>${esc(nick(x.top.a.name))}</b> <span class="${cls(x.top.r)}">${pc(x.top.r)}</span><br><small class="muted">${x.n > 1 ? `${x.n}개 중 1위 · ` : ''}${x.last ? `${md} 처리 · 체결 ${x.fills}건 · 다음 주문 ${x.pend}건` : '아직 처리한 날이 없습니다'}</small></span>${x.late ? `<small class="palate">${x.late}개 처리 대기</small>` : ''}<span class="muted">›</span></button>`;
+    return `<button type="button" class="evline paline" id="paLine" data-act="goPaper"><span class="evk">가상 계좌</span><span class="evt"><b>${esc(nick(x.top.a.name))}</b> <span class="${cls(x.top.r)}">${pc(x.top.r)}</span><br><small class="muted">${x.n > 1 ? `${x.n}개 중 1위 · ` : ''}${x.last ? `${md} 처리 · 체결 ${x.fills}건 · 다음 주문 ${x.pend}건` : '아직 처리한 날이 없습니다'}${(() => { const w = waitSum(accts()), k = w.m.get('mkt') || 0; return k ? ` · 시장 조건 대기 ${k === w.n ? '' : k + '개'}`.trimEnd() : ''; })()}</small></span>${x.late ? `<small class="palate">${x.late}개 처리 대기</small>` : ''}<span class="muted">›</span></button>`;
   };
   A.handlers.goPaper = () => A.pnlGo('paper');
   function acctHtml(a) {
@@ -151,7 +171,7 @@
     return `<div class="paacct ${accts().length < 2 || openPa === a.id ? 'open' : ''}" data-pa="${esc(a.id)}">
       <div class="s1"><b>${esc(shortNm(a.name))}</b><span class="amt ${cls(sm.ret)}">${fmt(sm.equity)}원 <small>${pc(sm.ret, 2)}</small></span></div>
       <div class="s2 chips">${a.wide ? `<span class="chip neu">넓은 종목${a.un ? ' ' + a.un + '개' : ''} · 서버 계산</span>` : `<span class="chip off">자동 수집 종목${(a.rule || 1) < 2 ? ' · 이전 기준' : ''}</span>`}<span class="chip ${sm.slots ? 'neu' : 'off'}">${sm.slots ? `자금 배분 ${sm.slots}칸 · 한 칸 ${fmt(sm.slotAmt)}원 · 빈 칸 ${Math.max(0, sm.slots - sm.pos.length)}` : a.per > 0 ? `종목당 최대 ${fmt(a.per)}원` : '종목당 한도 없음'}</span><span class="chip off">${esc(a.start)} 시작 · ${sm.days}일 처리${a.last ? ` (마지막 ${esc(a.last)})` : ''}</span><span class="chip off">최대 낙폭 ${pc(sm.mdd)}</span><span class="chip neu">매도 ${sm.sells}회 · 승률 ${sm.winRate == null ? '-' : Math.round(sm.winRate * 100) + '%'}</span><span class="chip off">보유 ${sm.pos.length}종목</span><span class="chip ${sm.pend.length ? 'warnc' : 'off'}">다음 거래일 주문 ${sm.pend.length}건</span>${sm.cancels ? `<span class="chip off" title="상한가 시작·거래정지·자금 부족 등">못 한 주문 ${sm.cancels}건</span>` : ''}${a.skipped > 0 ? `<span class="chip off">${sm.slots ? '빈 칸이나 돈이 없어' : '돈이 모자라'} 못 넣은 신호 ${fmt(a.skipped)}건</span>` : ''}${a.dear > 0 ? `<span class="chip off">1주가 한 칸보다 비싸 뺀 신호 ${fmt(a.dear)}건</span>` : ''}</div>
-      ${a.wide && !a.last ? '<p class="hint keep">다음 자료 수집이 끝나면 서버가 첫날을 처리합니다. 앱을 열어 두지 않아도 됩니다.</p>' : ''}
+      ${waitHtml(a)}
       ${spark(a)}
       ${changed ? '<p class="hint keep">전략 설정이 바뀌었습니다. 이 계좌는 <b>시작할 때 설정 그대로</b> 검증합니다(새 설정은 새 계좌로).</p>' : ''}
       ${c ? `<p class="hint keep ${warn ? 'warn' : ''}">같은 기간 백테스트(같은 자금·${sm.slots ? '칸 수' : '종목당 한도'}): <b class="${cls(c.ret)}">${pc(c.ret, 2)}</b> · 가상 계좌 <b class="${cls(sm.ret)}">${pc(sm.ret, 2)}</b>${warn ? ' — <b>백테스트보다 5%p 넘게 나쁨: 과최적화를 의심해 보세요</b>' : sm.days < 20 ? ' (20일 이상 쌓여야 비교가 의미 있음)' : ''}</p>` : ''}
@@ -207,7 +227,7 @@
         <td class="${cls(sm.ret)}"><b>${pc(sm.ret, 1)}</b></td><td><span class="${r.g.pass ? 'gok' : ''}">${r.g.n}/${r.g.total}</span></td><td>${pc(sm.mdd)}</td><td>${sm.sells}회</td><td>${sm.winRate == null ? '-' : Math.round(sm.winRate * 100) + '%'}</td><td>${sm.days}일</td></tr>`; }).join('');
     const why = '수익률만 보지 말고 <b>매도 횟수</b>(표본)와 <b>최대 낙폭</b>을 같이 보세요. 매도 10~20회의 좋은 성적은 운일 수 있습니다. 점검표 = 실전 전환 기준 통과 수(계좌 아래 🧭). 줄을 누르면 그 계좌가 아래에 펼쳐지고, 다시 누르면 접힙니다.' + (starts.size > 1 ? ' <b>시작일이 다른 계좌</b>는 겪은 장세가 달라 수익률을 그대로 비교하기 어렵습니다.' : '') + (list.some((a) => a.wide) && list.some((a) => !a.wide) ? ' <b>‘넓은’</b> = 넓은 종목 약 350개로 계산하는 계좌입니다. 자동 수집 종목 계좌와는 대상 종목이 달라, 같은 전략끼리 비교해 종목 선택 덕을 봤는지 보세요.' : '') + (list.some((a) => a.slots) ? ' <b>‘20칸’</b> 같은 표시 = 총 자산을 그 수만큼 나눠 한 종목에 한 칸씩 사는 계좌입니다. 표시가 없으면 전략에 적힌 금액으로 삽니다.' : '') + ([...dn.values()].some((v) => v > 1) ? ' <b>‘중복’</b> = 전략·설정·시작일·자금이 모두 같아 결과가 똑같이 나오는 계좌입니다. 하나만 있어도 같은 정보입니다.' : '');
     return `<div class="pacmp"><div class="row gap"><b>계좌 비교</b> <small class="muted">${list.length}개 · 제목을 누르면 정렬</small> ${A.qtip(why, '', '비교표 보는 법')}</div>
-      <div class="tablewrap"><table class="cytab pctab"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></div>${(() => { const x = paAll(); return `<p class="paallsum"><small class="muted">${x.last ? `${esc(x.last)}까지 처리 · 그날 체결 ${x.fills}건 · 다음 거래일 주문 ${x.pend}건` : '아직 처리한 날이 없습니다'}</small>${x.late ? ` <small class="palate">${x.late}개 처리 대기</small>` : ''}${openPa && list.some((a) => a.id === openPa) ? '' : '<br><small>계좌 줄을 누르면 보유·주문·점검표가 펼쳐집니다.</small>'}</p>`; })()}</div>`;
+      <div class="tablewrap"><table class="cytab pctab"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></div>${(() => { const x = paAll(); return `<p class="paallsum"><small class="muted">${x.last ? `${esc(x.last)}까지 처리 · 그날 체결 ${x.fills}건 · 다음 거래일 주문 ${x.pend}건` : '아직 처리한 날이 없습니다'}</small>${x.late ? ` <small class="palate">${x.late}개 처리 대기</small>` : ''}${(() => { const w = waitSum(list), l = [...w.m].sort((p, q) => q[1] - p[1]); return (w.bad ? `<br><small class="palate">⚠️ ${w.bad}개 계좌가 2거래일 넘게 처리되지 않았습니다</small>` : '') + (l.length ? `<br><small class="pawsum">${l.length === 1 && l[0][0] === 'mkt' && l[0][1] === w.n ? `⏸ ${w.n}개 모두 <b>시장 조건 대기</b> · 고장이 아닙니다` : l.map(([k, n]) => `${WAIT_NM[k]} ${n}개`).join(' · ')}</small>` : ''); })()}${openPa && list.some((a) => a.id === openPa) ? '' : '<br><small>계좌 줄을 누르면 보유·주문·점검표가 펼쳐집니다.</small>'}</p>`; })()}</div>`;
   }
   A.handlers.paCmpSort = (el) => { const k = el.dataset.k; cmpSort = cmpSort.k === k ? { k, d: -cmpSort.d } : { k, d: k === 'name' ? 1 : -1 }; paint(); };
   A.handlers.paJump = (el) => {

@@ -677,6 +677,16 @@ t('가상 계좌 정확도: 액면분할 환산(보유·주문·신호)·돈이 
     const dear = run(M, { slots: 50, cash: 4e5 }); assert.equal(dear.dear, 5); assert.equal(Object.keys(dear.pos).length, 0); /* 1주(1만 원)가 한 칸(8천 원)보다 비쌈 */
     assert.equal(SM.paNew({ cfg, start: days[0], per: 2e6 }).slots, 0); assert.equal(SM.paNormalize({ accts: [{ id: 'q', cfg, start: days[0] }] }).accts[0].slots, 0); /* 예전 계좌는 그대로 */
   }
+  { // 쉬는 이유(paWait): 시장 조건 대기 · 밀림(멈춤) · 빈 칸 없음 · 맞는 종목 없음
+    const mk0 = SM.market, set = (f) => { SM.market = { KOSPI: { d: days.slice(), c: days.map((_, i) => f(i)) } }; }, m = L('mkt', { idx: 'KOSPI', ma: 'sma', n: 10, dir: 'above' }), its = [e[0], m], cm = Object.assign({}, cfg, { entries: { mode: 'AND', conds: its, expr: { op: 'AND', items: its } } });
+    const M = new Map([['A', mk(20)], ['B', mk(20)], ['C', mk(20)], ['D', mk(20)]]), go = (c, end) => { const a = SM.paNew({ sid: 's', cfg: c, start: days[15], cash: 9e6, slots: 3, slip: 0 }); if (end) SM.paStep(a, M, S0, { end }); return a; }, w = (a, i) => SM.paWait(a, { end: days[i], cal: days });
+    set((i) => 200 - i); const g = SM.marketGate(cm, days[30]); assert.equal(g.ok, false); assert.equal(g.shut[0].last, 170); assert.ok(Math.abs(g.shut[0].need - (174.5 / 170 - 1) * 100) < 1e-9); assert.equal(SM.marketGate(cfg, days[30]), null);
+    let a = go(cm, days[30]); assert.equal(Object.keys(a.pos).length, 0); assert.equal(w(a, 30).k, 'mkt'); assert.deepEqual([w(a, 31).k, w(a, 31).bad, w(a, 32).bad], ['late', false, true]);
+    assert.deepEqual([w(go(cm), 15).k, w(go(cm), 15).bad, w(go(cm), 16).bad, w(go(cm), 15).gate.ok], ['new', false, true, false]);
+    set((i) => 100 + i); assert.equal(SM.marketGate(cm, days[30]).ok, true); assert.equal(w(go(cm, days[19]), 19).k, 'none'); a = go(cm, days[20]); assert.deepEqual([w(a, 20).k, w(a, 20).b], ['order', 3]); a = go(cm, days[30]); assert.equal(w(a, 30).k, 'full');
+    const or = { op: 'OR', items: [e[0], m] }; set((i) => 200 - i); assert.equal(SM.marketGate(Object.assign({}, cfg, { entries: { expr: or, conds: or.items, mode: 'OR' } }), days[30]).ok, true); /* 다른 조건만으로 살 수 있으면 막힌 게 아님 */
+    SM.market = mk0;
+  }
   // 하루씩 나눠 처리해도(분할을 모르는 자료로 먼저 처리한 뒤 이어서) 결과가 같음
   const cut = (d, n) => { const o = {}; for (const k in d) o[k] = Array.isArray(d[k]) ? d[k].slice(0, n) : d[k]; return o; }, b = SM.paNew({ sid: 's', name: '시험', cfg, start: days[15], cash: 1e7, per: 2e6, slip: 0 });
   for (let n = 17; n <= 31; n++) SM.paStep(b, new Map([['A', cut(U.get('A'), n)]]), S0, {});
