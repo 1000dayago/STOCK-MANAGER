@@ -370,9 +370,19 @@
       toast(`가상 계좌 ${made.length}개를 시작했습니다(${start} 종가부터${wide ? ' · 다음 자료 수집 뒤 서버가 처리' : ''})` + (dn.length ? ` · 자리가 없어 못 만든 전략 ${dn.length}개: ${dn.join(', ')}` : ''), dn.length > 0); A.paRun();
     });
   };
+  /* 백업에서 되살리기. 지운 표시(del)가 다른 기기에도 퍼져 있으므로, 지웠던 계좌와 되돌리는 계좌는 새 번호로 넣음. over = 지금 있는 계좌도 그 상태로 바꿈 */
+  A.paRestore = (list, over) => {
+    const cur = accts(), ch = []; let full = 0;
+    for (const x of list || []) {
+      const a = norm1(JSON.parse(JSON.stringify(x))); if (!a) continue; const i = cur.findIndex((y) => y.id === a.id); if (i >= 0 && !over) continue; if (i < 0 && cur.length >= SM.PA_MAX) { full++; continue; }
+      const old = a.id; if (i >= 0 || P.del[old]) a.id = 'pa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      if (i >= 0) { cur.splice(i, 1, a); P.del[old] = Date.now(); P.dirty.delete(old); lsDel(AK(old)); delete cmp[old]; } else cur.push(a); ch.push(a.id);
+    }
+    if (ch.length) { pSave(ch); paint(); } return { add: ch.length, full };
+  };
   A.handlers.paDel = (el) => {
     const list = accts(), k = list.findIndex((a) => a.id === el.dataset.id); if (k < 0) return;
-    if (!confirm(`‘${shortNm(list[k].name)}’ 가상 계좌와 기록을 삭제할까요? 되돌릴 수 없습니다.`)) return;
+    if (!confirm(`‘${shortNm(list[k].name)}’ 가상 계좌와 기록을 삭제할까요? 자동 백업이 없으면 되돌릴 수 없습니다.`)) return;
     const id = list[k].id; list.splice(k, 1); delete cmp[id]; P.del[id] = Date.now(); P.dirty.delete(id); lsDel(AK(id)); pSave([]); paint();
   };
   A.handlers.paCompare = async (el) => {

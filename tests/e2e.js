@@ -703,6 +703,35 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           });
           ok('서버 동기화(가짜 서버): 올리기 → 빈 기기로 받기 → 서버가 더 처리한 기록 받기 → 다른 기기 삭제 반영', rs.up.idx && rs.up.acct && rs.n1 >= 1 && rs.got[0] === 'pasync1' && rs.last === '2026-01-05' && rs.after === 0 && rs.ls === null && rs.gone, rs);
         }
+        { // 자동 백업(가짜 서버): 서버가 만든 압축을 풀어 목록·비교·되돌리기, 직전 상태 저장, 가상 계좌 되살리기, 파일 백업에 가상 계좌
+          const BK = require('../tools/backup.js');
+          const src = await page.evaluate(() => { const A = SM.app, sv = A.getState().strategies.find((x) => x.cfg), a = SM.paNew({ id: 'pabk1', sid: sv.id, name: '백업계좌', cfg: sv.cfg, start: '2026-01-02' }); a.last = '2026-01-05'; return { stock: JSON.stringify(A.getState()), acct: JSON.stringify(a), view: A.ui.view, tab: A.ui.setTab }; });
+          const st0 = JSON.parse(src.stock), docs = { stock: src.stock, pa_pabk1: src.acct }, notes = [{ key: 'bkn1', html: '<p>백업된 사유</p>', updatedAt: 1 }], parts = BK.pack({ v: 1, docs, notes }), sum = BK.sumOf(docs, notes);
+          const rb = await page.evaluate(async ({ parts, sum }) => {
+            const A = SM.app, keep = SM.sync, W = (ms) => new Promise((r) => setTimeout(r, ms)), cf = window.confirm, bk = { index: JSON.stringify({ v: 1, at: Date.now() - 9 * 864e5, list: [{ id: 'd1', date: '2026-12-20', at: Date.now() - 9 * 864e5, parts: parts.length, sum }] }) }, app = {}; parts.forEach((p, i) => { bk['d1_' + i] = p; });
+            SM.sync = Object.assign({}, keep, { S: { user: { uid: 'u' }, status: 'synced' }, schedulePush() {}, readBk: async (n) => (n in bk ? bk[n] : null), writePre: async (k, j) => { bk[k === '' ? 'pre' : 'pre_' + k] = j; }, readDocJson: async (n) => app[n] || null, writeDocJson: async (n, o) => { app[n] = JSON.parse(JSON.stringify(o)); }, deleteDocJson: async () => {} }); window.confirm = () => true;
+            const wait = async (f) => { for (let i = 0; i < 60 && !f(); i++) await W(50); return !!f(); }, out = {};
+            try {
+              A.ui.view = 'settings'; A.ui.setTab = 'sync'; A.render(); await wait(() => document.querySelector('#autoBk [data-act=abOpen]')); const card = document.getElementById('autoBk'); out.card = card ? card.textContent : ''; out.warn = A.autoBkWarn();
+              const S = A.getState(), n0 = S.stocks.length; S.stocks.splice(0, S.stocks.length); A.save(); /* 실수로 다 지움 */
+              document.querySelector('#autoBk [data-act=abOpen]').click(); await wait(() => document.querySelector('.modal [data-act=abState]')); out.modal = document.querySelector('.modal').textContent; document.querySelector('.modal [data-act=abAcct]').click(); await wait(() => A.paAccts().some((x) => x.id === 'pabk1')); out.acct = A.paAccts().map((x) => [x.id, x.last]);
+              await W(100); document.querySelector('#autoBk [data-id=d1]').click(); await wait(() => document.querySelector('.modal [data-act=abState]')); document.querySelector('.modal [data-act=abState]').click(); await wait(() => A.getState().stocks.length === n0); await W(300); out.n0 = n0; out.n = A.getState().stocks.length; out.note = (await SM.media.exportAll(false)).notes.some((x) => x.key === 'bkn1');
+              const pre = JSON.parse(bk.pre), po = await A.bkUnpack(Array.from({ length: pre.parts }, (_, i) => bk['pre_' + i])); out.pre = JSON.parse(po.docs.stock).stocks.length; out.preRow = /되돌리기 직전/.test(document.getElementById('autoBk').textContent);
+              /* 지운 계좌는 새 번호로 되살아나 다른 기기의 삭제 표시에 다시 지워지지 않음 */
+              const acc = JSON.parse(JSON.stringify(A.paAccts().find((x) => x.id === 'pabk1'))); A.handlers.paDel({ dataset: { id: 'pabk1' } }); const r1 = A.paRestore([acc]), a1 = A.paAccts()[0]; await A.paSync(true); await A.paSync(true); out.re = { add: r1.add, neu: a1.id !== 'pabk1', stay: A.paAccts().length, last: a1.last };
+              const ov = JSON.parse(JSON.stringify(a1)); a1.last = '2026-01-09'; const r2 = A.paRestore([ov]), r3 = A.paRestore([ov], true); out.over = { skip: r2.add, add: r3.add, n: A.paAccts().length, last: A.paAccts()[0].last };
+              /* 서버 쓰기가 실패하면 되돌리지 않음 */
+              SM.sync.writePre = async () => { throw new Error('끊김'); }; A.getState().stocks.pop(); A.save(); document.querySelector('#autoBk [data-id=d1]').click(); await wait(() => document.querySelector('.modal [data-act=abState]')); document.querySelector('.modal [data-act=abState]').click(); await W(300); out.fail = A.getState().stocks.length === n0 - 1; A.closeModal(); SM.sync.writePre = async () => {};
+              document.querySelector('#autoBk [data-id=d1]').click(); await wait(() => document.querySelector('.modal [data-act=abState]')); document.querySelector('.modal [data-act=abState]').click(); await wait(() => A.getState().stocks.length === n0); await W(200);
+              while (A.paAccts().length) A.handlers.paDel({ dataset: { id: A.paAccts()[0].id } }); out.over390 = document.documentElement.scrollWidth <= innerWidth + 1;
+            } finally { SM.sync = keep; window.confirm = cf; localStorage.removeItem('stockmgr.autoBk'); A.closeModal(); A.paStoreReset(); localStorage.removeItem('stockmgr.paper'); } return out;
+          }, { parts, sum });
+          ok('자동 백업 목록: 날짜·개수, 오래 멈추면 경고', /2026-12-20/.test(rb.card) && rb.card.includes('종목 ' + st0.stocks.length) && /9일째/.test(rb.warn), rb);
+          ok('자동 백업 되돌리기: 지운 매매 기록·매매 사유가 돌아오고 직전 상태도 남음', rb.n === rb.n0 && rb.n0 > 0 && rb.note && rb.pre === 0 && rb.preRow && /지금은 없음/.test(rb.modal) && rb.over390, rb);
+          ok('가상 계좌 되살리기·그날 상태로: 다른 기기의 삭제 표시에 다시 지워지지 않고, 있는 계좌는 고른 때만 바뀜', rb.acct.length === 1 && rb.acct[0][1] === '2026-01-05' && rb.re.add === 1 && rb.re.neu && rb.re.stay === 1 && rb.over.skip === 0 && rb.over.add === 1 && rb.over.n === 1 && rb.over.last === '2026-01-05', rb);
+          ok('직전 상태를 저장하지 못하면 되돌리지 않음', rb.fail, rb);
+          await page.evaluate((s) => { SM.app.ui.setTab = s.tab; SM.app.ui.view = s.view; SM.app.render(); }, src);
+        }
         { // 3단계 계좌 대사: 서버 조회 결과(주입) ↔ 앱 기록 비교 · 기록 안 된 매수 → 매수 창 미리 채움 → 저장하면 일치 · 무시 · 다른 계좌 종목
           const prep = await page.evaluate(() => { const A = SM.app, S = A.getState(), st = S.stocks.find((x) => !x.watch && !x.temp && x.code && x.market !== 'US' && x.lots.some((l) => SM.lotRem(x, l) > 0)); if (!st) return null;
             const q = st.lots.reduce((a, l) => a + SM.lotRem(st, l), 0), avg = st.lots.reduce((a, l) => a + SM.lotRem(st, l) * l.price, 0) / q, others = S.stocks.filter((x) => x !== st && !x.watch && !x.temp && x.code && x.market !== 'US' && x.lots.some((l) => SM.lotRem(x, l) > 0));

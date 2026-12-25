@@ -59,6 +59,8 @@
     if (A.autoPriceHook) A.autoPriceHook(); /* 새로 추가한 종목도 수집된 종가를 바로 현재가로 */
   }
   A.save = save;
+  /* 백업으로 통째로 바꿀 때: 지금 시각으로 올려 두어 옛 자료라고 다시 합쳐지지 않게 함 */
+  A.restoreState = (o) => { const bk = state.lastBackupAt; pendingRemote = null; state = SM.normalizeState(o); state.lastBackupAt = Math.max(bk || 0, state.lastBackupAt || 0); state.updatedAt = Date.now(); ui.stockId = state.stocks[0] ? state.stocks[0].id : null; ui.selected.clear(); save(); };
   const curStock = () => (ui.temp && ui.temp.id === ui.stockId ? ui.temp : state.stocks.find((s) => s.id === ui.stockId) || null); // 임시 종목(검색에서 연 저장 안 된 종목)도 포함
   A.curStock = curStock;
 
@@ -319,7 +321,8 @@
     if (pf.missing.length) warn.push(`현재가가 없는 종목: ${pf.missing.map((s) => esc(s.name)).join(', ')} (평가금액에서 빠져 있습니다)`);
     if (pf.stale.length) warn.push(`현재가가 3일 넘게 갱신되지 않은 종목: ${pf.stale.map((s) => esc(s.name) + '(' + (SM.priceAge(s) > 365 ? '입력일 불명' : SM.priceAge(s) + '일 전') + ')').join(', ')}`);
     const bk = state.lastBackupAt ? SM.daysBetween(new Date(state.lastBackupAt).toISOString().slice(0, 10), today) : null;
-    if (bk === null) warn.push('아직 백업한 적이 없습니다. <a href="#" data-act="goSettings" data-tab="sync">설정 › 동기화·백업</a>에서 백업을 내려받아 두세요.');
+    if (A.autoBkAt && A.autoBkAt()) { const w = A.autoBkWarn(); if (w) warn.push(w + ' <a href="#" data-act="goSettings" data-tab="sync">설정 › 동기화·백업</a>'); } // 자동 백업이 돌고 있으면 파일 백업을 재촉하지 않음
+    else if (bk === null) warn.push('아직 백업한 적이 없습니다. <a href="#" data-act="goSettings" data-tab="sync">설정 › 동기화·백업</a>에서 백업을 내려받아 두세요.');
     else if (bk > 30) warn.push(`마지막 백업이 ${bk}일 전입니다.`);
     if (A.collectWarnings) warn.push(...A.collectWarnings());
     if (warn.length) h += `<details class="warnline"><summary>${ic('alert')}<span>확인할 것 <b>${warn.length}</b>건</span><small class="muted">${warn[0].replace(/<[^>]+>/g, '').slice(0, 26)}…</small></summary><div class="warnbox">${warn.map((w) => `<div>${ic('alert')}<span>${w}</span></div>`).join('')}</div></details>`;
@@ -1079,8 +1082,8 @@ service cloud.firestore {
       <div class="btns"><button class="btn" data-act="linkAdd">${ic('plus')}링크 추가</button><button class="btn sm" data-act="linkReset">기본값으로</button></div></details></section>`;
     T.auto = (A.autoCard ? A.autoCard() : '') + (A.notifyCard ? A.notifyCard() : '') + (A.quoteCard ? A.quoteCard() : ''); // 신호 알림은 수집이 끝나면 돌기 때문에 자동 수집 옆에
     if (A.storeLine) setTimeout(A.storeLine, 0);
-    T.sync = `<section class="card" id="syncCard">${syncCard()}</section>
-      <section class="card"><h2>백업 / 복원</h2><p class="hint">동기화를 쓰더라도 정기적으로 백업 파일을 받아두세요. (브라우저 데이터 삭제, 로그인 문제에 대비)</p>
+    T.sync = `<section class="card" id="syncCard">${syncCard()}</section>${A.autoBkCard ? A.autoBkCard() : ''}
+      <section class="card"><h2>백업 / 복원 <small class="muted">파일</small></h2><p class="hint">동기화를 쓰더라도 정기적으로 백업 파일을 받아두세요. (브라우저 데이터 삭제, 로그인 문제에 대비)</p>
       <label class="chk"><input type="checkbox" id="expImg" checked> 매매 사유의 사진도 백업에 포함 (파일이 커질 수 있습니다)</label>
       <div class="btns"><button class="btn primary" data-act="export">백업 내려받기 (JSON)</button><label class="btn file">백업 불러오기<input type="file" accept=".json,application/json" data-change="import" hidden></label></div>
       <div class="btns"><button class="btn" data-act="gcImages">사용하지 않는 사진 정리</button><button class="btn danger" data-act="wipe">이 기기의 모든 데이터 삭제</button></div>
@@ -1287,7 +1290,7 @@ service cloud.firestore {
       let media = { notes: [], images: [] };
       try { media = await SM.media.exportAll(withImages); } catch (e) { toast('매매 사유를 읽지 못했습니다: ' + e.message, true); }
       state.lastBackupAt = Date.now(); save();
-      const data = { app: 'stock-manager', exportedAt: new Date().toISOString(), state, media };
+      const data = { app: 'stock-manager', exportedAt: new Date().toISOString(), state, media, paper: A.paAccts ? A.paAccts() : [] };
       const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = `주식관리백업_${todayStr()}.json`; a.click();
@@ -1342,9 +1345,9 @@ service cloud.firestore {
           const nn = o.media && o.media.notes ? o.media.notes.length : 0, ni = o.media && o.media.images ? o.media.images.length : 0;
           if (!incoming.stocks.length && !confirm('불러올 종목이 없습니다. 그래도 현재 데이터를 비울까요?')) return;
           if (!confirm(`백업 파일: 종목 ${incoming.stocks.length}개, 매매 사유 ${nn}개, 사진 ${ni}장\n현재 이 기기의 데이터를 이 파일로 교체할까요?`)) return;
-          state = incoming; ui.stockId = state.stocks[0] ? state.stocks[0].id : null; ui.selected.clear();
-          if (o.media) await SM.media.importAll(o.media);
-          save(); render(); toast('복원했습니다');
+          A.restoreState(incoming); if (o.media) await SM.media.importAll(o.media);
+          const pr = Array.isArray(o.paper) && A.paRestore ? A.paRestore(o.paper) : { add: 0 }; /* 가상 계좌는 지금 없는 것만 되살림 */
+          render(); toast('복원했습니다' + (pr.add ? ` · 가상 계좌 ${pr.add}개 되살림` : ''));
         } catch (e) { toast('백업 파일을 읽지 못했습니다: ' + e.message, true); }
         el.value = '';
       };

@@ -110,6 +110,15 @@ jobs:
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
           TG_CHAT: ${{ secrets.TG_CHAT }}
         run: node tools/bot.js plan
+      - name: '자동 백업 (내 Firestore 안에 날짜별 복사 · 시크릿 FIREBASE_SA·FB_UID를 만든 경우만)'
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+          FB_UID: ${{ secrets.FB_UID }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+        run: node tools/backup.js
       - name: 처리 상태 기록 (멈춤 감시용 · 성공/실패만, data/health.json)
         if: ${{ !cancelled() }}
         continue-on-error: true

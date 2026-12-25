@@ -104,7 +104,7 @@
         if ((remote.updatedAt || 0) > (S.getState().updatedAt || 0) && remote.updatedAt !== S.lastPushed) applyRemote(remote);
       }, (e) => setStatus('error', '동기화 오류: ' + e.message));
       if (SM.media) SM.media.onLogin(); // 매매 사유(글·사진) 동기화
-      if (SM.app && SM.app.bkOnLogin) SM.app.bkOnLogin(); if (SM.app && SM.app.paOnLogin) SM.app.paOnLogin(); /* 가상 계좌(별도 문서) 합치기 */
+      if (SM.app && SM.app.bkOnLogin) SM.app.bkOnLogin(); if (SM.app && SM.app.paOnLogin) SM.app.paOnLogin(); if (SM.app && SM.app.autoBkOnLogin) SM.app.autoBkOnLogin(); /* 가상 계좌(별도 문서) 합치기 */
     } catch (e) {
       console.error(e);
       setStatus('error', '동기화 오류: ' + (e.message || e) + ' (Firestore 데이터베이스와 보안 규칙을 확인하세요)');
@@ -164,6 +164,10 @@
     if (!S.fb || !S.user) return null;
     try { const snap = await S.fb.fs.getDoc(S.fb.fs.doc(S.fb.db, 'users', S.user.uid, 'app', name)); return snap.exists() ? JSON.parse(snap.data().json || 'null') : null; } catch (e) { return null; }
   }
+  // 자동 백업(users/{uid}/backup): 서버(tools/backup.js)가 만든 것을 읽기만 함. 앱이 쓰는 것은 되돌리기 직전 상태(pre)뿐. 오류는 그대로 던짐(없음과 구분)
+  const bkRef = (name) => { if (!S.fb || !S.user) throw new Error('Firebase 로그인이 필요합니다'); return S.fb.fs.doc(S.fb.db, 'users', S.user.uid, 'backup', name); };
+  async function readBk(name) { const snap = await S.fb.fs.getDoc(bkRef(name)); return snap.exists() ? snap.data().json || '' : null; }
+  async function writePre(part, json) { await S.fb.fs.setDoc(bkRef(part === '' ? 'pre' : 'pre_' + Number(part)), { json, updatedAt: Date.now() }); }
   const readServer = () => readDocJson('server'), readBroker = () => readDocJson('broker');
   // 4단계: 앱이 쓰는 문서는 제어 문서(control) 하나뿐(서버 장부 bot·server·broker 는 읽기만)
   // 가상 계좌 별도 저장: 목록 문서(paper) + 계좌마다 문서 하나(pa_<id>, 문서당 1MB 한도를 계좌별로 씀)
@@ -178,5 +182,5 @@
     if (!S.fb || !S.user) throw new Error('Firebase 로그인이 필요합니다');
     await S.fb.fs.deleteDoc(S.fb.fs.doc(S.fb.db, 'users', S.user.uid, 'app', name));
   }
-  SM.sync = { S, deleteDocJson, init, schedulePush, push, parseConfigText, saveCfg, clearCfg, loadCfg, signInGoogle, emailAuth, signOut, readServer, readBroker, readDocJson, writeDocJson };
+  SM.sync = { S, readBk, writePre, deleteDocJson, init, schedulePush, push, parseConfigText, saveCfg, clearCfg, loadCfg, signInGoogle, emailAuth, signOut, readServer, readBroker, readDocJson, writeDocJson };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
