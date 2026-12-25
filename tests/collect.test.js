@@ -45,7 +45,16 @@ function mockFetch(state) {
       const page = +(url.match(/page=(\d+)/) || [])[1], days = weekdaysBack('2026-11-27', 1500);
       return resp(JSON.stringify(days.slice((page - 1) * 60, page * 60).map((d, i) => ({ localTradedAt: d, closePrice: (2500 - i).toLocaleString('en-US') + '.5', openPrice: '2,500.0', highPrice: '2,600.0', lowPrice: '2,400.0' }))));
     }
+    if (url.includes('stock.naver.com/api/stockSecurity/items/v2/domestic/')) { // 종목 일봉(정규장 종가를 따로 줌). closingPrice 는 일부러 다르게 둠 → 쓰면 시험이 실패
+      if (state.pxFail) return resp('<html>점검중</html>');
+      const page = +(url.match(/index=(\d+)/) || [])[1], days = state.pxDays || weekdaysBack('2026-11-27', 1000);
+      state.pxPages = (state.pxPages || []).concat(page);
+      const items = days.slice(page * 100, page * 100 + 100).map((d, k) => { const i = page * 100 + k; return Object.assign({ tradingDateKst: d, basePrice: String(30000 - (k + 1) * 10), closingPrice: '77777', regularMarketClosingPrice: String(30000 - k * 10), openingPrice: '29900', highPrice: '30500', lowPrice: '29000', tradingVolume: String(1000000 + k) }, (state.pxPatch || {})[d]); });
+      return resp(JSON.stringify({ hasNext: (page + 1) * 100 < days.length, totalCount: String(days.length), items }));
+    }
     if (url.includes('m.stock.naver.com/api/stock/') && url.includes('/price?')) {
+      throw new Error('통합 종가 주소를 쓰면 안 됨: ' + url);
+      /* eslint-disable-next-line */
       if (state.pxFail) return resp('<html>점검중</html>');
       const page = +(url.match(/page=(\d+)/) || [])[1];
       state.pxPages = (state.pxPages || []).concat(page);
@@ -203,12 +212,41 @@ const KEYS = { DATA_GO_KR_KEY: 'pub+key/with=chars', DART_API_KEY: 'dartSecret12
   });
   await t('네이버 시세: 기간만큼 과거로 페이지를 넘겨 받고, 확정 전 오늘 값은 제외', async () => {
     const st = {};
-    const rows = await C.fetchNaverPrices('003490', mockFetch(st), { stopDate: '2026-06-01', delayMs: 0, skipDate: '2026-11-27' });
+    const rows = await C.fetchDailyPrices('003490', mockFetch(st), { stopDate: '2026-06-01', delayMs: 0, skipDate: '2026-11-27' });
     assert(!rows.some((r) => r.d === '2026-11-27')); assert.equal(rows[0].d, '2026-11-26'); assert(rows[rows.length - 1].d <= '2026-06-01');
-    assert.deepEqual(st.pxPages, [1, 2, 3]); // 2026-06-01까지 약 126거래일 → 60개씩 3묶음
-    assert.deepEqual(Object.keys(rows[0]), ['d', 'o', 'h', 'l', 'c', 'v']); assert.equal(rows[0].c, 30000 - 10); assert.equal(rows[0].h, 30500);
-    await assert.rejects(() => C.fetchNaverPrices('003490', mockFetch({ pxFail: true }), { delayMs: 0 }), /읽지 못했습니다/);
+    assert.deepEqual(st.pxPages, [0, 1]); // 2026-06-01까지 약 129거래일 → 100개씩 2묶음
+    assert.deepEqual(Object.keys(rows[0]), ['d', 'o', 'h', 'l', 'c', 'v', 'b']); assert.equal(rows[0].c, 30000 - 10); assert.equal(rows[0].h, 30500);
+    await assert.rejects(() => C.fetchDailyPrices('003490', mockFetch({ pxFail: true }), { delayMs: 0 }), /읽지 못했습니다/);
     assert.equal(C.clampYears(0), 1); assert.equal(C.clampYears(99), 15); assert.equal(C.clampYears('abc', 3), 3); assert.equal(C.clampYears(2.4), 2);
+  });
+  await t('정규장 종가: 통합 종가로 때우지 않음, 예전 통합 값은 다음 수집에서 바로잡힘, 기준가 검산', async () => {
+    const P = { '2026-11-26': { regularMarketClosingPrice: null }, '2026-09-11': { regularMarketClosingPrice: null, closingPrice: '12345' } };
+    const rows = await C.fetchDailyPrices('003490', mockFetch({ pxPatch: P }), { delayMs: 0, stopDate: '2026-09-01' });
+    assert(!rows.some((r) => r.d === '2026-11-26'), '정규장 종가가 없는 날은 비워 둠'); assert(!rows.some((r) => r.c === 77777)); assert.equal(rows.find((r) => r.d === '2026-09-11').c, 12345); // NXT 이전 날짜는 종가가 하나뿐
+    const dir = tmp(), run = (st) => C.run({ env: { COLLECT_FLOW: '0' }, dataDir: dir, fetch: mockFetch(st), today: new Date('2026-11-27T19:00:00Z'), log: () => {}, pageDelayMs: 0 });
+    fs.writeFileSync(path.join(dir, 'watchlist.json'), JSON.stringify({ years: 1, stocks: [{ code: '003490', name: '대한항공' }] })); await run({});
+    const f = path.join(dir, 'prices/003490.csv'), good = fs.readFileSync(f, 'utf8'); fs.writeFileSync(f, good.replace(/(2026-10-15,\d+,\d+,\d+),\d+/, '$1,88888')); assert.notEqual(fs.readFileSync(f, 'utf8'), good);
+    const r = await run({}); assert.equal(fs.readFileSync(f, 'utf8'), good, '두 달 전 통합 종가도 다시 맞춰짐'); assert.equal(r.status.stocks['003490'].prices.basis, 'krx'); assert.deepEqual(r.status.stocks['003490'].prices.chk, []);
+    const mk = (a) => a.map(([d, c, b]) => ({ d, o: c, h: c, l: c, c, v: 1, b }));
+    assert.deepEqual(C.chkRows(mk([['2026-11-24', 100, 99], ['2026-11-25', 135, 100], ['2026-11-26', 120, 110]])), [['2026-11-25', 'lim', 100, 135], ['2026-11-26', 'adj', 135, 110]]);
+  });
+  await t('자료 검산: 값 오류·빠진 날·제한폭·기준가 조정·거래정지 → 매수 신호 제외, 분할로 설명되면 정상', async () => {
+    const V = require('../tools/verify.js'), SM = require('../core.js'); require('../backtest.js'); const cal = weekdaysBack('2026-11-27', 80).reverse();
+    const base = () => cal.map((d) => ({ d, o: 100, h: 110, l: 90, c: 100, v: 1000 })), k = (rows, chk) => { const r = V.checkStock(rows, cal, chk); return r && [r.d, r.k]; }, D = cal[75];
+    assert.equal(k(base()), null);
+    let a = base(); a[75].c = 111; assert.deepEqual(k(a), [D, 'rng']); a = base(); a[40].c = 111; assert.equal(k(a), null, '20거래일보다 오래된 일은 보지 않음');
+    a = base(); a.splice(75, 1); assert.deepEqual(k(a), [D, 'gap']); assert.equal(k(base().slice(70)), null, '새로 상장한 종목은 상장 전 날짜를 빠진 날로 보지 않음');
+    assert.deepEqual(k(base(), [[D, 'lim', 100, 140]]), [D, 'lim']); assert.deepEqual(k(base(), [[D, 'adj', 100, 80]]), [D, 'adj']); assert.equal(k(base(), [[D, 'adj', 100, 98]]), null);
+    a = base().map((r, i) => (i < 75 ? { d: r.d, o: 1000, h: 1100, l: 900, c: 1000, v: 1000 } : Object.assign(r, { v: 10000 }))); assert.equal(k(a, [[D, 'adj', 1000, 100]]), null, '액면분할은 앱이 보정함');
+    a = base(); a[79].v = 0; a[79].o = a[79].h = a[79].l = 0; assert.deepEqual(k(a), [cal[79], 'halt']);
+    const dir = tmp(); for (const x of ['prices', 'uni/prices', 'index']) fs.mkdirSync(path.join(dir, x), { recursive: true });
+    const w = (f, rows) => fs.writeFileSync(path.join(dir, f), C.mergePrices('', rows).text); w('index/KOSPI.csv', base()); w('prices/000001.csv', base()); a = base(); a[75].c = 111; w('uni/prices/000002.csv', a); w('uni/prices/000003.csv', base().slice(0, 78));
+    fs.writeFileSync(path.join(dir, 'watchlist.json'), JSON.stringify({ stocks: [{ code: '000001', name: '가' }] })); fs.writeFileSync(path.join(dir, 'uni/status.json'), JSON.stringify({ stocks: { '000002': { name: '나' }, '000003': { name: '다' } } }));
+    const r = V.verify(dir); assert.deepEqual([r.date, r.n, Object.keys(r.hold), r.late], ['2026-11-27', 3, ['000002'], [['000003', '다', cal[77]]]]);
+    // 신호: 이상이 있던 날부터 매수만 멈추고, 그 전날·다른 종목은 그대로
+    const data = { d: cal, o: cal.map(() => 100), h: cal.map(() => 110), l: cal.map(() => 90), c: cal.map(() => 100), v: cal.map(() => 1000) }, cfg = { qty: 1, entries: { items: [{ type: 'always' }], ops: [] }, exits: { items: [{ type: 'hold', n: 1 }], ops: [] } };
+    const type = Object.keys(SM.COND_DEFS).find((t) => /ma|sma/i.test(t)); void type; const e = SM.EXAMPLES.map((x) => x.mk()).find((c) => { try { return cal.some((_, i) => SM.entrySignalsAt(data, c, i).length); } catch (x) { return false; } });
+    if (e) { const on = cal.map((_, i) => i).filter((i) => SM.entrySignalsAt(data, e, i).length), i0 = on[on.length - 1]; SM.hold = { X: { d: cal[i0] } }; SM.withEarn(data, 'X'); assert.equal(SM.entrySignalsAt(data, e, i0).length, 0); assert.equal(SM.entryStatusAt(data, e, i0, SM.DEFAULT_SETTINGS()), null); if (on.length > 1) assert(SM.entrySignalsAt(data, e, on[0]).length); SM.withEarn(data, 'Y'); assert(SM.entrySignalsAt(data, e, i0).length); SM.hold = null; } else assert.fail('시험용 전략 없음');
   });
   await t('네이버 시세 수집: 기간 설정·이어받기·기간 늘리기·종목별 기간·키가 있으면 공공데이터 우선', async () => {
     const dir = tmp(), env = { COLLECT_FLOW: '0' }, today = new Date('2026-11-27T19:00:00Z'); // 앱은 today 를 한국시간으로 취급: 19시 → 오늘 값 포함
@@ -220,10 +258,10 @@ const KEYS = { DATA_GO_KR_KEY: 'pub+key/with=chars', DART_API_KEY: 'dartSecret12
     assert.equal(a[a.length - 1][0], '2026-11-27'); assert(a[0][0] >= '2025-11-27' && a[0][0] <= '2025-12-05', a[0][0]); // 1년
     assert(b[0][0] >= '2024-11-27' && b[0][0] <= '2024-12-05', b[0][0]); assert(b.length > a.length * 1.8); // 종목별 2년
     assert.equal(r.status.stocks['003490'].prices.source, 'naver'); assert.equal(r.status.stocks['003490'].prices.years, 1); assert.equal(r.status.stocks['005930'].prices.years, 2);
-    assert.deepEqual(a[a.length - 1].slice(1), ['29900', '30500', '29500', '30000', '1000000']); // 시가, 고가, 저가, 종가, 거래량
+    assert.deepEqual(a[a.length - 1].slice(1), ['29900', '30500', '29000', '30000', '1000000']); // 시가, 고가, 저가, 종가, 거래량
     // 이어받기: 기간이 이미 채워져 있으면 최근 1주일만(첫 묶음 1번)
     const st2 = {}; await C.run({ env, dataDir: dir, fetch: mockFetch(st2), today: new Date('2026-11-28T19:00:00Z'), log: () => {}, pageDelayMs: 0 });
-    assert.deepEqual(st2.pxPages, [1, 1]); // 두 종목 각각 1묶음
+    assert.deepEqual(st2.pxPages, [0, 0]); // 두 종목 각각 1묶음
     // 기간 늘리기: 1년 → 3년이면 더 과거를 채움
     fs.writeFileSync(path.join(dir, 'watchlist.json'), JSON.stringify({ years: 3, stocks: [{ code: '003490', name: '대한항공' }] }));
     await C.run({ env, dataDir: dir, fetch: mockFetch({}), today, log: () => {}, pageDelayMs: 0 });
@@ -238,7 +276,7 @@ const KEYS = { DATA_GO_KR_KEY: 'pub+key/with=chars', DART_API_KEY: 'dartSecret12
     const c = fs.readFileSync(path.join(dir2, 'prices', '003490.csv'), 'utf8').trim().split('\n'); assert.equal(c[c.length - 1].slice(0, 10), '2026-11-26');
     // 공공데이터 키가 있으면 네이버 시세는 쓰지 않음
     const f3 = mockFetch({}); await C.run({ env: Object.assign({}, KEYS, { COLLECT_FLOW: '0' }), dataDir: dir2, fetch: f3, today, log: () => {}, pageDelayMs: 0 });
-    assert(!f3.calls.some((u) => u.includes('/price?') && !u.includes('/api/index/')), '키가 있는데 네이버 시세 사용'); assert(f3.calls.some((u) => u.includes('apis.data.go.kr')));
+    assert(!f3.calls.some((u) => u.includes('/daily-prices/')), '키가 있는데 네이버 시세 사용'); assert(f3.calls.some((u) => u.includes('apis.data.go.kr')));
     // 형식이 바뀌어 읽지 못하면 시세만 실패, 기존 파일 유지
     const keep = fs.readFileSync(path.join(dir2, 'prices', '003490.csv'), 'utf8');
     const r4 = await C.run({ env, dataDir: dir2, fetch: mockFetch({ pxFail: true }), today, log: () => {}, pageDelayMs: 0 });

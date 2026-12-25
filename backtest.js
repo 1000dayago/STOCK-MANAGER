@@ -484,7 +484,9 @@
     return out;
   };
   // 영업이익 증가율 표(data/earn.json → SM.earn, tools/earn.js)를 종목 자료에 붙임. 표에 없는 종목은 그대로 둠
-  function withEarn(data, code) { const e = SM.earn && SM.earn[code]; if (data && e) data.earn = e; return data; }
+  function withEarn(data, code) { const e = SM.earn && SM.earn[code]; if (data && e) data.earn = e; const h = SM.hold && SM.hold[code]; if (data) { if (h) data.hold = h; else delete data.hold; } return data; }
+  /* 자료 검산(tools/verify.js)에서 걸린 종목: 이상이 있던 날부터는 새 매수 신호를 내지 않음(매도·과거 시뮬레이션은 그대로) */
+  const heldAt = (data, idx) => !!(data.hold && data.d && data.d[idx] >= data.hold.d);
   /* 시장 조건 때문에 새로 살 수 없는 날인지: 매수식에서 지수 조건(이동평균·고점 대비 하락)만 실제 값, 나머지는 모두 참으로 보고도 거짓이면 막힘
      null = 지수 조건 없음(또는 지수 자료 없음). shut = 막은 조건(지수·이동평균마다 하나) [{idx, n, dir, type, last, line, need: 넘기까지 필요한 지수 등락 %}] */
   function marketGate(cfg, date) {
@@ -726,7 +728,7 @@
   const truncData = (data, m) => { const n = data.c.length, o = {}; for (const k of Object.keys(data)) o[k] = Array.isArray(data[k]) && data[k].length === n ? data[k].slice(0, m) : data[k]; return o; };
   // 날짜별 매수 신호: idx일 기준으로 각 매수 규칙의 조건식이 참인지(보유 상태에 따르는 분할매수 조건은 제외하고 평가)
   function entrySignalsAt(data, cfg, idx) {
-    const n = data && data.c ? data.c.length : 0; if (!n || !(idx >= 0 && idx < n)) return [];
+    const n = data && data.c ? data.c.length : 0; if (!n || !(idx >= 0 && idx < n) || heldAt(data, idx)) return [];
     const ctx = {}, base = { qty: num(cfg.qty, 1) };
     const rules = [Object.assign({ expr: exprOf(cfg.entries) }, base)].concat((Array.isArray(cfg.rules) ? cfg.rules : []).map((r) => ({ expr: exprOf(r), qty: num(r.qty, base.qty) })));
     const out = [];
@@ -848,7 +850,7 @@
   // 날짜별 신호의 ‘실제 매수 가능’ 판정: 그 날짜까지 전략을 돌려 보유 순번·한도(최대 횟수·간격·투입금·쉬는 날)를 반영.
   // 반환: null(신호 없음·오류) 또는 {held, filled(돌파가 당일 체결), sellAll, rest, rules:[{k, qty, trig, why:[막힌 이유]}]}
   function entryStatusAt(data, cfg, idx, settings) {
-    if (!data || !data.c || !(idx >= 0 && idx < data.c.length)) return null;
+    if (!data || !data.c || !(idx >= 0 && idx < data.c.length) || heldAt(data, idx)) return null;
     const d2 = idx < data.c.length - 1 ? truncData(data, idx + 1) : data, c = JSON.parse(JSON.stringify(cfg)); c.from = ''; c.to = '';
     const r = runBacktest(d2, c, settings); if (r.error || !r.lastSignal) return null;
     const ls = r.lastSignal; return { held: ls.held, filled: r.buys.some((b) => b.i === idx), sellAll: ls.sellAll, rest: ls.rest, invested: ls.invested, maxInvest: ls.maxInvest, rules: ls.rules };

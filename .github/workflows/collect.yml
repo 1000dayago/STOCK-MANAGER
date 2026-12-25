@@ -64,6 +64,10 @@ jobs:
         if: ${{ !cancelled() }}
         continue-on-error: true
         run: node tools/earn.js
+      - name: 자료 검산 (이상한 종목은 매수 신호에서 제외, data/verify.json)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: node tools/verify.js
       - name: 변경 사항 저장
         if: always()
         run: |

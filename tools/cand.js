@@ -60,7 +60,7 @@ module.exports = { computeCand, candOf, loadData };
 if (require.main === module) {
   const root = path.resolve(process.argv[2] || path.join(__dirname, '..')), dir = path.join(root, 'data'), t0 = Date.now();
   for (const sym of ['KOSPI', 'KOSDAQ']) { const f = path.join(dir, 'index', sym + '.csv'); if (!fs.existsSync(f)) continue; const t = SM.splitTable(fs.readFileSync(f, 'utf8')); if (t.error) continue; const r = SM.buildDataset(t, SM.analyzeTable(t).cols, { unit: 'shares', useAdj: false }); if (!r.error) SM.market[sym] = { d: r.data.d, c: r.data.c }; }
-  require('./earn.js').loadInto(SM, dir);
+  require('./earn.js').loadInto(SM, dir); require('./verify.js').loadInto(SM, dir);
   let st = {}; try { st = JSON.parse(fs.readFileSync(path.join(dir, 'uni/status.json'), 'utf8')).stocks || {}; } catch (e) { console.log('넓은 종목 수집 결과(data/uni/status.json)가 없습니다'); }
   const wl = new Set(((JSON.parse(fs.readFileSync(path.join(dir, 'watchlist.json'), 'utf8')) || {}).stocks || []).map((s) => String(s.code)));
   const stocks = [], loadOne = (code, name, pf, ff) => { const data = loadData(fs.readFileSync(pf, 'utf8'), fs.existsSync(ff) ? fs.readFileSync(ff, 'utf8') : ''); if (data && data.c.length > 60) stocks.push({ code, name, data: SM.withEarn(data, code), own: wl.has(code) }); };

@@ -27,6 +27,8 @@ function messageOf(plan, paper, opt) {
     for (const p of paper) L.push(`• ${esc(p.name)}${p.wide ? ' (넓은 종목)' : ''}: ${pct(p.sum.ret)} · 보유 ${p.sum.pos.length} · 내일 주문 ${p.sum.pend.length}`);
   }
   if (plan.stale && plan.stale.length) L.push('', `⚠️ 보유 종목 ${plan.stale.length}개는 이날 시세가 없어 계산하지 못했습니다.`);
+  const ck = opt.check, H = ck && ck.hold ? Object.values(ck.hold) : [];
+  if (ck && ck.date) { if (ck.date < plan.date) L.push('', '⚠️ 자료 검산이 이날 것까지 되지 않았습니다.'); else if (H.length) L.push('', `🔎 자료 검산: ${H.length}종목은 자료 이상·거래정지로 매수 신호에서 뺐습니다(${esc(H.slice(0, 5).map((x) => x.n).join(', '))}${H.length > 5 ? ' 외' : ''}).`); else L.push('', `🔎 자료 검산: ${ck.n}종목 이상 없음`); }
   L.push('', '체결은 다음 거래일 시가 기준입니다. 주문은 직접 확인 후 넣으세요.', `<a href="${APP_URL}">앱 열기</a>`);
   let t = L.join('\n'); if (t.length > 4000) t = t.slice(0, 3990) + '\n…';
   return t;
@@ -65,7 +67,7 @@ function loadUniverse(root) {
     const f = path.join(root, 'data/index', sym + '.csv'); if (!fs.existsSync(f)) continue;
     const t = SM.splitTable(fs.readFileSync(f, 'utf8')); if (t.error) continue; const r = SM.buildDataset(t, SM.analyzeTable(t).cols, { unit: 'shares', useAdj: false }); if (!r.error) SM.market[sym] = { d: r.data.d, c: r.data.c };
   }
-  const wl = JSON.parse(fs.readFileSync(path.join(root, 'data/watchlist.json'), 'utf8')).stocks || [], univ = new Map(), names = new Map(); require('./earn.js').loadInto(SM, path.join(root, 'data'));
+  const wl = JSON.parse(fs.readFileSync(path.join(root, 'data/watchlist.json'), 'utf8')).stocks || [], univ = new Map(), names = new Map(); require('./earn.js').loadInto(SM, path.join(root, 'data')); SM.check = require('./verify.js').loadInto(SM, path.join(root, 'data')); // 검산 결과: 걸린 종목은 새 매수 신호·가상 매수에서 빠짐
   for (const w of wl) {
     const f = path.join(root, 'data/prices', w.code + '.csv'); if (!fs.existsSync(f)) continue;
     try { const t = SM.splitTable(withFlow(fs.readFileSync(f, 'utf8'), path.join(root, 'data/flow', w.code + '.csv'))); if (t.error) continue; const r = SM.buildDataset(t, SM.analyzeTable(t).cols, { unit: 'shares', useAdj: false }); if (r.error || r.data.c.length < 2) continue; univ.set(w.code, SM.withEarn(r.data, w.code)); names.set(w.code, w.name); } catch (e) { /* 건너뜀 */ }
@@ -114,7 +116,7 @@ function runOnce(state, prev, univ, names, opt) {
   }
   const sentBefore = prev.sent && prev.sent.date >= plan.date && prev.sent.ok; /* 이미 더 나중 날짜를 알렸으면 지난 날짜를 다시 보내지 않음 */
   const doSend = !!plan.date && (!sentBefore || !!opt.force);
-  const text = messageOf(plan, sums);
+  const text = messageOf(plan, sums, { check: SM.check });
   const doc = { v: 1, runAt: new Date().toISOString(), date: plan.date, sells: plan.sells, buys: plan.buys, stale: plan.stale, paper, sent: prev.sent || null, status: 'ok', msg: '' };
   return { plan, doc, text, doSend, paOut };
 }

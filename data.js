@@ -82,7 +82,7 @@
       try {
         const q = `codes=${ch.join(',')}${i === 0 ? '&idx=KOSPI,KOSDAQ' : ''}&n=10`;
         const r = await f(`${String(base).replace(/\/+$/, '')}/bars?${q}`, { cache: 'no-store' }); if (!r.ok) return;
-        const j = await r.json(); for (const b of (j && j.bars) || []) if (b && b.code) out[b.code] = b;
+        const j = await r.json(); for (const b of (j && j.bars) || []) if (b && b.code) out[b.code] = b; if (j && ch.length) D.barsBasis = j.basis === 'krx' ? 'krx' : 'all'; /* 예전 Worker(v4 이하)는 통합 종가를 줌 → 자료 현황에 알림 */
       } catch (e) { /* 이 묶음은 건너뜀 */ }
     }));
     return out;
@@ -127,6 +127,7 @@
   D.uniFinOld = (c, force) => memo('ufinh' + c, () => get(`data/uni/finh/${c}.json`), force); // 과거 실적(2016년~), 없을 수 있음
   D.joinQuarters = (old, cur) => { const m = new Map(); for (const q of [].concat(old || [], cur || [])) if (q && q.ym) m.set(q.ym, q); return [...m.values()].sort((a, b) => (a.ym < b.ym ? -1 : 1)); }; // 같은 분기는 최근에 받은 쪽
   D.uniFlowCsv = (c, force) => memo('ufl' + c, () => get(`data/uni/flow/${c}.csv`, true), force);
+  D.verify = (force) => memo('verify', () => get('data/verify.json'), force); // 자료 검산 결과(tools/verify.js): 이상이 있어 매수 신호에서 빼는 종목
   D.earn = (force) => memo('earn', () => get('data/earn.json'), force); // 종목별 [공시일, 영업이익 증가율](tools/earn.js) — ‘영업이익 증가율’ 조건용
   D.cand = (force) => memo('cand', () => get('data/cand.json'), force);
   D.scorecard = (force) => memo('scorecard', () => get('data/scorecard-summary.json'), force); // 신호 성적표 요약(매일 GitHub Actions가 갱신)

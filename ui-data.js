@@ -162,7 +162,7 @@
   A.cnView = (code) => { const c = A.cn; return { on: !!c.busy && (!c.codes || (code != null && c.codes.includes(String(code).toUpperCase()))), short: '수집 중…' }; };
   A.cnPaint = () => { const c = A.cn; document.querySelectorAll('button.upd[data-act=collectStock], button.cnmain').forEach((b) => { const code = b.dataset.code, mine = !!c.busy && (!c.codes ? b.classList.contains('cnmain') : (code != null && c.codes.includes(String(code).toUpperCase()))); if (mine) { b.textContent = '수집 중…'; b.setAttribute('aria-busy', 'true'); } else { b.removeAttribute('aria-busy'); if (b.dataset.label) b.textContent = b.dataset.label; } }); };
   A.cnPollMs = 15000; // 진행 확인 간격(테스트에서 줄임)
-  const WORKER_V = 4; /* tools/quote-worker.mjs 의 WORKER_V 와 같게 */
+  const WORKER_V = 5; /* tools/quote-worker.mjs 의 WORKER_V 와 같게 */
   const cnBase = () => String(A.getState().settings.quoteUrl || '').trim().replace(/\/+$/, '');
   async function cnJson(url, init) {
     let r; try { r = await fetch(url, Object.assign({ cache: 'no-store' }, init || {})); } catch (e) { throw new Error('시세 서버에 연결하지 못했습니다'); }

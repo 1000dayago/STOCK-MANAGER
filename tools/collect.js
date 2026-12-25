@@ -114,7 +114,7 @@ const MAX_YEARS = 15;
 const isYmd = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && Number.isFinite(Date.parse(v));
 const addDays = (d, n) => ymd(new Date(Date.parse(d) + n * 86400000));
 const clampYears = (v, def = 3) => { const x = Math.round(Number(v)); return Number.isFinite(x) ? Math.min(MAX_YEARS, Math.max(1, x)) : def; };
-// 최신 → 과거 순으로 60거래일씩 페이지를 넘기며 stopDate(포함)까지 받습니다.
+// 최신 → 과거 순으로 60거래일씩 페이지를 넘기며 stopDate(포함)까지 받습니다. 지금은 시장 지수에만 씁니다(종목은 아래 fetchDailyPrices).
 async function fetchNaverPrices(code, fetchFn, opt = {}) {
   const stopDate = opt.stopDate || '0000-00-00', endDate = opt.endDate || null, maxPages = opt.maxPages || 80, delay = opt.delayMs == null ? 250 : opt.delayMs;
   const out = [];
@@ -139,6 +139,43 @@ async function fetchNaverPrices(code, fetchFn, opt = {}) {
     if (page < maxPages && delay) await sleep(delay);
   }
   if (!out.length) throw new Error('받은 시세가 없습니다 (종목코드를 확인하세요)');
+  return out;
+}
+
+/* 종목 일봉: 한국거래소 정규장 기준.
+   2026-09-14부터 위 주소(m.stock …/price)의 종목 종가가 한국거래소+대체거래소(NXT) 통합 값(저녁 8시까지의 애프터마켓 종가)으로 바뀌었습니다.
+   정규장 종가(regularMarketClosingPrice)를 따로 주는 주소에서 받고, 그 값이 없으면 통합 종가로 때우지 않고 그날을 비워 둡니다(NXT가 쓰이기 전 날짜만 예외).
+   한 묶음이 100거래일이라, 매일 받을 때마다 최근 100일이 정규장 값으로 다시 맞춰집니다. b = 그날 기준가(보통 전날 정규장 종가, 권리락·분할이면 조정된 값) */
+const NAVER_DAILY = 'https://stock.naver.com/api/stockSecurity/items/v2/domestic', DAILY_SIZE = 100, NXT_FROM = '2026-09-14';
+async function fetchDailyPrices(code, fetchFn, opt = {}) {
+  const stopDate = opt.stopDate || '0000-00-00', endDate = opt.endDate || null, maxPages = opt.maxPages || 60, delay = opt.delayMs == null ? 250 : opt.delayMs, out = [];
+  for (let page = 0; page < maxPages; page++) {
+    const { status, text } = await getText(fetchFn, `${NAVER_DAILY}/${code}/daily-prices/paged?size=${DAILY_SIZE}&index=${page}`, { headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' } });
+    if (status !== 200) throw new Error(`시세 응답 HTTP ${status}${page ? ` (${page + 1}번째 묶음)` : ''}`);
+    let j; try { j = JSON.parse(text); } catch (e) { throw new Error('시세 응답을 읽지 못했습니다 (주소나 형식이 바뀌었을 수 있습니다)'); }
+    if (!j || !Array.isArray(j.items)) throw new Error('시세 응답 형식이 예상과 다릅니다');
+    let oldest = null;
+    for (const x of j.items) {
+      const d = String((x && x.tradingDateKst) || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue; oldest = d;
+      if ((opt.skipDate && d === opt.skipDate) || (endDate && d > endDate)) continue;
+      const c = num(x.regularMarketClosingPrice) || (d < NXT_FROM ? num(x.closingPrice) : null); if (!(c > 0)) continue;
+      const o = num(x.openingPrice), h = num(x.highPrice), l = num(x.lowPrice), v = num(x.tradingVolume);
+      out.push({ d, o: o == null ? c : o, h: h == null ? c : h, l: l == null ? c : l, c, v: v == null ? 0 : v, b: num(x.basePrice) });
+    }
+    if (!j.hasNext || !oldest || oldest <= stopDate) break;
+    if (delay) await sleep(delay);
+  }
+  if (!out.length) throw new Error('받은 시세가 없습니다 (종목코드를 확인하세요)');
+  return out;
+}
+// 기준가로 보는 검산(tools/verify.js 가 씀): 최근 40일에서 기준가 대비 ±30%를 넘은 종가(lim), 기준가가 전날 종가와 다른 날(adj)
+function chkRows(rows) {
+  const L = rows.slice().sort((a, b) => (a.d < b.d ? -1 : 1)), out = [];
+  for (let i = Math.max(1, L.length - 40); i < L.length; i++) {
+    const r = L[i], p = L[i - 1]; if (!(r.b > 0)) continue;
+    if (Math.abs(r.c / r.b - 1) > 0.305) out.push([r.d, 'lim', r.b, r.c]);
+    if (p.c > 0 && r.b !== p.c) out.push([r.d, 'adj', p.c, r.b]);
+  }
   return out;
 }
 
@@ -489,16 +526,16 @@ async function run(opt = {}) {
       const f = path.join(dir, 'prices', `${s.code}.csv`);
       let old = ''; try { old = fs.readFileSync(f, 'utf8'); } catch (e) { /* 없음 */ }
       const oldRows = parseCsvRows(old), pl = plan(oldRows);
-      let m;
+      let m, chk = (((prevStatus.stocks || {})[s.code] || {}).prices || {}).chk || [];
       if (pl.skip) m = { rows: oldRows.filter(inRange) };
       else {
-        const rows = (await fetchNaverPrices(s.code, fetchFn, { stopDate: pl.stopDate, endDate: endEff, skipDate, delayMs: opt.pageDelayMs })).filter(inRange);
+        const got = await fetchDailyPrices(s.code, fetchFn, { stopDate: pl.stopDate, endDate: endEff, skipDate, delayMs: opt.pageDelayMs }), rows = got.filter(inRange); chk = chkRows(got);
         m = mergePrices(old, rows);
         if (writeIfChanged(f, m.text)) changed++;
       }
       if (!m.rows.length) throw new Error('받은 시세가 없습니다');
       const rr = m.rows.filter(inRange);
-      return { source: 'naver', years, range: label, from: m.rows[0].d, last: m.rows[m.rows.length - 1].d, close: m.rows[m.rows.length - 1].c, count: m.rows.length, msg: `(네이버, ${label}, ${m.rows.length}일, ${m.rows[0].d} ~ ${m.rows[m.rows.length - 1].d}${pl.skip ? ', 이미 수집됨' : ''})`, inRange: rr.length };
+      return { source: 'naver', years, range: label, from: m.rows[0].d, last: m.rows[m.rows.length - 1].d, close: m.rows[m.rows.length - 1].c, count: m.rows.length, msg: `(네이버, ${label}, ${m.rows.length}일, ${m.rows[0].d} ~ ${m.rows[m.rows.length - 1].d}${pl.skip ? ', 이미 수집됨' : ''})`, inRange: rr.length, basis: 'krx', chk };
     });
     else await step(s.code, 'prices', !!keys.prices, env.COLLECT_PRICE_NAVER === '0' ? '시세 수집을 껐습니다(COLLECT_PRICE_NAVER=0)' : '', async () => {
       const f = path.join(dir, 'prices', `${s.code}.csv`);
@@ -600,4 +637,4 @@ async function run(opt = {}) {
 if (require.main === module) {
   run().then((r) => { if (r.attempts > 0 && r.failures === r.attempts) process.exitCode = 2; }).catch((e) => { console.error('수집 중 예기치 않은 오류:', e.message); process.exitCode = 1; });
 }
-module.exports = { loadCorpMap, fetchFilings, fnv, recentPart, buildRecent, RECENT_N, classifyEvent, buildEvents, fetchEventList, buildQuarters, filingDates, parseFilingName, parseFinancials, run, isYmd, fetchNaverPrices, clampYears, fetchFlow, mergeFlowRows, parseFlowCsv, fetchPrices, mergePrices, parseCsvRows, fetchNews, cleanText, unzipFirst, parseCorpXml, fetchDisclosures, fetchFinancials, parseFinancials, readWatchlist, encKey, makeMask, mergeList, apiErrorFromText };
+module.exports = { fetchDailyPrices, chkRows, NXT_FROM, loadCorpMap, fetchFilings, fnv, recentPart, buildRecent, RECENT_N, classifyEvent, buildEvents, fetchEventList, buildQuarters, filingDates, parseFilingName, parseFinancials, run, isYmd, fetchNaverPrices, clampYears, fetchFlow, mergeFlowRows, parseFlowCsv, fetchPrices, mergePrices, parseCsvRows, fetchNews, cleanText, unzipFirst, parseCorpXml, fetchDisclosures, fetchFinancials, parseFinancials, readWatchlist, encKey, makeMask, mergeList, apiErrorFromText };

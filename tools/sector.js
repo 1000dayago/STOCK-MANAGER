@@ -71,7 +71,7 @@ async function run(opt = {}) {
         const own = path.join(sdir, 'px', m.code + '.csv');
         if (!text) { // 수집에 없는 종목만 직접 받음(처음엔 몇 년치, 다음부터는 최근분만)
           const old = readText(own), oldRows = C.parseCsvRows(old), last = oldRows.length ? oldRows[oldRows.length - 1].d : null;
-          try { const rows = (await C.fetchNaverPrices(m.code, fetchFn, { stopDate: last || start, delayMs: delay, skipDate: todayOpen })).filter((r) => r.d >= start); text = C.mergePrices(old, rows).text; writeIfChanged(own, text); }
+          try { const rows = (await C.fetchDailyPrices(m.code, fetchFn, { stopDate: last || start, delayMs: delay, skipDate: todayOpen })).filter((r) => r.d >= start); text = C.mergePrices(old, rows).text; writeIfChanged(own, text); }
           catch (e) { text = old; log(`  ${name}: ${m.name} 시세 실패 ${e.message}`); }
         }
         const rows = C.parseCsvRows(text).filter((r) => r.d >= start && r.c > 0 && r.d !== todayOpen);

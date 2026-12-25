@@ -12,7 +12,7 @@ function computeSignals(stocks, opt = {}) {
   const hits = []; let date = '';
   for (const s of stocks) {
     let data;
-    try { const t = SM.splitTable(s.csv); if (t.error) continue; const an = SM.analyzeTable(t); const r = SM.buildDataset(t, an.cols, { unit: 'shares', useAdj: false }); if (r.error) continue; data = r.data; } catch (e) { continue; }
+    try { const t = SM.splitTable(s.csv); if (t.error) continue; const an = SM.analyzeTable(t); const r = SM.buildDataset(t, an.cols, { unit: 'shares', useAdj: false }); if (r.error) continue; data = SM.withEarn(r.data, s.code); } catch (e) { continue; }
     const idx = data.c.length - 1; if (idx < 1) continue;
     if (data.d[idx] > date) date = data.d[idx];
     const names = []; let qty = 0;
@@ -48,6 +48,7 @@ if (require.main === module) {
     const f = path.join(root, 'data/index', sym + '.csv'); if (!fs.existsSync(f)) continue;
     const t = SM.splitTable(fs.readFileSync(f, 'utf8')); if (t.error) continue; const r = SM.buildDataset(t, SM.analyzeTable(t).cols, { unit: 'shares', useAdj: false }); if (!r.error) SM.market[sym] = { d: r.data.d, c: r.data.c };
   }
+  require('./verify.js').loadInto(SM, path.join(root, 'data')); // 검산에서 걸린 종목은 매수 신호에서 뺌
   const stocks = [];
   for (const w of wl) { const f = path.join(root, 'data/prices', w.code + '.csv'); if (fs.existsSync(f)) stocks.push({ code: w.code, name: w.name, csv: withFlow(fs.readFileSync(f, 'utf8'), path.join(root, 'data/flow', w.code + '.csv')) }); }
   let prevDate = ''; try { prevDate = JSON.parse(fs.readFileSync(path.join(root, 'data/signals.json'), 'utf8')).date || ''; } catch (e) { /* 처음 */ }

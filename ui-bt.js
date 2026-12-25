@@ -122,7 +122,7 @@
   // 영업이익 증가율 표(전략 조건 opGrow용). 못 읽으면 그 조건을 쓰는 전략만 쉼
   A.btEarnLoad = (force) => {
     if (A.btEarnLoad.p && !(force && !SM.earn)) return A.btEarnLoad.p;
-    return (A.btEarnLoad.p = SM.data.earn(!!force).then((j) => { SM.earn = (j && j.stocks) || SM.earn || null; }).catch(() => { A.btEarnLoad.p = null; }));
+    return (A.btEarnLoad.p = Promise.all([SM.data.earn(!!force), SM.data.verify(!!force).catch(() => null)]).then(([j, v]) => { SM.earn = (j && j.stocks) || SM.earn || null; SM.check = v || SM.check || null; SM.hold = (SM.check && SM.check.hold) || null; }).catch(() => { A.btEarnLoad.p = null; }));
   };
   A.changeHandlers.btStratSort = (el) => { bt.stratSort = el.value; A.render(); };
   A.btRepoList = () => repo.list.slice();
@@ -276,6 +276,16 @@
   const kstOf = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? new Date(t + 9 * 3600000).toISOString() : ''; }, md = (d) => (d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : '-');
   const flowStratN = () => { const my = A.myStrats(), mine = A.candScope() === 'mine' && my.ids.size; return strategies().filter((q) => okStrat(q) && (mine ? my.ids.has(q.id) : !isHidden(q)) && SM.needsFlow(q.cfg)).length; };
   let dsOpen = false;
+  /* 자료 검산(data/verify.json): 이상이 있는 종목은 새 매수 신호에서 빠져 있음. 저녁 수집 전에 시세 서버가 준 오늘 종가가 예전 방식(통합)이면 따로 알림 */
+  const HOLD_TXT = { rng: '값 오류', lim: '제한폭 초과', adj: '기준가 조정', gap: '빠진 날', halt: '거래정지' };
+  const chkRow = (row, px) => {
+    const k = SM.check; let h = ''; if (k && k.date) {
+      const H = Object.values(k.hold || {}), t = H.length ? `${H.length}종목 매수 신호 제외` : '이상 없음';
+      h = row('자료 검산', t, k.date >= px, `${k.n}종목 · ${md(k.date)} 기준`) + (H.length || (k.late || []).length ? `<p class="dsnote chkn">${H.slice(0, 12).map((x) => `${esc(x.n)}(${HOLD_TXT[x.k] || '이상'})`).join(' · ')}${H.length > 12 ? ` 외 ${H.length - 12}` : ''}${(k.late || []).length ? `${H.length ? '<br>' : ''}날짜가 뒤처진 종목: ${k.late.slice(0, 6).map((x) => `${esc(x[1])} ${md(x[2])}`).join(' · ')}${k.late.length > 6 ? ` 외 ${k.late.length - 6}` : ''}` : ''}</p>` : '');
+    }
+    if (SM.data.barsBasis === 'all' && SM.data.stats.bars && k && px > k.date) h += '<p class="dsnote chkn">오늘 종가는 장 마감 뒤 거래까지 섞인 임시 값입니다. 저녁 수집 뒤 정규장 종가로 바뀝니다(설정 › 자료에서 Worker 코드를 새로 붙여 넣으면 바로 정규장 종가).</p>';
+    return h;
+  };
   A.dataStatHtml = () => {
     const { univ, at, upd, s } = dsOf(); if (s.state === 'none') return '';
     const today = kstOf(new Date().toISOString()).slice(0, 10), tried = s.px === today && Date.parse(at) >= Date.parse(today + 'T20:40:00+09:00'), when = s.px === today ? (tried ? '아직 안 올라옴' : '밤 9시쯤 들어옴') : '못 받음', nF = s.state === 'flow' ? flowStratN() : 0;
@@ -289,13 +299,14 @@
       ${row('외국인·기관 수급', s.flow ? md(s.flow) : '없음', s.flow >= s.px, s.flow >= s.px ? '' : when)}
       ${mD ? row('코스피·코스닥 지수', md(mD), mD >= s.px, '') : ''}
       ${cD ? row('넓은 종목 후보', md(cD), cD >= s.px, cD < s.px ? '저녁 수집 뒤 계산' : '') : ''}
+      ${chkRow(row, s.px)}
       ${row('가상 계좌·텔레그램 확정', fix ? md(fix) : '-', fix >= s.px, fix < s.px ? '수급까지 들어온 뒤 확정' : '')}
       ${row('공시·뉴스·실적', upd ? `${md(kstOf(upd))} ${kstOf(upd).slice(11, 16)}` : '-', !!upd, '마지막 수집')}
       <div class="btns"><button type="button" class="btn sm" data-act="dsReload" ${todo.busy ? 'disabled' : ''}>새 자료 읽기</button></div></details>`;
   };
   A.handlers.dsToggle = (el, ev) => { if (ev && ev.preventDefault) ev.preventDefault(); dsOpen = !dsOpen; document.querySelectorAll('details.dstat').forEach((d) => { d.open = dsOpen; }); };
   A.handlers.dsReload = async () => { /* 앱을 켜 둔 채 저녁 수집이 끝난 경우: 저장해 둔 표를 버리고 다시 읽어 신호까지 새로 계산 */
-    if (todo.busy) return; toast('새 자료를 읽는 중…'); SM.data.clear(); repo.cache = {}; repo.initP = null; A.btMarketLoad.p = null;
+    if (todo.busy) return; toast('새 자료를 읽는 중…'); SM.data.clear(); repo.cache = {}; repo.initP = null; A.btMarketLoad.p = null; A.btEarnLoad.p = null;
     if (A.collectInit) await A.collectInit(true); await A.btRepoInit(true); await A.btMarketLoad(); await A.fillTodo(true);
     const s = dsOf().s; toast(s.px ? `시세 ${md(s.px)} · 수급 ${s.flow ? md(s.flow) : '없음'}까지 읽었습니다` : '자료를 읽지 못했습니다', !s.px);
   };

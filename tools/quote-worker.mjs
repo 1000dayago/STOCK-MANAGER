@@ -27,7 +27,7 @@
  *   GitHub 예약 실행은 몇 시간씩 밀릴 수 있어 시각이 중요한 일은 여기서 시작합니다.
  * 주의: 네이버 모바일 증권의 비공식 주소를 씁니다. 주소·형식이 바뀌면 동작하지 않을 수 있고, 투자 판단·주문의 근거로 쓰기 전에 증권사 화면으로 확인하세요.
  */
-const SRC = 'https://m.stock.naver.com/api/stock/';
+const SRC = 'https://m.stock.naver.com/api/stock/', DAILY = 'https://stock.naver.com/api/stockSecurity/items/v2/domestic/';
 const toNum = (v) => { const t = String(v == null ? '' : v).replace(/,/g, '').trim(); if (!t) return null; const n = Number(t); return Number.isFinite(n) ? n : null; };
 
 // 네이버 모바일 증권 /basic 응답 한 건 → 앱이 쓰는 모양. 형식이 다르면 null.
@@ -55,6 +55,10 @@ export function priceRows(list, nowMs) {
   }
   return out.sort((a, b) => (a.d < b.d ? -1 : 1));
 }
+// 종목 일봉(정규장 종가): 2026-09-14부터 m.stock 의 종목 종가는 대체거래소 통합 값이라 쓰지 않음. 정규장 종가가 아직 없으면 그날을 뺌
+export function dailyRows(j, nowMs) {
+  return priceRows(((j && j.items) || []).map((x) => ({ localTradedAt: x.tradingDateKst, closePrice: x.regularMarketClosingPrice, openPrice: x.openingPrice, highPrice: x.highPrice, lowPrice: x.lowPrice, accumulatedTradingVolume: x.tradingVolume })), nowMs);
+}
 // 네이버 투자자별 순매수 → date,frgn,inst,indiv. 오늘 값은 18:00 이후에만 final(장 마감 직후엔 잠정치)
 export function flowRows(list, nowMs) {
   const k = kstParts(nowMs == null ? Date.now() : nowMs), out = [], cell = (v) => { const n = toNum(v); return n == null ? '' : n; };
@@ -69,7 +73,7 @@ export function flowRows(list, nowMs) {
 
 /* ---------- GitHub 수집 실행 ---------- */
 function ghHeaders(env) { return { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'stock-manager-worker' }; }
-const WORKER_V = 4; // 앱이 ‘붙여 넣은 코드가 최신인지’ 확인할 때 씀(ui-data.js WORKER_V와 같이 올림)
+const WORKER_V = 5; // 앱이 ‘붙여 넣은 코드가 최신인지’ 확인할 때 씀(ui-data.js WORKER_V와 같이 올림)
 const ghBase = (env, wf) => `https://api.github.com/repos/${env.GH_REPO}/actions/workflows/${wf || 'collect.yml'}`;
 const ACTIVE = ['queued', 'in_progress', 'waiting', 'requested', 'pending'];
 const ghReady = (env) => !!(env && env.GH_TOKEN && /^[\w.-]+\/[\w.-]+$/.test(String(env.GH_REPO || '')));
@@ -167,13 +171,13 @@ export default {
       await Promise.all([
         ...codes.map(async (c) => {
           try {
-            const [p, f] = await Promise.all([naverJson(`${SRC}${c}/price?pageSize=${n}&page=1`), naverJson(`${SRC}${c}/trend?pageSize=${n}`).catch(() => [])]);
-            bars.push({ code: c, p: priceRows(p, now), f: flowRows(f, now) });
+            const [p, f] = await Promise.all([naverJson(`${DAILY}${c}/daily-prices/paged?size=${n}&index=0`), naverJson(`${SRC}${c}/trend?pageSize=${n}`).catch(() => [])]);
+            bars.push({ code: c, p: dailyRows(p, now), f: flowRows(f, now) });
           } catch (e) { failed.push(c); }
         }),
         ...idx.map(async (s) => { try { bars.push({ code: s, p: priceRows(await naverJson(`${IDX}${s}/price?pageSize=${n}&page=1`), now), f: [] }); } catch (e) { failed.push(s); } }),
       ]);
-      return json({ ok: bars.length > 0, at: new Date(now).toISOString(), bars, failed });
+      return json({ ok: bars.length > 0, at: new Date(now).toISOString(), basis: 'krx', bars, failed });
     }
     const codes = cleanCodes(url.searchParams.get('codes'));
     if (!codes.length) return new Response(JSON.stringify({ ok: false, error: 'codes 가 필요합니다 (예: ?codes=005930,000660)' }), { status: 400, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' } });

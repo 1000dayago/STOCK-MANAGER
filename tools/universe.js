@@ -48,7 +48,7 @@ async function fetchAll(outDir, years = 10, opt = {}) {
   const one = async (s) => {
     const pf = path.join(outDir, 'prices', s.code + '.csv'), ff = path.join(outDir, 'flow', s.code + '.csv');
     try {
-      if (!fs.existsSync(pf)) { const rows = (await C.fetchNaverPrices(s.code, fetchFn, { stopDate: start, delayMs: 150 })).filter((r) => r.d >= start); fs.writeFileSync(pf, C.mergePrices('', rows).text); }
+      if (!fs.existsSync(pf)) { const rows = (await C.fetchDailyPrices(s.code, fetchFn, { stopDate: start, delayMs: 150 })).filter((r) => r.d >= start); fs.writeFileSync(pf, C.mergePrices('', rows).text); }
       if (!fs.existsSync(ff)) { const rows = (await C.fetchFlow(s.code, fetchFn, { stopDate: start, delayMs: 150 })).filter((r) => r.d >= start); fs.writeFileSync(ff, C.mergeFlowRows('', rows).text); }
       done++;
     } catch (e) { fail++; log(`  실패 ${s.name}(${s.code}): ${e.message}`); }
@@ -74,11 +74,11 @@ async function update(dataDir, opt = {}) {
   const one = async (s) => {
     const pf = path.join(out, 'prices', s.code + '.csv'), ff = path.join(out, 'flow', s.code + '.csv'), rd = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { return ''; } };
     try {
-      const oldP = rd(pf), rowsP = C.parseCsvRows(oldP), pxNew = (await C.fetchNaverPrices(s.code, fetchFn, { stopDate: rowsP.length ? back7(rowsP[rowsP.length - 1].d) : start, skipDate, delayMs: 120 })).filter((r) => r.d >= start);
+      const oldP = rd(pf), rowsP = C.parseCsvRows(oldP), pxNew = (await C.fetchDailyPrices(s.code, fetchFn, { stopDate: rowsP.length ? back7(rowsP[rowsP.length - 1].d) : start, skipDate, delayMs: 120 })).filter((r) => r.d >= start);
       const mp = C.mergePrices(oldP, pxNew); if (!mp.rows.length) throw new Error('받은 시세가 없습니다'); if (mp.text !== oldP) { fs.writeFileSync(pf, mp.text); changed++; }
       let flowLast = null;
       try { const oldF = rd(ff), rowsF = C.parseFlowCsv(oldF), flNew = (await C.fetchFlow(s.code, fetchFn, { stopDate: rowsF.length ? back7(rowsF[rowsF.length - 1].d) : start, delayMs: 120 })).filter((r) => r.d >= start); const mf = C.mergeFlowRows(oldF, flNew); if (mf.text !== oldF) { fs.writeFileSync(ff, mf.text); changed++; } flowLast = mf.rows.length ? mf.rows[mf.rows.length - 1].d : null; } catch (e) { flowLast = (prev[s.code] || {}).flow || null; }
-      const pv = prev[s.code] || {}; st[s.code] = Object.assign({ name: s.name, market: s.market, last: mp.rows[mp.rows.length - 1].d, close: mp.rows[mp.rows.length - 1].c, flow: flowLast }, pv.finAt ? { fin: pv.fin || null, finAt: pv.finAt } : {}, pv.finErr ? { finErr: pv.finErr } : {}); ok++;
+      const pv = prev[s.code] || {}; st[s.code] = Object.assign({ name: s.name, market: s.market, last: mp.rows[mp.rows.length - 1].d, close: mp.rows[mp.rows.length - 1].c, flow: flowLast, chk: C.chkRows(pxNew) }, pv.finAt ? { fin: pv.fin || null, finAt: pv.finAt } : {}, pv.finErr ? { finErr: pv.finErr } : {}); ok++;
     } catch (e) { fail++; if (prev[s.code]) st[s.code] = Object.assign({}, prev[s.code], { err: String(e.message || e).slice(0, 120) }); log(`  실패 ${s.name}(${s.code}): ${e.message}`); }
     if ((ok + fail) % 50 === 0) log(`${ok + fail}/${uni.length} (실패 ${fail}) ${Math.round((Date.now() - t0) / 1000)}초`);
   };
