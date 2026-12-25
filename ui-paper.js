@@ -11,7 +11,7 @@
   // 이 기기: stockmgr.paper(목록·기준) + stockmgr.pa.<id>(계좌마다). 서버: users/{uid}/app/paper + app/pa_<id>
   // 본 자료(stock 문서)에는 넣지 않아 1MB 한도·동기화 속도에 영향 없음. 예전 state.paperAuto 는 처음 한 번 옮김
   const PK = 'stockmgr.paper', AK = (id) => 'stockmgr.pa.' + id, DEL_KEEP = 90 * 864e5;
-  const P = { accts: [], crit: undefined, critAt: 0, del: {}, loaded: false, dirty: new Set(), idxDirty: false, delDone: new Set() };
+  const P = { accts: [], crit: undefined, critAt: 0, del: {}, loaded: false, dirty: new Set(), idxDirty: false, delDone: new Set(), more: {} }; /* more: 한도를 넘어 이 기기에 못 담은 서버 계좌 {id: 진행 표시} — 목록을 다시 쓸 때 빠뜨리지 않게 남겨 둠 */
   const lsGet = (k) => { try { const t = localStorage.getItem(k); return t ? JSON.parse(t) : null; } catch (e) { return null; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
   const lsDel = (k) => { try { localStorage.removeItem(k); } catch (e) { /* 무시 */ } };
@@ -25,7 +25,8 @@
   function pIndex() {
     const now = Date.now(); for (const [id, t] of Object.entries(P.del)) if (now - t > DEL_KEEP) delete P.del[id];
     const meta = {}; for (const a of P.accts) meta[a.id] = [a.last || '', a.upd || 0];
-    return { v: 1, ids: P.accts.map((a) => a.id), meta, crit: P.crit, critAt: P.critAt, del: P.del, at: now };
+    const more = Object.keys(P.more).filter((id) => !P.del[id] && !meta[id]); for (const id of more) if (P.more[id]) meta[id] = P.more[id];
+    return { v: 1, ids: P.accts.map((a) => a.id).concat(more), meta, crit: P.crit, critAt: P.critAt, del: P.del, at: now };
   }
   let quotaWarned = false;
   function pSave(ids) { /* ids: 바뀐 계좌 id 목록(목록·기준만 바뀌었으면 빈 배열) */
@@ -65,6 +66,7 @@
     const sy = RS(); if (!sy) return 0; accts();
     const ix = await sy.readDocJson('paper'); let n = 0;
     if (ix) {
+      P.more = {};
       for (const [id, t] of Object.entries(ix.del || {})) { if (!P.del[id]) P.del[id] = t; const i = P.accts.findIndex((a) => a.id === id); if (i >= 0) { P.accts.splice(i, 1); lsDel(AK(id)); P.dirty.delete(id); n++; } }
       if ((ix.critAt || 0) > (P.critAt || 0)) { P.crit = ix.crit; P.critAt = ix.critAt; n++; }
       for (const id of Array.isArray(ix.ids) ? ix.ids : []) {
@@ -72,7 +74,7 @@
         if (l && m && !better({ last: m[0], upd: m[1] }, l)) continue;
         const r = norm1(await sy.readDocJson('pa_' + id)); if (!r || r.id !== id) continue;
         const i = P.accts.findIndex((a) => a.id === id);
-        if (i < 0) { if (P.accts.length >= SM.PA_MAX) continue; P.accts.push(r); } else if (better(r, P.accts[i])) P.accts[i] = r; else continue;
+        if (i < 0) { if (P.accts.length >= SM.PA_MAX) { P.more[id] = m || null; continue; } P.accts.push(r); } else if (better(r, P.accts[i])) P.accts[i] = r; else continue;
         lsSet(AK(id), r); P.dirty.delete(id); n++;
       }
       if (n) lsSet(PK, pIndex());
@@ -88,7 +90,7 @@
   }
   A.paSync = pSync;
   A.paOnLogin = () => { pSync(true).then((n) => { if (n) paint(); }).catch(() => {}); };
-  A.paStoreReset = () => { P.loaded = false; P.accts = []; P.crit = undefined; P.critAt = 0; P.del = {}; P.dirty.clear(); P.delDone.clear(); }; /* 시험용 */
+  A.paStoreReset = () => { P.loaded = false; P.accts = []; P.more = {}; P.crit = undefined; P.critAt = 0; P.del = {}; P.dirty.clear(); P.delDone.clear(); }; /* 시험용 */
   let busy = false, lastU = null, lastEnd = '', err = '';
   const cmp = {}; // 계좌별 ‘같은 기간 백테스트’ 비교(화면용, 저장 안 함)
 
@@ -386,7 +388,7 @@
       { /* 중복 경고: 같은 전략(설정이 그대로)인 계좌가 이미 있으면 확인. 자금·한도까지 같으면 결과가 똑같음 */
         const S1 = A.getState(), cur = accts(), same = [], twin = [];
         for (const id of all) { const sv = (S1.strategies || []).find((x) => x.id === id); if (!sv || !sv.cfg) continue; const c = JSON.parse(JSON.stringify(sv.cfg)); delete c.from; delete c.to; const ver = SM.cfgVer ? SM.cfgVer(c) : ''; const hit = cur.filter((a) => a.sid === id && (a.ver || '') === ver && !!a.wide === wide && (a.rule || 1) >= 2 && !a.slots === !slots); /* 살 금액 정하는 방식이 다르면 비교할 가치가 있어 경고하지 않음 */ if (!hit.length) continue; (hit.some((a) => a.cash0 === cash && (slots ? a.slots === slots : a.per === per) && a.slip === slip) ? twin : same).push(shortNm(sv.name)); }
-        if ((twin.length || same.length) && !confirm('같은 전략의 가상 계좌가 이미 있습니다.\n' + (twin.length ? `\n· 자금·${slots ? '칸 수' : '한도'}·슬리피지까지 같음(시작일만 다름 — 거의 같은 결과): ` + twin.join(', ') : '') + (same.length ? `\n· 전략 설정이 같음(자금·${slots ? '칸 수' : '한도'}만 다름): ` + same.join(', ') : '') + '\n\n같은 전략을 두 번 돌리면 비교 정보가 거의 늘지 않고 10칸 중 자리만 차지합니다. 그래도 만들까요?')) return;
+        if ((twin.length || same.length) && !confirm('같은 전략의 가상 계좌가 이미 있습니다.\n' + (twin.length ? `\n· 자금·${slots ? '칸 수' : '한도'}·슬리피지까지 같음(시작일만 다름 — 거의 같은 결과): ` + twin.join(', ') : '') + (same.length ? `\n· 전략 설정이 같음(자금·${slots ? '칸 수' : '한도'}만 다름): ` + same.join(', ') : '') + '\n\n같은 전략을 두 번 돌리면 비교 정보가 거의 늘지 않고 ' + SM.PA_MAX + '칸 중 자리만 차지합니다. 그래도 만들까요?')) return;
       }
       A.closeModal(); toast('시작일을 정하는 중…');
       const U = await univLoad().catch(() => null), start = U && SM.paSettled(U.univ, U.at); if (!start) return toast('자동 수집 데이터를 읽지 못해 시작하지 못했습니다', true);

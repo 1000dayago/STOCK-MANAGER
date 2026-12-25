@@ -8,7 +8,7 @@
 (function (root) {
   'use strict';
   const SM = (root.SM = root.SM || {});
-  const PA_MAX = 10, EQ_MAX = 1000, FILL_MAX = 1500, VOL_CAP = 0.01, LIMIT_UP = 0.295;
+  const PA_MAX = 15, EQ_MAX = 1000, FILL_MAX = 1500, VOL_CAP = 0.01, LIMIT_UP = 0.295;
   const n0 = (v, d) => { const x = Number(v); return Number.isFinite(x) ? x : d; };
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const ratesFor = (settings) => (SM.ratesOf ? SM.ratesOf(settings, 'KR') : { buyFee: 0.015, sellFee: 0.015, sellTax: 0.18 });

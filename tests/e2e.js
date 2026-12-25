@@ -591,7 +591,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           const q = await page.evaluate(() => ({ c: [...document.querySelectorAll('.modal [name=paSid]:checked')].map((e) => e.value).sort().join(), t: /120일선/.test(document.querySelector('.modal').textContent), top: [...document.querySelectorAll('.modal [name=paSid]')].slice(0, 5).every((e) => /seed-nw-/.test(e.value)) })); await page.evaluate(() => SM.app.closeModal()); await page.waitForTimeout(150);
           ok('‘새 전략 5개로 시작’: 새 전략 5개만 맨 위에 체크되고 코스피 조건 안내가 보임', q.c === 'seed-nw-brk,seed-nw-dip,seed-nw-dry,seed-nw-flow,seed-nw-lead' && q.t && q.top, q);
           const w = await page.evaluate(async () => { const A = SM.app, L = A.paAccts(), k = L.slice(), mk = (sid) => SM.paNew({ sid, cfg: {}, start: '2026-11-26' }), h = () => { const d = document.createElement('div'); d.innerHTML = A.paHtml(); const b = d.querySelector('[data-preset=new]'); return b ? b.textContent : ''; }, o = {};
-            L.push(mk('seed-nw-dry'), mk('seed-nw-dip')); o.part = h(); for (let i = 0; i < 6; i++) L.push(mk('x' + i)); o.tight = A.paHtml().includes('빈 칸이 2개라'); await A.handlers.paNewOpen({ dataset: { preset: 'new' } }); o.chk = [...document.querySelectorAll('.modal [name=paSid]:checked')].map((e) => e.value).sort().join(); A.closeModal();
+            L.push(mk('seed-nw-dry'), mk('seed-nw-dip')); o.part = h(); for (let i = 0; i < SM.PA_MAX - 4; i++) L.push(mk('x' + i)); o.tight = A.paHtml().includes('빈 칸이 2개라'); await A.handlers.paNewOpen({ dataset: { preset: 'new' } }); o.chk = [...document.querySelectorAll('.modal [name=paSid]:checked')].map((e) => e.value).sort().join(); A.closeModal();
             L.push(mk('y1'), mk('y2')); o.full = h(); L.length = 0; ['brk', 'lead', 'dip', 'dry', 'flow'].forEach((x) => L.push(mk('seed-nw-' + x))); o.all = h(); L.length = 0; L.push(...k); return o; });
           await page.waitForTimeout(150); ok('새 전략 버튼: 이미 만든 것은 빼고, 빈 칸만큼만 체크하고, 다 만들었거나 칸이 없으면 숨김', w.part === '새 전략 나머지 3개 시작' && w.tight && w.chk === 'seed-nw-flow,seed-nw-lead' && w.full === '' && w.all === '', w);
         }
@@ -681,7 +681,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         }
         await page.click('#paCard [data-act=paDel] >> nth=1'); await page.waitForTimeout(150); await page.click('#paCard [data-act=paDel] >> nth=0'); await page.waitForTimeout(150);
         ok('계좌 삭제(확인 후)', await page.evaluate(() => SM.app.paAccts().length === 0));
-        { // 별도 저장: 본 자료(stock)에서 빠지고 기기에는 계좌마다 따로 저장 · 예전 버전(본 자료 안) 계좌는 처음 한 번 옮김 · 10개까지
+        { // 별도 저장: 본 자료(stock)에서 빠지고 기기에는 계좌마다 따로 저장 · 예전 버전(본 자료 안) 계좌는 처음 한 번 옮김 · 15개까지
           const mg = await page.evaluate(async () => { const A = SM.app, S = A.getState(), sv = S.strategies.find((x) => x.cfg);
             const old = SM.paNew({ id: 'paold1', sid: sv.id, name: '예전 계좌', cfg: sv.cfg, start: '2026-01-02', cash: 1e7, per: 2e6 }); S.paperAuto = { accts: [old], crit: { days: 40 } };
             const n = A.paAccts().length; await new Promise((r) => setTimeout(r, 50));
@@ -695,7 +695,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           const del = await page.evaluate(() => ({ n: SM.app.paAccts().length, ls: localStorage.getItem('stockmgr.pa.paold1'), tomb: !!JSON.parse(localStorage.getItem('stockmgr.paper')).del.paold1 }));
           ok('별도 저장 계좌 삭제 → 기기 저장도 지우고 다른 기기용 삭제 표시를 남김', del.n === 0 && del.ls === null && del.tomb, del);
           await page.click('#paCard [data-act=paNewOpen]'); await page.waitForSelector('.modal [name=paSid]');
-          ok('가상 계좌는 10개까지(만들기 창 안내)', /전체 10개까지/.test(await page.textContent('.modal')));
+          ok('가상 계좌는 15개까지(만들기 창 안내)', /전체 15개까지/.test(await page.textContent('.modal')));
           await page.click('.modal [data-act=closeModal]');
           const rs = await page.evaluate(async () => { /* 가짜 서버로 기기 두 대 흉내: A 기기에서 만든 계좌가 B 기기(빈 기기)로 오고, 서버가 더 처리한 기록을 받고, 지우면 양쪽에서 지워짐 */
             const A = SM.app, keep = SM.sync, docs = {}, cp = (o) => JSON.parse(JSON.stringify(o));
@@ -741,6 +741,11 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           ok('자동 백업 되돌리기: 지운 매매 기록·매매 사유가 돌아오고 직전 상태도 남음', rb.n === rb.n0 && rb.n0 > 0 && rb.note && rb.pre === 0 && rb.preRow && /지금은 없음/.test(rb.modal) && rb.over390, rb);
           ok('가상 계좌 되살리기·그날 상태로: 다른 기기의 삭제 표시에 다시 지워지지 않고, 있는 계좌는 고른 때만 바뀜', rb.acct.length === 1 && rb.acct[0][1] === '2026-01-05' && rb.re.add === 1 && rb.re.neu && rb.re.stay === 1 && rb.over.skip === 0 && rb.over.add === 1 && rb.over.n === 1 && rb.over.last === '2026-01-05', rb);
           ok('직전 상태를 저장하지 못하면 되돌리지 않음', rb.fail, rb);
+          const mx = await page.evaluate(async () => { const A = SM.app, keep = SM.sync, app = {}, ids = []; for (let i = 0; i < 17; i++) { const a = Object.assign(SM.paNew({ id: 'mx' + i, sid: 's', name: 'M' + i, cfg: SM.blankCfg(), start: '2026-01-02' }), { last: '2026-01-05' }); ids.push(a.id); app['pa_' + a.id] = a; }
+            app.paper = { v: 1, ids: ids.slice(), meta: {}, del: {} }; A.paStoreReset(); SM.sync = Object.assign({}, keep, { S: { user: { uid: 'u' }, status: 'synced' }, readDocJson: async (n) => app[n] || null, writeDocJson: async (n, o) => { app[n] = JSON.parse(JSON.stringify(o)); }, deleteDocJson: async () => {} });
+            try { await A.paSync(true); const n = A.paAccts().length, kept = ids.every((x) => app.paper.ids.includes(x)), cf = window.confirm; window.confirm = () => true; A.handlers.paDel({ dataset: { id: 'mx0' } }); window.confirm = cf; await A.paSync(true); await A.paSync(true); return { n, kept, n2: A.paAccts().length, has: A.paAccts().some((a) => a.id === 'mx15'), gone: !app.paper.ids.includes('mx0'), left: app.paper.ids.length, uniq: new Set(app.paper.ids).size }; }
+            finally { SM.sync = keep; for (const id of ids) localStorage.removeItem('stockmgr.pa.' + id); A.paStoreReset(); localStorage.removeItem('stockmgr.paper'); } });
+          ok('가상 계좌 15개 동기화: 한도를 넘는 서버 계좌도 목록에서 빠지지 않고, 자리가 나면 들어옴', mx.n === 15 && mx.kept && mx.n2 === 15 && mx.has && mx.gone && mx.left === 16 && mx.uniq === 16, mx);
           await page.evaluate((s) => { SM.app.ui.setTab = s.tab; SM.app.ui.view = s.view; SM.app.render(); }, src);
         }
         { // 3단계 계좌 대사: 서버 조회 결과(주입) ↔ 앱 기록 비교 · 기록 안 된 매수 → 매수 창 미리 채움 → 저장하면 일치 · 무시 · 다른 계좌 종목

@@ -782,7 +782,7 @@ t('실전 전환 점검표(paCheck): 기간·횟수·기대값·승률·손익�
   const ts = SM.paSummary(trim), tc = SM.paCheck(trim, { kospi: K });
   assert.deepEqual([ts.sells, ts.wins, ts.realized, ts.winRate], [full.sells, full.wins, full.realized, full.winRate]);
   assert.deepEqual(tc.items.map((x) => [x.k, x.val, x.ok]), cb.items.map((x) => [x.k, x.val, x.ok]));
-  assert.equal(SM.PA_MAX, 10); assert.equal(SM.paNormalize({ accts: Array.from({ length: 12 }, (_, i) => SM.paNew({ id: 'p' + i, sid: 's', cfg: {}, start: days[0] })) }).accts.length, 10);
+  assert.equal(SM.PA_MAX, 15); assert.equal(SM.paNormalize({ accts: Array.from({ length: 17 }, (_, i) => SM.paNew({ id: 'p' + i, sid: 's', cfg: {}, start: days[0] })) }).accts.length, 15);
   assert.equal(SM.paCheck(SM.paNew({ sid: 's', cfg: {}, start: days[0] }), {}).items.find((x) => x.k === 'exp').ok, null);
 });
 t('운일 가능성(luckOf): t 분포, 판단 불가, 같은 달 묶음, 필요한 횟수, 통과 수와 별개', () => {
