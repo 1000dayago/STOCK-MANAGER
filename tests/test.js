@@ -540,6 +540,21 @@ t('자동 가상매매 엔진: 신호 다음 날 시가 체결·보유일 매도
   assert.equal(SM.paEndDate(new Map([['x', { d: ['2026-01-01', '2026-01-02'] }], ['y', { d: ['2026-01-01'] }], ['z', { d: ['2026-01-01', '2026-01-02'] }], ['w', { d: ['2026-01-01', '2026-01-02'] }], ['v', { d: ['2026-01-01', '2026-01-02'] }]])), '2026-01-01');
   const N = SM.paNormalize({ accts: [a, { id: 'bad' }] }); assert.equal(N.accts.length, 1);
 });
+t('자금 자동 배분: 총 자산 ÷ 칸, 손익 따라 변함, 보유·빈 칸·현금·비싼 주식·이미 산 후보', () => {
+  const st = SM.newState(), k = SM.newStock({ name: '보유', code: 'H' }); SM.addLot(k, { date: '2026-12-01', qty: 10, price: 50000, fee: 0 }, st.settings); SM.setPrice(k, 60000); st.stocks.push(k);
+  assert.ok(SM.allocSet(st, 100000, 20).err); assert.equal(SM.allocOf(st), null); assert.ok(SM.allocSet(st, 10000000, 20, '2026-12-25').ok);
+  let a = SM.allocOf(st); assert.deepEqual([a.equity, a.value, a.cash, a.per, a.used, a.free], [10000000, 600000, 9400000, 500000, 1, 19]);
+  SM.setPrice(k, 70000); a = SM.allocOf(st); assert.deepEqual([a.equity, a.cash, a.per], [10100000, 9400000, 505000]); // 평가이익 10만 원만큼 커지고 현금은 그대로
+  const c = SM.computeSale(k, [{ lotId: k.lots[0].id, qty: 10 }], { price: 70000, date: '2026-12-26' }, st.settings); SM.recordSale(k, c); a = SM.allocOf(st);
+  assert.equal(a.used, 0); assert.equal(a.value, 0); assert.ok(Math.abs(a.equity - a.cash) < 1 && a.equity < 10100000 && a.equity > 10090000); // 팔면 세금·수수료만큼 줄고 모두 현금
+  const n = SM.normalizeState(JSON.parse(JSON.stringify(st))); assert.deepEqual(n.settings.alloc, st.settings.alloc); assert.equal(SM.normalizeState({ settings: { alloc: { total: 'x' } } }).settings.alloc, null);
+  const real = SM.drawOf; SM.drawOf = (d, x) => 1 - 'ABCDEFG'.indexOf(x) / 10; const b = (code, close) => ({ code, name: code, close, sname: 's', qtyShown: 999 }), run = (al, held) => SM.buildOrderSheet([b('A', 30000), b('B', 600000), b('C', 100000), b('D', 100000), b('E', 100000), b('F', 100000)], { date: 'd', held: new Set(held || []), alloc: Object.assign({ per: 500000, cash: 5000000, free: 10 }, al) }), show = (r) => [r.buys.map((x) => x.code + x.qty).join(), r.skipped.map((x) => x.name).join(), r.remaining];
+  assert.deepEqual(show(run({}, ['C'])), ['A16,D5,E5,F5', 'B,C', 5000000 - 480000 - 1500000]); // 전략 수량(999) 대신 한 칸 금액
+  assert.deepEqual(show(run({ free: 1 })), ['A16', 'B,C,D,E,F', 4520000]);
+  { const r = run({ cash: 1300000 }); assert.deepEqual(show(r), ['A16,C5,D3', 'B,E,F', 20000]); assert.equal(r.buys[2].cut, '남은 현금만큼'); }
+  { const r = run({ free: 1, bought: new Map([['A', 15], ['C', 2]]) }, ['A', 'C']); assert.deepEqual(show(r), ['A15,C5,D5', 'B,E,F', 4500000]); } // 산 후보는 남고 칸·현금은 다시 쓰지 않음
+  SM.drawOf = real;
+});
 t('닮은 전략 자동 숨김: 직접 켠 것·직접 고른 내 전략은 보이고, 남긴 전략·핵심 전략은 숨기지 않음', () => {
   const ids = SM.EXAMPLES.map((e) => e.id), st = SM.newState(), dup = Object.keys(SM.DUP_OF);
   dup.forEach((k) => assert.ok(ids.includes(k) && ids.includes(SM.DUP_OF[k]) && !SM.DUP_OF[SM.DUP_OF[k]] && !SM.CORE_IDS.includes(k), k));

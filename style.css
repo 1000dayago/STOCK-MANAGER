@@ -2314,3 +2314,9 @@ body[data-view=home] main .evline.paline { display: flex; }
   .pgl p { margin: 0 0 10px; font-size: 13px; color: var(--muted); } .pgl > .btn { margin-top: 8px; }
   .stopseg .seg2.grpseg button { flex: 1 1 auto; justify-content: center; padding: 10px 2px; gap: 3px; } .stopseg .grpseg .count { padding: 1px 5px; font-size: 11px; }
 }
+/* 자금 자동 배분(v1.216) */
+.allocbox, .allocoff { margin: 10px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.allocoff { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .allocoff small { display: block; } .allocoff .btn { flex: none; }
+.allocn { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0; font-size: 14px; font-variant-numeric: tabular-nums; } .allocn b { font-size: 16px; }
+.allocm { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin-bottom: 6px; } .allocm i { display: block; height: 100%; background: var(--accent); }
+.allocl { margin: 0 0 8px; font-size: 14px; } .allocpv { margin: 6px 0; font-size: 14px; line-height: 1.5; }

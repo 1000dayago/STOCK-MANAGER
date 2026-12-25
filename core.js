@@ -10,6 +10,7 @@
     fxNow: 1400,
     todoBudget: 0, // 오늘 할 일: 총 투자 한도(원, 0이면 제한 없음)
     todoPer: 0, // 종목당 최대 투입금(원, 0이면 제한 없음)
+    alloc: null, // 자금 자동 배분 {total: 맞춘 때의 총 자산(주식+현금), base: 그때까지의 손익 합계, slots: 칸 수, at: 맞춘 날}. null이면 끔
     quoteUrl: '', // 실시간 현재가 중계(Cloudflare Worker) 주소. 비밀이 아님(키 없음)
     liveOn: true, // 앱을 열어 둔 동안(화면이 보일 때만) 장중에 현재가·오늘 봉 자동 갱신(중계 서버 주소가 있을 때)
     liveSec: 30, // 자동 갱신 간격(초): 15·30·60·120
@@ -76,6 +77,7 @@
       us: Object.assign(d.us, o.us || {}),
       fxNow: o.fxNow || d.fxNow,
       todoBudget: Number.isFinite(+o.todoBudget) && +o.todoBudget > 0 ? Math.round(+o.todoBudget) : 0,
+      alloc: o.alloc && +o.alloc.total > 0 && Number.isFinite(+o.alloc.base) ? { total: Math.round(+o.alloc.total), base: Math.round(+o.alloc.base), slots: Math.min(50, Math.max(3, Math.round(+o.alloc.slots) || 20)), at: String(o.alloc.at || '').slice(0, 10) } : null,
       todoPer: Number.isFinite(+o.todoPer) && +o.todoPer > 0 ? Math.round(+o.todoPer) : 0,
       quoteUrl: cleanQuoteUrl(o.quoteUrl),
       liveOn: o.liveOn === false ? false : true,
@@ -882,6 +884,19 @@
     o.unrlRet = o.pricedCostKRW > 0 ? o.unrlKRW / o.pricedCostKRW : null;
     return o;
   }
+  /* 자금 자동 배분: 총 자산을 같은 크기의 칸으로 나눔(한 종목 = 한 칸). 총 자산 = 맞춘 금액 + 그 뒤에 생긴 손익(실현+평가+배당)이라 자산이 바뀌면 한 칸 금액도 바뀜 */
+  const allocProfit = (state, pf) => pf.realizedAll + pf.unrlKRW + (dividendTotals(state.stocks, {}).netKRW || 0);
+  const heldValue = (pf) => pf.valueKRW + (pf.costKRW - pf.pricedCostKRW); /* 현재가 없는 종목은 산 값으로 */
+  function allocSet(state, total, slots, today) {
+    total = Math.round(+total) || 0; const pf = portfolio(state), v = heldValue(pf); if (!(total > 0)) return { err: '총 투자금을 입력하세요' };
+    if (total < Math.floor(v)) return { err: `보유 주식 평가액(${fmtNum(Math.round(v), 0)}원)보다 작습니다. 주식과 현금을 더한 금액을 넣으세요` };
+    state.settings.alloc = { total, base: Math.round(allocProfit(state, pf)), slots: Math.min(50, Math.max(3, Math.round(+slots) || 20)), at: today || todayStr() }; return { ok: true };
+  }
+  function allocOf(state) {
+    const a = state && state.settings && state.settings.alloc; if (!a) return null;
+    const pf = portfolio(state), value = heldValue(pf), equity = Math.max(0, Math.round(a.total + allocProfit(state, pf) - a.base)), per = Math.floor(equity / a.slots);
+    return { equity, value, cash: Math.max(0, equity - value), over: Math.max(0, value - equity), per, slots: a.slots, used: pf.holdings, free: Math.max(0, a.slots - pf.holdings), at: a.at, big: pf.weights.filter((w) => per > 0 && w.valueKRW > per * 2).map((w) => w.name) };
+  }
   const noteKey = (type, id) => type + '_' + id;
   function noteKeysOfStock(stock) {
     const keys = ['stock_' + stock.id];
@@ -892,7 +907,7 @@
 
   Object.assign(SM, {
     paperStock, paperSettings, paperStats, tagPaper, isPre, watchGap, addPlan, removePlan, planPreview,
-    qtyForAmount, lotPreview, compareVersions, setPrice, applyAutoPrice, applyLivePrice, cleanQuoteUrl, priceNote, addDividend, removeDividend, dividendTotals, DIV_TAX, priceAge, splitAdjust, addEvent, removeEvent, upcomingEvents, fillLink, linksFor, portfolio, noteKey, noteKeysOfStock,
+    qtyForAmount, lotPreview, compareVersions, setPrice, applyAutoPrice, applyLivePrice, cleanQuoteUrl, priceNote, addDividend, removeDividend, dividendTotals, DIV_TAX, priceAge, splitAdjust, addEvent, removeEvent, upcomingEvents, fillLink, linksFor, portfolio, allocSet, allocOf, noteKey, noteKeysOfStock,
     DEFAULT_SETTINGS, uid, todayStr, num, isBlank, daysBetween, fmtNum, fmtMoney, fmtPct, curOf, ratesOf,
     newState, normalizeState, newStock, lotSold, lotRem, lotFeePerShare, addLot, addStrat, updateLot, deleteLot,
     mergeLots, unmergeLot, splitLot, stockSummary, lotView, computeSale, allocate, remainingAfter,

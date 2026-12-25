@@ -867,12 +867,27 @@
     return Object.assign(base, { holdings, sells, buys, closedN: closed.length, wins: closed.filter((p) => p.pnl > 0).length, buysTotal: base.positions.length });
   }
   // 종목별로 신호를 묶고(날짜+종목코드 추첨 순: 겹친 전략 수는 이후 수익과 관계가 없었음) 총 투자 한도·종목당 한도 안에서 수량을 정해 주문표를 만듦
+  // opt.alloc {per, cash, free, bought:Map(코드→이번 신호 뒤 산 수량)}: 자금 자동 배분. 전략이 정한 수량 대신 한 칸 금액으로, 빈 칸 수만큼 새 종목만 담음(보유 종목은 한 종목 한 칸)
   // opt: {date, budget, per, invested, held:Set(코드)}  budget 0이면 한도 없음. 반환 {buys:[{code,name,close,hits,qty,amt,held,cut}], skipped:[{name,reason}], remaining}
   function buildOrderSheet(buys, opt) {
     opt = opt || {}; const by = new Map();
     for (const b of buys || []) { if (!by.has(b.code)) by.set(b.code, []); by.get(b.code).push(b); }
     const groups = [...by.values()].map((l) => ({ code: l[0].code, name: l[0].name, close: l[0].close, hits: [...new Set(l.map((x) => x.sname))], sids: [...new Set(l.map((x) => x.sid).filter(Boolean))], qty0: Math.max(...l.map((x) => x.qtyShown)), held: !!(opt.held && opt.held.has(l[0].code)), av: (l.find((x) => x.av) || {}).av || null }))
       .map((g) => Object.assign(g, { draw: SM.drawOf ? SM.drawOf(opt.date || '', g.code) : 0 })).sort((a, b) => b.draw - a.draw || (a.code < b.code ? -1 : 1));
+    if (opt.alloc) {
+      const al = opt.alloc, buys2 = [], skip = []; let cash = al.cash, free = al.free;
+      for (const g of groups) {
+        const full = Math.floor(al.per / g.close), got = (al.bought && al.bought.get(g.code)) || 0; let qty = full, cut = '';
+        const put = () => buys2.push({ code: g.code, name: g.name, close: g.close, hits: g.hits, sids: g.sids, qty, amt: qty * g.close, held: g.held, cut, av: g.av });
+        if (got > 0) { if (got >= full * 0.9) qty = got; put(); continue; } /* 이미 산 후보: 목록에 남겨 ‘매수함’으로 보임(칸·현금은 보유분에서 이미 빠짐) */
+        if (g.held) { skip.push({ name: g.name, reason: '이미 보유(한 종목 한 칸)' }); continue; }
+        if (full < 1) { skip.push({ name: g.name, reason: '1주가 한 칸 금액보다 비쌈' }); continue; }
+        if (free < 1) { skip.push({ name: g.name, reason: '빈 칸 없음' }); continue; }
+        if (qty * g.close > cash) { qty = Math.floor(cash / g.close); cut = '남은 현금만큼'; if (qty < 1 || qty * g.close < al.per / 2) { skip.push({ name: g.name, reason: '남은 현금 부족' }); continue; } }
+        free--; cash -= qty * g.close; put();
+      }
+      return { buys: buys2, skipped: skip, remaining: Math.round(cash), alloc: true, free };
+    }
     let remaining = opt.budget > 0 ? Math.max(0, opt.budget - (opt.invested || 0)) : Infinity; const out = [], skipped = [];
     for (const g of groups) {
       let qty = g.qty0, cut = '';

@@ -210,6 +210,7 @@
   /* 살 종목이 없는 날: 왜 없는지, 언제 다시 살 수 있는지 */
   A.waitHtml = (r) => {
     if (!r || !r.sheet || r.sheet.buys.length) return '';
+    if (r.sheet.alloc && (r.sheet.skipped || []).length) { const m = new Map(); r.sheet.skipped.forEach((x) => m.set(x.reason, (m.get(x.reason) || 0) + 1)); return `<div class="waitbox"><b>오늘은 새로 살 종목이 없습니다</b><p>신호가 난 종목이 있지만 자금 배분 기준에 맞지 않습니다: ${[...m].map(([k, n]) => `${esc(k)} ${n}종목`).join(', ')}.</p></div>`; }
     if ((r.sheet.skipped || []).length) return '<div class="waitbox"><b>신호는 있지만 한도가 부족합니다</b><p>총 투자 한도나 종목당 한도 안에서 살 수 있는 종목이 없습니다.</p></div>';
     const g = A.regimeInfo(), off = g.tot - g.on, all = off > 0 && off === g.all;
     const li = g.gates.map((x) => `<li><b>${x.l.map((o) => `${o.label} 약 +${Math.max(0.1, o.need).toFixed(1)}%`).join(', ')}</b> → 전략 ${x.k}개가 다시 살 수 있음 <small class="muted">${x.l.map((o) => `${o.label} ${o.n}일 평균선`).join(' · ')}</small></li>`).join('');
@@ -218,6 +219,28 @@
         : ['오늘은 살 종목이 없습니다', `${g.name} ${g.all}개의 매수 조건에 맞는 종목이 없습니다. 기다리는 것도 전략의 일부입니다.`];
     return `<div class="waitbox"><b>${t[0]}</b><p>${t[1]}</p>${li ? `<p>다시 켜지려면 지수가 이만큼 올라야 합니다.</p><ul>${li}</ul><small class="muted">평균선도 날마다 움직여 숫자는 대략입니다. 조건이 맞아도 종목이 나와야 매수 후보가 됩니다.</small>` : ''}</div>`;
   };
+  /* 자금 자동 배분: 요약 줄과 설정 창(계산은 core.js allocOf) */
+  const won0 = (v) => `${fmtNum(Math.round(v), 0)}원`;
+  const allocBar = (al) => `<div class="allocbox"><div class="row between"><b>자금 자동 배분</b><button type="button" class="btn sm" data-act="allocOpen">바꾸기</button></div>
+    <div class="allocn"><span>한 종목에 <b>${won0(al.per)}</b></span><span>빈 칸 <b>${al.free}</b> / ${al.slots}</span><span>남은 현금 <b>${won0(al.cash)}</b></span></div>
+    <div class="allocm" role="img" aria-label="${al.slots}칸 중 ${al.used}칸 사용"><i style="width:${Math.min(100, (al.used / al.slots) * 100).toFixed(1)}%"></i></div>
+    <small class="muted">총 자산 ${won0(al.equity)}${al.at ? ` · ${esc(al.at)}에 맞춘 뒤 손익을 더해 계산` : ''}</small>${al.over > 0 ? `<p class="hint warn keep">보유 주식이 총 자산보다 ${won0(al.over)} 많습니다. ‘바꾸기’에서 총액을 다시 맞추세요.</p>` : ''}${al.big.length ? `<p class="hint warn keep">한 칸의 두 배가 넘는 종목: ${al.big.slice(0, 3).map(esc).join(', ')}${al.big.length > 3 ? ' 외' : ''}. 한 종목에 몰려 있으면 손실도 커집니다.</p>` : ''}</div>`;
+  const allocPrev = (total, slots) => { const v = Math.floor(total / slots); return total > 0 ? `한 종목에 <b>${won0(v)}</b>씩 최대 ${slots}종목. 1주가 ${won0(v)}보다 비싼 종목은 후보에서 빠집니다.` : '금액을 넣으면 한 종목에 살 금액이 나옵니다.'; };
+  A.handlers.allocOpen = () => {
+    const S = A.getState(), al = SM.allocOf(S), sl = al ? al.slots : 20;
+    A.openModal(`<h3>자금 자동 배분</h3><p class="hint keep">주식 계좌에 있는 <b>주식과 현금을 더한 금액</b>을 넣으세요. 앞으로 생기는 손익은 자동으로 더해집니다. 입금하거나 출금했을 때만 다시 맞추면 됩니다.</p>
+      <label>총 투자금(주식 + 현금)<input class="inp" type="number" min="0" step="100000" inputmode="numeric" name="total" data-input="allocIn" value="${al ? Math.round(al.equity) : ''}" placeholder="예: 10000000"></label>
+      <label>몇 종목으로 나눌까요<select class="inp" name="slots" data-change="allocIn">${[10, 15, 20, 30].concat([10, 15, 20, 30].includes(sl) ? [] : [sl]).sort((x, y) => x - y).map((n) => `<option value="${n}" ${n === sl ? 'selected' : ''}>${n}종목${n === 20 ? ' (추천)' : ''}</option>`).join('')}</select></label>
+      <p class="allocpv" id="allocPv">${allocPrev(al ? al.equity : 0, sl)}</p>
+      <p class="hint keep">핵심 전략 3개를 과거 자료로 시험했을 때 2023년 이후 최대 하락은 10종목 −41%, 20종목 −37%, 30종목 −31%였습니다. 나눠 사도 손실은 날 수 있습니다.</p>
+      <div class="btns"><button type="submit" class="btn primary">저장</button>${al ? '<button type="button" class="btn" data-act="allocOff">배분 끄기</button>' : ''}<button type="button" class="btn" data-act="closeModal">취소</button></div>`, (fd) => {
+      const r = SM.allocSet(A.getState(), SM.num(fd.get('total'), 0), Number(fd.get('slots'))); if (r.err) return toast(r.err, true);
+      A.save(); A.closeModal(); A.fillTodo(false); toast('자금 자동 배분을 저장했습니다');
+    });
+  };
+  const allocIn = (el) => { if (!el || (el.dataset.input !== 'allocIn' && el.dataset.change !== 'allocIn')) return; const f = document.getElementById('mform'), p = document.getElementById('allocPv'); if (f && p) p.innerHTML = allocPrev(SM.num(f.elements.total.value, 0), Number(f.elements.slots.value)); };
+  A.inputHandlers.allocIn = allocIn; A.changeHandlers.allocIn = allocIn;
+  A.handlers.allocOff = () => { A.getState().settings.alloc = null; A.save(); A.closeModal(); A.fillTodo(false); toast('자금 자동 배분을 껐습니다. 수량은 전략 설정대로 계산합니다'); };
   /* 매도 기준 없는 보유 종목 알림(홈·추천) */
   A.noExitHtml = () => { const L = SM.noExitStocks(A.getState()); return L.length ? `<button type="button" class="nxrow" data-act="nxOpen"><span><b>매도 기준이 없는 보유 ${L.length}종목</b><small>${L.slice(0, 3).map((x) => esc(x.name)).join(', ')}${L.length > 3 ? ' 외' : ''} · 팔 때가 돼도 알려 드리지 못합니다</small></span><em>정하기 ›</em></button>` : ''; };
   A.handlers.nxOpen = () => {
@@ -1175,7 +1198,9 @@
     const seg = `<div class="seg2 grpseg todoseg" role="tablist" aria-label="보기">${[['sheet', '주문표'], ['stock', '종목별'], ['strat', '전략별·한도']].map(([v, t]) => `<button type="button" class="${todo.view === v ? 'on' : ''}" data-act="todoView" data-v="${v}">${t}</button>`).join('')}</div>`;
     let h = `<section class="card todo"><div class="row between wrap"><h2>오늘 할 일 <small class="muted">${r ? esc(r.date) + ' 종가 기준' : ''}</small></h2><span class="row gap"><button class="btn sm primary" data-act="morningOpen" ${r && !rs.busy ? '' : 'disabled'} title="${rs.busy ? '점수 계산이 끝나면 눌러집니다' : '내일 아침 증권사 앱에 넣을 주문을 가격과 함께 정리'}">☀ 아침 체크리스트${rs.busy ? ' ⏳' : ''}</button><button class="btn sm" data-act="todoRefresh" ${todo.busy ? 'disabled' : ''}>${todo.busy ? '계산 중…' : '다시 계산'}</button></span></div>${r ? A.dataStatHtml() : ''}${regimeHtml()}${seg}`;
     if (todo.view !== 'sheet') return h + `<div id="candCard"></div></section>`; // 종목별·전략별 후보는 같은 카드 안(전략별 후보 계산)
-    h += `<div class="sgrid sgrid2"><label class="sg"><span>총 투자 한도</span><span class="sgi"><input class="inp" type="number" min="0" step="100000" inputmode="numeric" data-change="todoBudget" value="${set.todoBudget || ''}" placeholder="제한 없음"><i>원</i></span></label><label class="sg"><span>종목당 한도</span><span class="sgi"><input class="inp" type="number" min="0" step="100000" inputmode="numeric" data-change="todoPer" value="${set.todoPer || ''}" placeholder="제한 없음"><i>원</i></span></label></div>
+    const al = SM.allocOf(S);
+    if (al) h += allocBar(al); else h += `<div class="allocoff"><span><b>자금 자동 배분</b><small class="muted">총 투자금을 넣으면 한 종목에 살 금액과 수량을 정해 줍니다</small></span><button type="button" class="btn sm primary" data-act="allocOpen">켜기</button></div>`;
+    if (!al) h += `<div class="sgrid sgrid2"><label class="sg"><span>총 투자 한도</span><span class="sgi"><input class="inp" type="number" min="0" step="100000" inputmode="numeric" data-change="todoBudget" value="${set.todoBudget || ''}" placeholder="제한 없음"><i>원</i></span></label><label class="sg"><span>종목당 한도</span><span class="sgi"><input class="inp" type="number" min="0" step="100000" inputmode="numeric" data-change="todoPer" value="${set.todoPer || ''}" placeholder="제한 없음"><i>원</i></span></label></div>
       <p class="hint keep">보유 매입금 ${fmtNum(pf.costKRW, 0)}원${set.todoBudget ? ` · 남은 한도 ${fmtNum(Math.max(0, set.todoBudget - pf.costKRW), 0)}원` : ''}</p>`;
     if (!r) return h + `<p class="muted">${todo.busy ? '수집된 시세로 신호를 계산하는 중…' : '자동 수집 데이터가 없거나 아직 읽지 못했습니다.'}</p></section>`;
     const age = r.date ? SM.daysBetween(r.date, todayStr()) : 0;
@@ -1192,10 +1217,10 @@
     if (bxs.length) h += `<div class="slist">${bxs.slice(0, todo.more ? 1e9 : 10).map(({ b, bd, m, sc }) => `<div class="sitem clk rc ${rcOpen.has(b.code) ? 'open' : ''} ${bd.state === 'done' ? 'done' : ''} ${mineOf({ code: b.code }) ? 'mine' : ''}" data-act="sgOpenSim" data-code="${esc(b.code)}" data-sid="${esc((b.sids || [])[0] || '')}" data-sids="${esc((b.sids || []).join(','))}" title="누르면 이 종목의 시뮬레이션 차트로 이동합니다(전략이 여럿이면 체크해서 한 차트에서 겹쳐 볼 수 있습니다)"><div class="s1" data-act="recFold" data-code="${esc(b.code)}"><b>${esc(b.name)}</b>${uniTag(b.code)}${b.held ? ' <span class="chip neu" title="내가 이미 보유한 종목이라 새로 사는 것이 아니라 추가 매수입니다">추가 매수</span>' : ''}<span class="amt">${fmtNum(b.qty, 0)}주 · ${fmtNum(b.amt, 0)}원</span>${recScoreChip({ m, sc })}<button type="button" class="rcbtn" data-act="recFold" data-code="${esc(b.code)}" aria-expanded="${rcOpen.has(b.code)}" aria-label="${esc(b.name)} 자세히 보기·접기">▾</button></div><div class="rcsum" data-act="recFold" data-code="${esc(b.code)}">${bd.state === 'done' || bd.state === 'part' ? A.buyDoneChip(bd) : ''}${A.evMap[b.code] ? `<span class="chip warnc">⚠ ${esc(A.evMap[b.code])}</span>` : ''}<span>${esc(String(b.hits[0] || '').split(' → ')[0])}${b.hits.length > 1 ? ` 외 ${b.hits.length - 1}` : ''}</span>${riskMark(b.sids)}${waitMark(b.sids)}<span class="rcamt">${fmtNum(b.qty, 0)}주 · ${fmtNum(b.amt, 0)}원</span></div>${mineBadge(mineOf({ code: b.code }))}${cmpRkHtml(BS.RK, b.code)}${recWhy({ m, sc })}<div class="s2">${A.buyDoneChip(bd)}<span class="chip off">종가 ${fmtNum(b.close, 0)}</span><span class="chip neu">전략 ${b.hits.length}개</span>${b.cut ? `<span class="chip warnc">${b.cut}으로 줄임</span>` : ''}</div><div class="s3 sgl">${b.hits.slice(0, 3).map((n, k) => (b.sids || [])[k] && (b.sids || []).length === b.hits.length ? `<button type="button" class="chip neu lnk" data-act="sgOpenSim" data-code="${esc(b.code)}" data-sid="${esc(b.sids[k])}" title="이 전략으로 시뮬레이션 보기">${esc(n)}</button>${riskMark(b.sids[k])}${waitMark(b.sids[k])}` : `<span>${esc(n)}</span>`).join(' ')}${b.hits.length > 3 ? ' 외' + riskMark((b.sids || []).slice(3)) : ''}</div>${rowBtns('buy', { code: b.code, name: b.name, sid: (b.sids || [])[0] || '', sids: b.sids, qty: b.qty, px: b.close, amt: b.amt, av: b.av, noOwn: 1, lock: !m })}</div>`).join('')}</div>`;
     if (bxs.length > 10) h += `<button class="btn sm" data-act="todoMore">${todo.more ? '접기(10종목만)' : `더 보기(${bxs.length - 10}종목 더)`}</button>`;
     if (r.uniN) h += `<p class="hint keep">‘넓은 수집’은 시가총액 상위 종목 중 자동 수집에 없는 종목으로, 기본 제공 전략의 후보만 들어 있습니다(${r.uniN}건).</p>`; else if (r.uniOld) h += `<p class="hint keep">넓은 종목 후보는 기준일(${esc(cAll.cand.date)})이 달라 이번에는 넣지 않았습니다.</p>`;
-    if (r.blockedN) h += `<p class="hint keep">한도에 막혀 살 수 없는 신호 ${r.blockedN}건은 제외했습니다.</p>`;
-    if (sheet.skipped.length) h += `<p class="hint keep">제외: ${sheet.skipped.map((x) => esc(x.name) + '(' + esc(x.reason) + ')').join(', ')}</p>`;
+    if (r.blockedN) h += `<p class="hint keep">전략 자체의 보유 한도에 막혀 살 수 없는 신호 ${r.blockedN}건은 제외했습니다.</p>`;
+    if (sheet.skipped.length) h += `<p class="hint keep">제외 ${sheet.skipped.length}종목: ${sheet.skipped.slice(0, 8).map((x) => esc(x.name) + '(' + esc(x.reason) + ')').join(', ')}${sheet.skipped.length > 8 ? ' 외' : ''}</p>`;
     h += `<details class="perfbox scorerep"><summary><b>📊 점수 성적표</b> <small class="muted">점수가 실제로 맞았는지 · 기록 ${Object.keys(slogGet().days).length}일</small></summary><div id="scoreRep"><button type="button" class="btn sm" data-act="scoreRep">성적표 계산</button></div></details>`;
-    h += `<p class="hint">합계 ${fmtNum(sheet.buys.reduce((a, b) => a + b.amt, 0), 0)}원${sheet.remaining != null ? ` · 주문 후 남는 한도 ${fmtNum(sheet.remaining, 0)}원` : ''}. 체결은 다음 거래일입니다. 한도가 모자라면 날짜와 종목코드로 정한 추첨 순서로 채웁니다(가상 계좌와 같은 방식, 겹친 전략 수는 수익과 관계가 없었습니다). 매도로 생기는 자금은 한도에 더하지 않으며 주문 전 호가를 꼭 확인하세요. 자세한 조건은 시뮬레이션 › 날짜별 신호.</p></section>`;
+    h += `<p class="hint">합계 ${fmtNum(sheet.buys.reduce((a, b) => a + b.amt, 0), 0)}원${sheet.remaining != null ? ` · 주문 후 남는 ${sheet.alloc ? '현금' : '한도'} ${fmtNum(sheet.remaining, 0)}원` : ''}. 체결은 다음 거래일입니다. ${sheet.alloc ? '빈 칸이나 현금이' : '한도가'} 모자라면 날짜와 종목코드로 정한 추첨 순서로 채웁니다(가상 계좌와 같은 방식, 겹친 전략 수는 수익과 관계가 없었습니다). 매도로 생기는 자금은 한도에 더하지 않으며 주문 전 호가를 꼭 확인하세요. 자세한 조건은 시뮬레이션 › 날짜별 신호.</p></section>`;
     return h;
   };
   // 오늘 할 일 카드를 다시 그림(종목별·전략별 보기에서는 안쪽 #candCard 를 채움)
@@ -1211,7 +1236,7 @@
     if (!r) return head('') + `<p class="muted">${todo.busy ? '수집된 시세로 신호를 계산하는 중…' : '자동 수집 데이터가 없거나 아직 읽지 못했습니다.'}</p>`;
     const sells = r.sells || [], buys = (r.sheet && r.sheet.buys) || [];
     const age = r.date ? SM.daysBetween(r.date, todayStr()) : 0;
-    let h = head(esc(r.date) + ' 종가 기준' + (r.scope === 'mine' ? ` · ${r.myCore ? '핵심 전략' : '내 전략'} ${r.myN}개` : ' · 전체 전략')) + `<div class="tsum"><button type="button" class="tnum sell" data-act="stockTab" data-v="rec" data-go="1"><span>매도 후보</span><b>${sells.length}</b></button><button type="button" class="tnum buy" data-act="stockTab" data-v="rec" data-go="1"><span>매수 후보</span><b>${A.buysLeft(r)}</b>${A.buysLeft(r) < buys.length ? `<small>산 것 ${buys.length - A.buysLeft(r)} 제외</small>` : ''}</button></div>${A.dataStatHtml()}`;
+    let h = head(esc(r.date) + ' 종가 기준' + (r.scope === 'mine' ? ` · ${r.myCore ? '핵심 전략' : '내 전략'} ${r.myN}개` : ' · 전체 전략')) + `<div class="tsum"><button type="button" class="tnum sell" data-act="stockTab" data-v="rec" data-go="1"><span>매도 후보</span><b>${sells.length}</b></button><button type="button" class="tnum buy" data-act="stockTab" data-v="rec" data-go="1"><span>매수 후보</span><b>${A.buysLeft(r)}</b>${A.buysLeft(r) < buys.length ? `<small>산 것 ${buys.length - A.buysLeft(r)} 제외</small>` : ''}</button></div>${(() => { const al = SM.allocOf(A.getState()); return al ? `<p class="allocl">한 종목에 <b>${won0(al.per)}</b> · 빈 칸 <b>${al.free}</b>/${al.slots}</p>` : ''; })()}${A.dataStatHtml()}`;
     if (age > 4) h += `<p class="hint warn keep">${ic('alert')} 시세가 ${age}일 전(${esc(r.date)})까지만 수집되어 있습니다.</p>`;
     const ns = Math.min(sells.length, buys.length ? 2 : 3), nb = Math.min(buys.length, 3 - ns);
     const rows = sells.slice(0, ns).map((x) => `<button type="button" class="trow sell" data-act="goStock" data-id="${esc(x.id)}"><i>매도</i><b>${esc(x.name)}</b><span>${fmtNum(x.qty, 0)}주</span><em class="${x.close >= x.avg ? 'rise' : 'fall'}">${((x.close / x.avg - 1) * 100).toFixed(1)}%</em></button>`)
@@ -1262,6 +1287,7 @@
     const held = new Set(S.stocks.filter((x) => !x.watch && SM.stockSummary(x, S.settings).qty > 0).map((x) => String(x.code || '').trim())), my = A.myStrats(), raw = r.rawBuys || [];
     r.scope = A.candScope() === 'mine' && my.ids.size ? 'mine' : 'all'; r.myN = my.ids.size; r.myManual = my.manual; r.myCore = !!my.core; r.allN = new Set(raw.map((b) => b.code)).size;
     const src = r.scope === 'mine' ? raw.filter((b) => my.ids.has(b.sid)) : raw; r.mineN = new Set(raw.filter((b) => my.ids.has(b.sid)).map((b) => b.code)).size;
+    const al = SM.allocOf(S); if (al) { al.bought = new Map(); for (const b of src) if (!al.bought.has(b.code)) al.bought.set(b.code, A.buyDone(b.code, 1, r.date).bought); return SM.buildOrderSheet(src, { date: r.date, held, alloc: al }); }
     return SM.buildOrderSheet(src, { date: r.date, budget: S.settings.todoBudget, per: S.settings.todoPer, invested: SM.portfolio(S).costKRW, held });
   };
   const scopeBar = (r) => {
@@ -1376,7 +1402,7 @@
       ${set.quoteUrl ? `<div class="row gap wrap"><button type="button" class="btn sm primary" data-act="morningQuote">⟳ 현재가로 갭 확인</button>${A.quotes && A.quotes.at ? `<small class="muted">${esc(new Date(A.quotes.at).toTimeString().slice(0, 5))} 기준</small>` : ''}</div>` : '<p class="hint keep">설정 › 자동 수집에서 실시간 현재가 주소를 등록하면 여기서 지금 시세로 갭을 바로 확인할 수 있습니다.</p>'}
       <div class="sgrid sgrid2"><label class="sg"><span>매수 지정가 여유 (종가 +%)</span><span class="sgi"><input class="inp" type="number" min="0" max="10" step="0.1" inputmode="decimal" data-change="morningLimit" value="${set.todoLimit}"><i>%</i></span></label><label class="sg"><span>갭 상승 보류 (시초가 +%)</span><span class="sgi"><input class="inp" type="number" min="0" max="30" step="0.5" inputmode="decimal" data-change="morningGap" value="${set.todoGap}"><i>%</i></span></label></div>
       ${total ? '' : '<p class="muted">오늘은 새로 낼 주문이 없습니다.</p>'}${grp('b', '매수 (장 시작 전 예약·시간외 주문)', 'buy')}${grp('s', '매도 신호 (지정가 매도)', 'sell')}${grp('t', '미리 걸어 둘 주문 (목표가·손절가)', 'sell')}
-      ${d.blockedN ? `<p class="hint keep">한도에 막힌 신호 ${d.blockedN}건은 제외했습니다.${d.remaining != null ? ` 주문 후 남는 한도 ${px(d.remaining)}원.` : ''}</p>` : ''}
+      ${d.blockedN ? `<p class="hint keep">한도에 막힌 신호 ${d.blockedN}건은 제외했습니다.${d.remaining != null ? ` 주문 후 남는 ${S.settings.alloc ? '현금' : '한도'} ${px(d.remaining)}원.` : ''}</p>` : ''}
       <p class="hint">지정가보다 비싸게 시작하면 체결되지 않을 수 있고, 그날은 놓치는 대신 비싼 추격 매수를 피합니다. 호가 단위에 맞춰 반올림했습니다. 시초가는 실제 개장 후에만 알 수 있어서 ‘보류’ 기준은 장 시작 직전 예상체결가(8시 30분~9시)와 비교해 보세요. 신호는 과거 데이터 기반이며 수익을 보장하지 않습니다.</p>`;
   }
   function morningRender() { const el = document.getElementById('morningBody'); if (el) { el.innerHTML = morningHtml(); if (A.compactHints) A.compactHints(el); } }
