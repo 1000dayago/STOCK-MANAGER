@@ -668,6 +668,15 @@ t('가상 계좌 정확도: 액면분할 환산(보유·주문·신호)·돈이 
   const U = new Map([['A', mk(20, 25, 5)]]), a = run(U), p = a.pos.A;
   assert.equal(p.lots.reduce((s, l) => s + l.qty, 0), 500); assert.ok(Math.abs(p.lots[0].price - 2000) < 1e-6); assert.ok(a.eq.every((q) => Math.abs(q[1] - 1e7) < 2)); assert.equal(a.fills.filter((f) => f.side === 'S').length, 0);
   assert.equal(a.fills.filter((f) => f.st === 'split').length, 1); assert.ok(/100주 → 500주/.test(a.fills.find((f) => f.st === 'split').note)); assert.equal(SM.paSummary(a, U).cancels, 0);
+  { // 자금 배분(slots): 한 칸 = 평가금 ÷ 칸 수, 한 종목 한 칸, 칸 수까지만, 추천 화면(buildOrderSheet)과 같은 종목·수량
+    const M = new Map(['A', 'B', 'C', 'D', 'E'].map((k) => [k, mk(20)])), z = run(M, { slots: 3, cash: 9e6 }, days[20]), al = SM.buildOrderSheet([...M.keys()].map((code) => ({ code, name: code, close: 10000, sname: 's', sid: 's', qtyShown: 1 })), { date: days[20], held: new Set(), alloc: { per: 3e6, cash: 9e6, free: 3 } });
+    assert.equal(z.per, 3e6); assert.deepEqual(z.pend.map((o) => [o.code, o.qty]), al.buys.map((b) => [b.code, b.qty])); assert.equal(z.pend.length, 3); assert.equal(z.pend[0].qty, 300); assert.equal(z.skipped, 2);
+    SM.paStep(z, M, S0, { end: days[30] }); assert.equal(Object.keys(z.pos).length, 3); assert.ok(z.cash >= 0); assert.equal(SM.paSummary(z, M).slots, 3);
+    const it = [...M].map(([k, d]) => SM.paBtItem(z, k, d, k, S0)); assert.ok(Math.abs(SM.paBtSum(z, it, S0) - SM.paSummary(z, M).ret) < 1e-9); /* 같은 기간 백테스트도 같은 규칙 */
+    const c2 = Object.assign({}, cfg, { maxLots: 5 }), M2 = new Map([['A', mk(20)]]); M2.get('A').v[22] = 2000000; const h = SM.paNew({ sid: 's', cfg: c2, start: days[15], cash: 9e6, slots: 3, slip: 0 }); SM.paStep(h, M2, S0, { end: days[30] }); assert.equal(h.pos.A.lots.length, 1);
+    const dear = run(M, { slots: 50, cash: 4e5 }); assert.equal(dear.dear, 5); assert.equal(Object.keys(dear.pos).length, 0); /* 1주(1만 원)가 한 칸(8천 원)보다 비쌈 */
+    assert.equal(SM.paNew({ cfg, start: days[0], per: 2e6 }).slots, 0); assert.equal(SM.paNormalize({ accts: [{ id: 'q', cfg, start: days[0] }] }).accts[0].slots, 0); /* 예전 계좌는 그대로 */
+  }
   // 하루씩 나눠 처리해도(분할을 모르는 자료로 먼저 처리한 뒤 이어서) 결과가 같음
   const cut = (d, n) => { const o = {}; for (const k in d) o[k] = Array.isArray(d[k]) ? d[k].slice(0, n) : d[k]; return o; }, b = SM.paNew({ sid: 's', name: '시험', cfg, start: days[15], cash: 1e7, per: 2e6, slip: 0 });
   for (let n = 17; n <= 31; n++) SM.paStep(b, new Map([['A', cut(U.get('A'), n)]]), S0, {});

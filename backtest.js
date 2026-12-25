@@ -771,11 +771,24 @@
     if (!dates.length) return { error: '계산할 데이터가 없습니다.' };
     let cash = capital, accepted = [], rejected = { cash: 0, count: 0, per: 0, slots: 0 }, nextBuy = 0, peakUse = 0, maxHeld = 0, useSum = 0;
     const open = [], held = new Map(), eq = [], per = new Map(), sellsAt = new Map();
+    /* 자금 배분(opt.slots): 한 종목 한 칸, 한 칸 = 전날 평가금 ÷ 칸 수. 신호의 수량 대신 칸 금액에 맞춰 비례로 줄이거나 늘림(나눠 판 매수는 한 묶음으로) */
+    const slots = Math.max(0, Math.floor(num(opt.slots, 0))), lotQ = new Map(), fit = new Map(), lk = (p) => p.code + '|' + p.buyDate;
+    if (slots) for (const p of pos) lotQ.set(lk(p), (lotQ.get(lk(p)) || 0) + p.qty);
     const closeAt = (p, d) => { let k = p.ix.get(d); if (k == null) { k = -1; for (let j = p.data.d.length - 1; j >= 0; j--) if (p.data.d[j] <= d) { k = j; break; } } return k < 0 ? p.price : p.data.c[k]; };
     for (const d of dates) {
       for (const p of open.slice()) if (p.sellDate && p.sellDate <= d) { cash += p.cost + p.pnlRealized; open.splice(open.indexOf(p), 1); held.set(p.code, held.get(p.code) - p.cost); if (held.get(p.code) < 1e-6) held.delete(p.code); const q = per.get(p.code) || { pnl: 0, n: 0 }; q.pnl += p.pnlRealized; q.n++; per.set(p.code, q); }
       while (nextBuy < pos.length && pos[nextBuy].buyDate <= d) {
         const p = pos[nextBuy++], cur = held.get(p.code) || 0;
+        if (slots) {
+          let f = fit.get(lk(p));
+          if (f === undefined) {
+            f = 0; const i = p.ix.get(d), pc = i > 0 ? p.data.c[i - 1] : p.price, amt = ((eq.length ? eq[eq.length - 1].v : 0) + capital) / slots, tq = lotQ.get(lk(p)), unit = p.cost / p.qty, want = Math.floor(amt / pc), q = Math.min(want, Math.floor(cash / unit));
+            if (cur || held.size >= slots) rejected.slots++; else if (want < 1) rejected.per++; else if (q < 1 || (q < want && q * pc < amt / 2)) rejected.cash++; else f = q / tq;
+            fit.set(lk(p), f); if (!f) rejected.count++;
+          }
+          if (!f) continue; p.qty *= f; p.cost *= f; if (p.pnlRealized != null) p.pnlRealized *= f;
+          cash -= p.cost; held.set(p.code, cur + p.cost); open.push(p); accepted.push(p); continue;
+        }
         if (p.cost > cash) { rejected.cash++; rejected.count++; continue; }
         if ((!cur && maxStocks > 0 && held.size >= maxStocks)) { rejected.count++; rejected.slots++; continue; }
         if (perStock > 0 && cur + p.cost > perStock) { rejected.per++; rejected.count++; continue; }

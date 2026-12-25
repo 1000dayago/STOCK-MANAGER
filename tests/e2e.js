@@ -601,9 +601,15 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         const pre = await page.evaluate(() => document.querySelectorAll('.modal [name=paSid]:checked').length);
         ok('가상 계좌 만들기 창: 전략 목록과 시작 자금·종목당 한도·슬리피지, 기본으로 전략 2개 체크', pre === 2 && !!(await page.$('.modal [name=cash]')) && !!(await page.$('.modal [name=slip]')), pre);
         await page.evaluate(() => { [...document.querySelectorAll('.modal [name=paSid]')].forEach((b, k) => { b.checked = k === 0; }); });
+        { // 살 금액: 자금 배분이 기본(20칸) · 전략 금액으로 바꾸면 칸 수 대신 한도 칸이 보임 · 자금을 바꾸면 한 칸 금액이 바로 바뀜
+          const st = () => page.evaluate(() => { const f = document.getElementById('mform').elements, v = (e) => !!e.closest('label').offsetParent; return { size: f.paSize.value, slots: v(f.slots) ? f.slots.value : '', per: v(f.per), pv: document.getElementById('paSizePv').textContent }; });
+          const x1 = await st(); await page.fill('.modal [name=cash]', '30,000,000'); const x2 = await st(); await page.check('.modal [name=paSize][value=per]'); const x3 = await st(); await page.check('.modal [name=paSize][value=slots]'); await page.fill('.modal [name=cash]', '10,000,000'); const x4 = await st();
+          ok('가상 계좌 살 금액: 자금 배분 20칸이 기본 · 한 칸 금액 바로 계산 · 전략 금액으로 바꾸면 한도 칸으로 전환', x1.size === 'slots' && x1.slots === '20' && !x1.per && /500,000원/.test(x1.pv) && /1,500,000원/.test(x2.pv) && !x3.slots && x3.per && /전략에 적힌/.test(x3.pv) && x4.slots === '20' && /500,000원/.test(x4.pv), { x1, x2, x3, x4 });
+        }
         await page.click('.modal button[type=submit]');
         await page.waitForFunction(() => { const a = SM.app.paAccts()[0]; return a && a.last && a.last === a.start; }, null, { timeout: 60000 });
         const a0 = await page.evaluate(() => { const a = SM.app.paAccts()[0]; return { n: SM.app.paAccts().length, start: a.start, eq: a.eq.length, ver: /^[0-9a-f]{8}$/.test(a.ver), cash: a.cash0, fills: a.fills.length }; });
+        { const al = await page.evaluate(() => { const a = SM.app.paAccts()[0], k = SM.app.paDupKey(a); return { slots: a.slots, chip: document.querySelector('#paCard .paacct').textContent, diff: k !== SM.app.paDupKey(Object.assign({}, a, { slots: 0 })) }; }); ok('배분 계좌: 칸 수가 저장되고 계좌에 한 칸 금액·빈 칸 표시, 예전 방식 계좌와 중복으로 보지 않음', al.slots === 20 && /자금 배분 20칸 · 한 칸 500,000원 · 빈 칸 20/.test(al.chip) && al.diff, al); }
         ok('시작하면 계좌 1개가 생기고 시작일(최근 수집일) 하루만 처리(체결 없음, 설정 버전 고정)', a0.n === 1 && a0.eq === 1 && a0.ver && a0.cash === 10000000 && a0.fills === 0, a0);
         { // 중복 경고: 같은 전략을 또 고르면 확인 창 → 취소하면 안 만들어짐 · 창에 ‘이미 계좌 1개’
           await page.evaluate(() => SM.app.render()); await page.click('#paCard [data-act=paNewOpen]'); await page.waitForSelector('.modal [name=paSid]');
@@ -612,7 +618,7 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           await page.evaluate((sid) => { [...document.querySelectorAll('.modal [name=paSid]')].forEach((b) => { b.checked = b.value === sid; }); }, await page.evaluate(() => SM.app.paAccts()[0].sid));
           await page.click('.modal button[type=submit]'); await page.waitForTimeout(300); dlg.mode = 'accept'; const msg = dlg.msgs.slice(m0).join(' ');
           const n = await page.evaluate(() => SM.app.paAccts().length), open = !!(await page.$('.modal [name=paSid]'));
-          ok('가상 계좌 중복 경고: 이미 있는 전략은 ‘이미 계좌 1개’ 표시, 다시 고르면 확인 창(취소 → 안 만들어지고 창 유지)', /이미 계좌 1개/.test(lab) && /이미 있습니다/.test(msg) && /자금·한도·슬리피지까지 같음/.test(msg) && n === 1 && open, { lab: lab.slice(0, 80), msg: msg.slice(0, 120), n, open });
+          ok('가상 계좌 중복 경고: 이미 있는 전략은 ‘이미 계좌 1개’ 표시, 다시 고르면 확인 창(취소 → 안 만들어지고 창 유지)', /이미 계좌 1개/.test(lab) && /이미 있습니다/.test(msg) && /자금·칸 수·슬리피지까지 같음/.test(msg) && n === 1 && open, { lab: lab.slice(0, 80), msg: msg.slice(0, 120), n, open });
           await page.evaluate(() => SM.app.closeModal()); await page.waitForTimeout(150);
           { // 넓은 종목 계좌: 서버 계산이 없으면 못 고름 · 있으면 앱은 처리하지 않고 표시만
             await page.click('#paCard [data-act=paNewOpen]'); await page.waitForSelector('.modal [name=paWide]');
