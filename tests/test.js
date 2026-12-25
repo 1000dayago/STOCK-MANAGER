@@ -540,6 +540,15 @@ t('자동 가상매매 엔진: 신호 다음 날 시가 체결·보유일 매도
   assert.equal(SM.paEndDate(new Map([['x', { d: ['2026-01-01', '2026-01-02'] }], ['y', { d: ['2026-01-01'] }], ['z', { d: ['2026-01-01', '2026-01-02'] }], ['w', { d: ['2026-01-01', '2026-01-02'] }], ['v', { d: ['2026-01-01', '2026-01-02'] }]])), '2026-01-01');
   const N = SM.paNormalize({ accts: [a, { id: 'bad' }] }); assert.equal(N.accts.length, 1);
 });
+t('언제 파는지 한 줄(exitPlan)·코스피에 넣었다면(rvBench)', () => {
+  const mk = (signals, levels, near) => ({ close: 100, signals, near: near || [], levels: Object.assign({ target: null, stop: null, trail: null, holdLeft: null }, levels) });
+  assert.equal(SM.exitPlan(null), null); assert.equal(SM.exitPlan(mk([], {})).k, 'hold');
+  { const p = SM.exitPlan(mk([], { stop: 80, trail: 90, target: 120, holdLeft: 3 })); assert.equal(p.t, '손절선 90(−10.0%) · 목표 120(+20.0%) · 3거래일 남음'); } // 더 가까운 손절선
+  assert.equal(SM.exitPlan(mk([], { upHold: true, holdLeft: -2 })).t, '상승 추세가 꺾이면 매도'); assert.equal(SM.exitPlan(mk([], { stop: 98 }, [{ why: '손절' }])).k, 'near');
+  assert.deepEqual([SM.exitPlan(mk([{ why: '손절' }], {})).k, SM.exitPlan(mk([{ why: '분할 익절' }], {})).t], ['sell', '매도 신호 · 분할 익절(일부만)']);
+  const idx = { d: ['2025-01-01', '2025-01-02', '2025-01-03'], c: [100, 110, 121] }, T = (buy, sell, cost, pnl, market) => ({ buy, sell, cost, pnl, market }); const b = SM.rvBench([T('2025-01-01', '2025-01-03', 1000, 100), T('2025-01-02', '2025-01-03', 1000, -50), T('2025-01-01', '2025-01-03', 9999, 1, 'US'), T('2024-01-01', '2025-01-03', 5, 5)], idx);
+  assert.equal(b.n, 2); assert.equal(b.mine, 50); approx(b.idx, 210 + 100, 1e-9); assert.equal(SM.rvBench([], idx), null); assert.equal(SM.rvBench([T('a', 'b', 1, 1)], null), null);
+});
 t('규칙대로 했다면: 신호 다음 날 시가, 일찍·늦게·규칙대로·신호 전, 분할 익절, 분할 전 가격, 합계', () => {
   const d = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10)), c = d.map((_, i) => 100 + i), data = { d, c, o: c.map((x) => x + 0.5) }, cfg = (...conds) => ({ entries: { mode: 'AND', conds: [] }, exits: { mode: 'OR', conds } }), L = (id, i, price) => ({ id, date: d[i], price: price || c[i], qty: 10 });
   const hd = SM.rvRuleExits([L('a', 2), L('b', 5)], data, cfg({ type: 'holdDays', n: 5 })); assert.deepEqual([hd.get('a').date, hd.get('a').px, hd.get('a').open], [d[8], 108.5, false]); assert.equal(hd.get('b').date, d[11]); // 5거래일 채운 날 신호 → 다음 날 시가, 순번마다 따로

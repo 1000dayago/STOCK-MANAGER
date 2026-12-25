@@ -55,6 +55,12 @@
     const can = rows.filter((r) => r.sid && r.level !== 'few'); if (can.length > 1) can.sort((a, b) => b.avgRet - a.avgRet).forEach((r, i) => { r.rank = i + 1; });
     return rows.sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9) || !a.sid - !b.sid || b.n - a.n);
   }
+  /* 같은 돈을 같은 날 사고판 만큼 코스피에 넣었다면(국내 매매만, 수수료·세금 빼지 않음) → {n, mine, idx} */
+  function rvBench(trades, idx) {
+    if (!idx || !idx.d || !idx.d.length) return null; let n = 0, mine = 0, b = 0;
+    for (const t of trades) { if (t.market === 'US' || !(t.cost > 0)) continue; const i = at(idx.d, t.buy), j = at(idx.d, t.sell); if (i < 0 || j < i || !(idx.c[i] > 0)) continue; n++; mine += t.pnl; b += t.cost * (idx.c[j] / idx.c[i] - 1); }
+    return n ? { n, mine, idx: b } : null;
+  }
   function rvCurve(sales) { const m = new Map(); for (const s of sales) m.set(s.d, (m.get(s.d) || 0) + s.pnl); let c = 0; return [...m].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([d, v]) => ({ d, v, cum: (c += v) })); }
 
   const at = (d, date) => { let lo = 0, hi = d.length - 1, k = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (d[m] <= date) { k = m; lo = m + 1; } else hi = m - 1; } return k; };
@@ -121,6 +127,6 @@
     return { total, n: losers.length, rows: CAUSES.map(([k, name, tip]) => { const l = g(k), s = l.reduce((a, t) => a - t.pnl, 0); return { k, name, tip, n: l.length, sum: s, share: total > 0 ? s / total : 0 }; }).filter((r) => r.n),
       mkt: losers.filter((t) => c(t).mkt <= -0.03).length, rebound: losers.filter((t) => c(t).afterHi >= 0.1).length, seen: losers.filter((t) => c(t).aft >= 20).length };
   }
-  Object.assign(SM, { rvReal, rvPaper, rvAgg: agg, rvByStrat, rvCurve, rvCause, rvCauseSum, rvRuleCfg, rvRuleHasExit: hasExit, rvRuleExits, rvRuleCmp, rvRuleSum, RV_CAUSES: CAUSES, RV_FEW: FEW, RV_OK: OK });
+  Object.assign(SM, { rvReal, rvPaper, rvAgg: agg, rvByStrat, rvBench, rvCurve, rvCause, rvCauseSum, rvRuleCfg, rvRuleHasExit: hasExit, rvRuleExits, rvRuleCmp, rvRuleSum, RV_CAUSES: CAUSES, RV_FEW: FEW, RV_OK: OK });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof self !== 'undefined' ? self : globalThis);

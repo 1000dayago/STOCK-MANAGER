@@ -934,6 +934,15 @@
     return { asOf: data.d[i], close: c, avg, qty, signals, levels, near };
   }
 
+  // 보유 종목의 ‘언제 파는지’ 한 줄: exitSignalsAt 결과 → {k: sell|near|hold, t}
+  function exitPlan(r) {
+    if (!r) return null; const c = r.close, lv = r.levels, w = (v) => Math.round(v).toLocaleString('en-US'), gap = (v) => { const g = (v / c - 1) * 100; return (g >= 0 ? '+' : '−') + Math.abs(g).toFixed(1) + '%'; };
+    if (r.signals.length) { const part = r.signals.every((x) => x.why === '분할 익절'); return { k: 'sell', t: `매도 신호 · ${[...new Set(r.signals.map((x) => (x.why === '신호 청산' ? '전략 조건 충족' : x.why)))].join('·')}${part ? '(일부만)' : ''}`, why: r.signals[0].why }; }
+    const out = [], st = [lv.stop, lv.trail].filter((v) => v != null && v < c), s = st.length ? Math.max(...st) : null;
+    if (s != null) out.push(`손절선 ${w(s)}(${gap(s)})`); if (lv.target != null && lv.target > c) out.push(`목표 ${w(lv.target)}(${gap(lv.target)})`);
+    if (lv.upHold) out.push('상승 추세가 꺾이면 매도'); else if (lv.holdLeft != null && lv.holdLeft > 0) out.push(`${lv.holdLeft}거래일 남음`);
+    return { k: r.near.length ? 'near' : 'hold', t: out.join(' · ') || '매도 신호 없음 · 계속 보유' };
+  }
   /* ---------- 엔진 ---------- */
   function runBacktest(data, cfg, settings) {
     const n = data.c.length;
@@ -1500,7 +1509,7 @@
   Object.assign(SM, { summarizeMulti });
   SM.market = SM.market || {};
   SM.rsNow = rsNow; SM.withEarn = withEarn; SM.TEST_IDS = EXAMPLES.filter((e) => /^tx-/.test(e.id)).map((e) => e.id);
-  Object.assign(SM, { withBuyAmount, followPlan, forwardEvents, summarizeForward, entryStatusAt, compareToSim, portfolioReplay, buildOrderSheet, exitSignalsAt, entrySignalsAt, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
+  Object.assign(SM, { withBuyAmount, followPlan, forwardEvents, summarizeForward, entryStatusAt, compareToSim, portfolioReplay, buildOrderSheet, exitSignalsAt, exitPlan, entrySignalsAt, detectSplits, adjustSplits, exprOf, exprLeaves, evalExpr, signalStats, applyWithin });
   Object.assign(SM, { dataInfo, detectFlowUnit, parseOHLCV, parseTable, guessFlowCols, mergeFlow, parseDate, splitTable, guessCols, kindOf, analyzeTable, buildDataset, mergeDatasets, sameStockScore, sma, ema, rsi, macd, bollinger, COND_DEFS, runBacktest, runSplitValidation, overlayLines, blankCfg, closeOn, buyHoldFrom, needsFlow });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

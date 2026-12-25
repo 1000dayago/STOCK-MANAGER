@@ -221,10 +221,9 @@
   };
   /* 자금 자동 배분: 요약 줄과 설정 창(계산은 core.js allocOf) */
   const won0 = (v) => `${fmtNum(Math.round(v), 0)}원`;
-  const allocBar = (al) => `<div class="allocbox"><div class="row between"><b>자금 자동 배분</b><button type="button" class="btn sm" data-act="allocOpen">바꾸기</button></div>
-    <div class="allocn"><span>한 종목에 <b>${won0(al.per)}</b></span><span>빈 칸 <b>${al.free}</b> / ${al.slots}</span><span>남은 현금 <b>${won0(al.cash)}</b></span></div>
-    <div class="allocm" role="img" aria-label="${al.slots}칸 중 ${al.used}칸 사용"><i style="width:${Math.min(100, (al.used / al.slots) * 100).toFixed(1)}%"></i></div>
-    <small class="muted">총 자산 ${won0(al.equity)}${al.at ? ` · ${esc(al.at)}에 맞춘 뒤 손익을 더해 계산` : ''}</small>${al.over > 0 ? `<p class="hint warn keep">보유 주식이 총 자산보다 ${won0(al.over)} 많습니다. ‘바꾸기’에서 총액을 다시 맞추세요.</p>` : ''}${al.big.length ? `<p class="hint warn keep">한 칸의 두 배가 넘는 종목: ${al.big.slice(0, 3).map(esc).join(', ')}${al.big.length > 3 ? ' 외' : ''}. 한 종목에 몰려 있으면 손실도 커집니다.</p>` : ''}</div>`;
+  const allocBar = (al) => `<div class="allocbox"><button type="button" class="btn sm" data-act="allocOpen">바꾸기</button>
+    <div class="allocn"><span>한 종목에 <b>${won0(al.per)}</b></span><span>빈 칸 <b>${al.free}</b>/${al.slots}</span><span>현금 <b>${won0(al.cash)}</b></span></div>
+    ${al.over > 0 ? `<p class="hint warn keep">보유 주식이 총 자산보다 ${won0(al.over)} 많습니다. ‘바꾸기’에서 총액을 다시 맞추세요.</p>` : ''}${al.big.length ? `<p class="hint warn keep">한 칸의 두 배가 넘는 종목: ${al.big.slice(0, 3).map(esc).join(', ')}${al.big.length > 3 ? ' 외' : ''}. 한 종목에 몰려 있으면 손실도 커집니다.</p>` : ''}</div>`;
   const allocPrev = (total, slots) => { const v = Math.floor(total / slots); return total > 0 ? `한 종목에 <b>${won0(v)}</b>씩 최대 ${slots}종목. 1주가 ${won0(v)}보다 비싼 종목은 후보에서 빠집니다.` : '금액을 넣으면 한 종목에 살 금액이 나옵니다.'; };
   A.handlers.allocOpen = () => {
     const S = A.getState(), al = SM.allocOf(S), sl = al ? al.slots : 20;
@@ -243,6 +242,26 @@
   A.handlers.allocOff = () => { A.getState().settings.alloc = null; A.save(); A.closeModal(); A.fillTodo(false); toast('자금 자동 배분을 껐습니다. 수량은 전략 설정대로 계산합니다'); };
   /* 매도 기준 없는 보유 종목 알림(홈·추천) */
   A.noExitHtml = () => { const L = SM.noExitStocks(A.getState()); return L.length ? `<button type="button" class="nxrow" data-act="nxOpen"><span><b>매도 기준이 없는 보유 ${L.length}종목</b><small>${L.slice(0, 3).map((x) => esc(x.name)).join(', ')}${L.length > 3 ? ' 외' : ''} · 팔 때가 돼도 알려 드리지 못합니다</small></span><em>정하기 ›</em></button>` : ''; };
+  /* ---------- 보유 종목마다 ‘언제 파는지’: 연결한 전략의 매도 조건을 최신 종가로 확인(목록·매도 창에서 같이 씀) ---------- */
+  const plans = new Map(); let planRun = 0;
+  const planKey = (st) => [st.id, SM.data.closedDay ? SM.data.closedDay() : '', (st.strats || []).map((q) => q.id + (q.cfg ? SM.cfgVer(q.cfg) : '')).join(), st.lots.map((l) => l.id + SM.lotRem(st, l) + l.price + l.date + ((SM.lotMain(l) || {}).id || '')).join()].join('|');
+  A.planOf = async (st) => {
+    const key = planKey(st), h = plans.get(st.id); if (h && h.key === key) return h; let best = null, tried = false, sid = '';
+    const qs = (st.strats || []).filter((q) => q.cfg && SM.exprLeaves(SM.exprOf(q.cfg.exits)).length);
+    if (qs.length) { let ds = null; try { await A.btMarketLoad(); } catch (e) { /* 지수 없음 */ } try { ds = await A.stockDataset(st); } catch (e) { ds = null; }
+      for (const q of qs) { const lots = A.stratLotsAll(st, q); if (!lots.length || !ds || !ds.data) continue; let p = null; try { p = SM.exitPlan(SM.exitSignalsAt(ds.data, q.cfg, lots)); } catch (e) { p = null; } tried = true; if (p && (!best || p.k === 'sell' && best.k !== 'sell' || p.k === 'near' && best.k === 'hold')) { best = p; sid = q.id; } }
+      if (best) best = Object.assign({ asOf: ds.data.d[ds.data.d.length - 1], sname: ((qs.find((q) => q.id === sid) || {}).name || '').replace(/ : .*$/, '') }, best); }
+    const r = Object.assign({ key }, best || (qs.length ? { k: 'na', t: tried ? '매도 신호 없음' : '시세 자료가 없어 확인 못 함' } : { k: 'none', t: st.noExitOk ? '매도 알림 끔' : '매도 기준 없음' })); plans.set(st.id, r); return r;
+  };
+  A.planLine = (st) => { const h = plans.get(st.id), ok = h && h.key === planKey(st), none = !(st.strats || []).some((q) => q.cfg); return `<small class="hplan ${ok ? h.k : none ? 'none' : 'wait'}" data-plan="${esc(st.id)}">${ok ? esc(h.t) : none ? (st.noExitOk ? '매도 알림 끔' : '매도 기준 없음') : '매도 기준 확인 중…'}</small>`; };
+  A.planKick = async (list) => { const my = ++planRun; for (const st of list) { if (my !== planRun) return; const r = await A.planOf(st); document.querySelectorAll(`[data-plan="${st.id}"]`).forEach((el) => { el.className = 'hplan ' + r.k; el.textContent = r.t; }); await new Promise((z) => setTimeout(z, 0)); } };
+  // 팔기 전 확인: 매도 신호가 났는지, 안 났으면 일찍 파는 것임을 알림(막지는 않음)
+  A.sellCheckFill = async (st) => {
+    const el0 = document.getElementById('sCheck'); if (!el0) return; const r = await A.planOf(st), el = document.getElementById('sCheck'); if (!el || !A.sell || A.sell.stockId !== st.id) return;
+    const M = { sell: ['ok', `<b>${esc(r.t)}</b><span>전략 규칙대로 파는 것입니다.</span>`], none: ['', `<b>${esc(r.t)}</b><span>연결된 전략이 없어 팔 때인지 알려 드릴 수 없습니다.</span>`], na: ['', `<b>${esc(r.t)}</b>`] };
+    const [c, t] = M[r.k] || ['warn', `<b>아직 매도 신호가 없습니다</b><span>${esc(r.t)}</span><span>지금 팔면 규칙보다 일찍 파는 것입니다. 과거 시험(핵심 전략 3개, 2017~2022년)에서 +10%에 일찍 판 쪽은 연 수익이 19.6%에서 14.4%로 줄었습니다.</span>`];
+    el.className = 'scheck ' + c; el.hidden = false; el.innerHTML = t; const s = document.getElementById('sReason'); if (s && !s.value) { const v = r.k === 'sell' ? (/손절/.test(r.why) ? '손절' : /기간/.test(r.why) ? '보유기간 만료' : /목표|익절/.test(r.why) ? '목표 도달' : '전략 매도 신호') : r.k === 'hold' || r.k === 'near' ? '직접 판단' : ''; if (v) s.value = v; }
+  };
   A.handlers.nxOpen = () => {
     const L = SM.noExitStocks(A.getState()); if (!L.length) return A.closeModal();
     A.openModal(`<h3>매도 기준 정하기</h3><p class="hint keep">살 때 따른 전략을 연결하면 그 전략의 매도 조건으로 날마다 확인합니다. 오래 들고 갈 종목은 ‘알림 끄기’를 누르세요.</p>
@@ -1171,7 +1190,7 @@
     }
   };
   /* ---------- 홈 “오늘 할 일”: 매도할 것 + 살 것(한도 반영 주문표) ---------- */
-  const todo = (A.todo = { res: null, at: 0, busy: false, view: 'sheet' }); // view: sheet(합산 주문표) · stock(종목별) · strat(전략별·한도)
+  const todo = (A.todo = { res: null, at: 0, busy: false, view: 'sheet', setOpen: !!window.__recOpen /* 시험에서만 펼친 채 시작 */ }); // view: sheet(합산 주문표) · stock(종목별) · strat(전략별·한도)
   /* ---------- 추천 목록에 점수·순위를 바로: 후보 비교와 같은 계산을 뒤에서 돌려 채움 ---------- */
   const recB = (x) => { if (x.code) return x; const st = A.getState().stocks.find((q) => q.id === x.id); return { code: st ? String(st.code || '').trim() : '', name: x.name, sids: [x.sid].filter(Boolean), hits: [x.sname].filter(Boolean), qty: x.qty, close: x.close }; }; // 매도 후보도 같은 모양으로
   const recItem = (b, date) => { const m = cmp.cache[b.code + '|' + date + '|' + (b.sids || []).join(',')]; return { b, m, sc: m && !m.err ? cmpScore(b, m) : { sc: -1, why: [], parts: null } }; };
@@ -1179,7 +1198,8 @@
   const recScoreChip = (x) => (x.m && !x.m.err ? `<span class="cm-sc rsc" title="${esc(x.sc.why.join(' · '))}">${fmtSc(x.sc.sc)}<small>/${CMP_MAX}</small></span>` : x.m ? `<span class="cm-sc rsc pend" title="${esc(x.m.err || '')}">점수 없음</span>` : '<span class="cm-sc rsc pend">…</span>');
   const AREA = [['tr', '추세', 20], ['po', '타이밍', 15], ['fl', '수급', 15], ['ea', '실적', 15], ['st', '전략', 10], ['fi', '재무', 10], ['rk', '안정', 10], ['lq', '거래대금', 5], ['ev', '공시', 0]];
   const recWhy = (x) => (x.m && !x.m.err && x.sc.parts ? `<details class="scwhy" data-act="rowNoop"><summary data-act="rowNoop">점수 근거 <small class="muted">${AREA.filter(([k]) => k !== 'ev' || x.sc.parts.ev).map(([k, t, mx]) => `${t} ${fmtSc(x.sc.parts[k])}${mx ? '/' + mx : ''}`).join(' · ')}</small></summary><div>${esc(x.sc.why.join(' · ') || '가점 없음')}</div></details>` : '');
-  const recSortBar = () => { const key = cmp.sort, chip = (v, t) => `<button type="button" class="chip ${key === v ? 'on' : 'off'}" data-act="recSort" data-v="${v}">${t}</button>`; return `<div class="chips recsort" role="group" aria-label="정렬">${chip('score', '점수순')}${chip('strat', '전략 성적순')}${chip('flow', '수급순')}${chip('earn', '실적순')}${chip('dd', '낙폭 적은 순')}<button type="button" class="chip ${cmp.hideDone ? 'on' : 'off'}" data-act="recHideDone">산 것 숨김</button></div>${rs.busy ? `<div class="rsprog" role="progressbar" aria-valuemin="0" aria-valuemax="${rs.total}" aria-valuenow="${rs.done}"><div class="rsbar"><i style="width:${rs.total ? Math.round((rs.done / rs.total) * 100) : 0}%"></i></div><small class="muted">점수 계산 중 ${rs.done}/${rs.total} · 끝난 종목부터 매수 버튼이 풀립니다</small></div>` : ''}`; };
+  const recSortBar = () => { const key = cmp.sort, chip = (v, t) => `<button type="button" class="chip ${key === v ? 'on' : 'off'}" data-act="recSort" data-v="${v}">${t}</button>`; return `<div class="chips recsort" role="group" aria-label="정렬">${chip('score', '점수순')}${chip('strat', '전략 성적순')}${chip('flow', '수급순')}${chip('earn', '실적순')}${chip('dd', '낙폭 적은 순')}<button type="button" class="chip ${cmp.hideDone ? 'on' : 'off'}" data-act="recHideDone">산 것 숨김</button></div>`; };
+  const recProg = () => `${rs.busy ? `<div class="rsprog" role="progressbar" aria-valuemin="0" aria-valuemax="${rs.total}" aria-valuenow="${rs.done}"><div class="rsbar"><i style="width:${rs.total ? Math.round((rs.done / rs.total) * 100) : 0}%"></i></div><small class="muted">점수 계산 중 ${rs.done}/${rs.total} · 끝난 종목부터 매수 버튼이 풀립니다</small></div>` : ''}`;
   const rs = (A.recRs = { busy: false, done: 0, total: 0, run: 0 }), REC_TIMEOUT = 20000; // 한 종목이 20초 넘게 걸리면 '점수 없음'으로 두고 매수 잠금을 풂
   A.recScoreKick = () => {
     const r = todo.res; if (!r || rs.busy) return; const date = r.date, list = ((r.sheet && r.sheet.buys) || []).concat(r.sells || []).map(recB).filter((b) => b.code);
@@ -1196,18 +1216,21 @@
   const todoHtml = () => {
     const S = A.getState(), set = S.settings, r = todo.res, pf = SM.portfolio(S); flowWait = dsOf().s.state === 'flow';
     const seg = `<div class="seg2 grpseg todoseg" role="tablist" aria-label="보기">${[['sheet', '주문표'], ['stock', '종목별'], ['strat', '전략별·한도']].map(([v, t]) => `<button type="button" class="${todo.view === v ? 'on' : ''}" data-act="todoView" data-v="${v}">${t}</button>`).join('')}</div>`;
-    let h = `<section class="card todo"><div class="row between wrap"><h2>오늘 할 일 <small class="muted">${r ? esc(r.date) + ' 종가 기준' : ''}</small></h2><span class="row gap"><button class="btn sm primary" data-act="morningOpen" ${r && !rs.busy ? '' : 'disabled'} title="${rs.busy ? '점수 계산이 끝나면 눌러집니다' : '내일 아침 증권사 앱에 넣을 주문을 가격과 함께 정리'}">☀ 아침 체크리스트${rs.busy ? ' ⏳' : ''}</button><button class="btn sm" data-act="todoRefresh" ${todo.busy ? 'disabled' : ''}>${todo.busy ? '계산 중…' : '다시 계산'}</button></span></div>${r ? A.dataStatHtml() : ''}${regimeHtml()}${seg}`;
-    if (todo.view !== 'sheet') return h + `<div id="candCard"></div></section>`; // 종목별·전략별 후보는 같은 카드 안(전략별 후보 계산)
+    let h = `<section class="card todo"><div class="row between wrap"><h2>오늘 할 일 <small class="muted">${r ? esc(r.date) + ' 종가 기준' : ''}</small></h2><span class="row gap"><button class="btn sm primary" data-act="morningOpen" ${r && !rs.busy ? '' : 'disabled'} title="${rs.busy ? '점수 계산이 끝나면 눌러집니다' : '내일 아침 증권사 앱에 넣을 주문을 가격과 함께 정리'}">☀ 아침 체크리스트${rs.busy ? ' ⏳' : ''}</button></span></div>${r ? A.dataStatHtml() : ''}`;
+    /* 자주 안 바꾸는 것(보기 전환·후보 범위·정렬·한도·다시 계산)은 한 줄로 접고, 후보를 바로 보이게 */
+    const setBox = (inner) => { const open = todo.setOpen || todo.view !== 'sheet', st0 = [todo.view === 'sheet' ? '' : todo.view === 'stock' ? '종목별' : '전략별', r ? (r.scope === 'mine' ? `${r.myCore ? '핵심' : '내'} 전략 ${r.myN}개` : '전체 전략') : '', { score: '점수순', strat: '전략 성적순', flow: '수급순', earn: '실적순', dd: '낙폭 적은 순' }[cmp.sort] || '', cmp.hideDone ? '산 것 숨김' : ''].filter(Boolean).join(' · ');
+      return `<details class="recset nofold" ${open ? 'open' : ''}><summary data-act="recSetTog"><b>보기 설정</b> <small class="muted">${esc(st0)}</small></summary>${seg}${inner}<div class="btns"><button class="btn sm" type="button" data-act="todoRefresh" ${todo.busy ? 'disabled' : ''}>${todo.busy ? '계산 중…' : '다시 계산'}</button></div>${regimeHtml()}</details>`; };
+    if (todo.view !== 'sheet') return h + setBox('') + `<div id="candCard"></div></section>`; // 종목별·전략별 후보는 같은 카드 안(전략별 후보 계산)
     const al = SM.allocOf(S);
-    if (al) h += allocBar(al); else h += `<div class="allocoff"><span><b>자금 자동 배분</b><small class="muted">총 투자금을 넣으면 한 종목에 살 금액과 수량을 정해 줍니다</small></span><button type="button" class="btn sm primary" data-act="allocOpen">켜기</button></div>`;
-    if (!al) h += `<div class="sgrid sgrid2"><label class="sg"><span>총 투자 한도</span><span class="sgi"><input class="inp" type="number" min="0" step="100000" inputmode="numeric" data-change="todoBudget" value="${set.todoBudget || ''}" placeholder="제한 없음"><i>원</i></span></label><label class="sg"><span>종목당 한도</span><span class="sgi"><input class="inp" type="number" min="0" step="100000" inputmode="numeric" data-change="todoPer" value="${set.todoPer || ''}" placeholder="제한 없음"><i>원</i></span></label></div>
+    if (al) h += allocBar(al); else h += `<div class="allocoff"><span><b>살 금액 자동으로 정하기</b><small class="muted">총 투자금만 넣으면 됩니다</small></span><button type="button" class="btn sm primary" data-act="allocOpen">켜기</button></div>`;
+    let lim = ''; if (!al) lim = `<div class="sgrid sgrid2"><label class="sg"><span>총 투자 한도</span><span class="sgi"><input class="inp" type="number" min="0" step="100000" inputmode="numeric" data-change="todoBudget" value="${set.todoBudget || ''}" placeholder="제한 없음"><i>원</i></span></label><label class="sg"><span>종목당 한도</span><span class="sgi"><input class="inp" type="number" min="0" step="100000" inputmode="numeric" data-change="todoPer" value="${set.todoPer || ''}" placeholder="제한 없음"><i>원</i></span></label></div>
       <p class="hint keep">보유 매입금 ${fmtNum(pf.costKRW, 0)}원${set.todoBudget ? ` · 남은 한도 ${fmtNum(Math.max(0, set.todoBudget - pf.costKRW), 0)}원` : ''}</p>`;
-    if (!r) return h + `<p class="muted">${todo.busy ? '수집된 시세로 신호를 계산하는 중…' : '자동 수집 데이터가 없거나 아직 읽지 못했습니다.'}</p></section>`;
+    if (!r) return h + setBox(lim) + `<p class="muted">${todo.busy ? '수집된 시세로 신호를 계산하는 중…' : '자동 수집 데이터가 없거나 아직 읽지 못했습니다.'}</p></section>`;
     const age = r.date ? SM.daysBetween(r.date, todayStr()) : 0;
     if (age > 4) h += `<p class="hint warn">${ic('alert')} 시세가 ${age}일 전(${esc(r.date)})까지만 수집되어 있습니다. 오래된 신호일 수 있습니다.</p>`;
-    h += scopeBar(r);
-    if (r.sells.length || (r.sheet && r.sheet.buys.length)) h += recSortBar();
-    h += `<h4 class="tsub sell">매도 후보 <small class="muted">${r.sells.length ? r.sells.length + '건' : '해당 없음'}</small> ${r.sells.length ? '<button type="button" class="btn sm" data-act="bulkSellOpen">일괄 매도 기록</button>' : ''}</h4>${A.noExitHtml()}`;
+    h += setBox(scopeBar(r) + (r.sells.length || (r.sheet && r.sheet.buys.length) ? recSortBar() : '') + lim) + recProg();
+    const nxLate = r.sells.length ? '' : A.noExitHtml();
+    h += `<h4 class="tsub sell">매도 후보 <small class="muted">${r.sells.length ? r.sells.length + '건' : '해당 없음'}</small> ${r.sells.length ? '<button type="button" class="btn sm" data-act="bulkSellOpen">일괄 매도 기록</button>' : ''}</h4>${nxLate ? '' : A.noExitHtml()}`;
     const SS = recSorted(r.sells, r.date);
     if (r.sells.length) h += `<div class="slist">${SS.xs.map((y) => { const x = y.o; return `<div class="sitem clk mine" data-act="goStock" data-id="${esc(x.id)}"><div class="s1"><b>${esc(x.name)}</b><span class="chip ${x.close >= x.avg ? 'up' : 'down'}">${((x.close / x.avg - 1) * 100).toFixed(1)}%</span>${recScoreChip(y)}</div>${mineBadge(mineOf({ id: x.id }))}${cmpRkHtml(SS.RK, y.b.code)}${recWhy(y)}<div class="s2"><span class="chip off">${fmtNum(x.qty, 0)}주</span><span class="chip off">종가 ${fmtNum(x.close, 0)}</span></div><div class="s3">${esc(x.text)} · ${esc(x.sname)}${x.loose ? ' · <small class="muted">전략 기록이 없는 매수분 포함</small>' : ''}</div>${rowBtns('sell', { id: x.id, name: x.name, sid: x.sid || '', qty: x.qty, px: x.close, noOwn: 1 })}</div>`; }).join('')}</div>`;
     const sheet = r.sheet;
@@ -1216,6 +1239,7 @@
     if (bxs.length < sheet.buys.length && !bxs.length) h += `<p class="muted">후보를 모두 샀습니다(‘산 것 숨김’을 끄면 보입니다).</p>`;
     if (bxs.length) h += `<div class="slist">${bxs.slice(0, todo.more ? 1e9 : 10).map(({ b, bd, m, sc }) => `<div class="sitem clk rc ${rcOpen.has(b.code) ? 'open' : ''} ${bd.state === 'done' ? 'done' : ''} ${mineOf({ code: b.code }) ? 'mine' : ''}" data-act="sgOpenSim" data-code="${esc(b.code)}" data-sid="${esc((b.sids || [])[0] || '')}" data-sids="${esc((b.sids || []).join(','))}" title="누르면 이 종목의 시뮬레이션 차트로 이동합니다(전략이 여럿이면 체크해서 한 차트에서 겹쳐 볼 수 있습니다)"><div class="s1" data-act="recFold" data-code="${esc(b.code)}"><b>${esc(b.name)}</b>${uniTag(b.code)}${b.held ? ' <span class="chip neu" title="내가 이미 보유한 종목이라 새로 사는 것이 아니라 추가 매수입니다">추가 매수</span>' : ''}<span class="amt">${fmtNum(b.qty, 0)}주 · ${fmtNum(b.amt, 0)}원</span>${recScoreChip({ m, sc })}<button type="button" class="rcbtn" data-act="recFold" data-code="${esc(b.code)}" aria-expanded="${rcOpen.has(b.code)}" aria-label="${esc(b.name)} 자세히 보기·접기">▾</button></div><div class="rcsum" data-act="recFold" data-code="${esc(b.code)}">${bd.state === 'done' || bd.state === 'part' ? A.buyDoneChip(bd) : ''}${A.evMap[b.code] ? `<span class="chip warnc">⚠ ${esc(A.evMap[b.code])}</span>` : ''}<span>${esc(String(b.hits[0] || '').split(' → ')[0])}${b.hits.length > 1 ? ` 외 ${b.hits.length - 1}` : ''}</span>${riskMark(b.sids)}${waitMark(b.sids)}<span class="rcamt">${fmtNum(b.qty, 0)}주 · ${fmtNum(b.amt, 0)}원</span></div>${mineBadge(mineOf({ code: b.code }))}${cmpRkHtml(BS.RK, b.code)}${recWhy({ m, sc })}<div class="s2">${A.buyDoneChip(bd)}<span class="chip off">종가 ${fmtNum(b.close, 0)}</span><span class="chip neu">전략 ${b.hits.length}개</span>${b.cut ? `<span class="chip warnc">${b.cut}으로 줄임</span>` : ''}</div><div class="s3 sgl">${b.hits.slice(0, 3).map((n, k) => (b.sids || [])[k] && (b.sids || []).length === b.hits.length ? `<button type="button" class="chip neu lnk" data-act="sgOpenSim" data-code="${esc(b.code)}" data-sid="${esc(b.sids[k])}" title="이 전략으로 시뮬레이션 보기">${esc(n)}</button>${riskMark(b.sids[k])}${waitMark(b.sids[k])}` : `<span>${esc(n)}</span>`).join(' ')}${b.hits.length > 3 ? ' 외' + riskMark((b.sids || []).slice(3)) : ''}</div>${rowBtns('buy', { code: b.code, name: b.name, sid: (b.sids || [])[0] || '', sids: b.sids, qty: b.qty, px: b.close, amt: b.amt, av: b.av, noOwn: 1, lock: !m })}</div>`).join('')}</div>`;
     if (bxs.length > 10) h += `<button class="btn sm" data-act="todoMore">${todo.more ? '접기(10종목만)' : `더 보기(${bxs.length - 10}종목 더)`}</button>`;
+    h += nxLate;
     if (r.uniN) h += `<p class="hint keep">‘넓은 수집’은 시가총액 상위 종목 중 자동 수집에 없는 종목으로, 기본 제공 전략의 후보만 들어 있습니다(${r.uniN}건).</p>`; else if (r.uniOld) h += `<p class="hint keep">넓은 종목 후보는 기준일(${esc(cAll.cand.date)})이 달라 이번에는 넣지 않았습니다.</p>`;
     if (r.blockedN) h += `<p class="hint keep">전략 자체의 보유 한도에 막혀 살 수 없는 신호 ${r.blockedN}건은 제외했습니다.</p>`;
     if (sheet.skipped.length) h += `<p class="hint keep">제외 ${sheet.skipped.length}종목: ${sheet.skipped.slice(0, 8).map((x) => esc(x.name) + '(' + esc(x.reason) + ')').join(', ')}${sheet.skipped.length > 8 ? ' 외' : ''}</p>`;
@@ -1628,6 +1652,7 @@
     candPick: () => { bt.pickMode = 'cand'; A.openModal(sheetHtml(), () => A.closeModal(), true); },
     candRefresh: () => A.fillCand(true),
     candOpen: (el) => { const S = A.getState(); S.settings.candSid = el.dataset.id; A.save(); A.fillCand(true); },
+    recSetTog: (el, e) => { if (e) e.preventDefault(); if (todo.view !== 'sheet') { todo.view = 'sheet'; todo.setOpen = false; return A.fillTodo(false); } todo.setOpen = !todo.setOpen; const d = document.querySelector('#todoCard .recset'); if (d) d.open = todo.setOpen; },
     todoMore: () => { todo.more = !todo.more; paintTodo(); },
     candScope: (el) => { const S = A.getState(); S.settings.candScope = el.dataset.v === 'all' ? 'all' : 'mine'; A.save(); A.fillTodo(false); },
     myStratPick: () => {

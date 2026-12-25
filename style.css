@@ -2323,3 +2323,13 @@ body[data-view=home] main .evline.paline { display: flex; }
 /* 규칙대로 했다면(v1.217) */
 .rvrow.rvstat { cursor: default; } .rvrow.rvstat:hover { background: transparent; } .rvnote { margin: 8px 0; font-size: 13px; }
 .pcols .cards.small.rvcards.rv3, .cards.small.rv3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .rv3 .stat b { font-size: clamp(11.5px, 3.4vw, 18px); white-space: nowrap; letter-spacing: -.02em; } #rvRule .rvleg { margin-top: 12px; }
+/* 직접 써 보고 고침(v1.218) */
+.hrow .hplan { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: var(--muted); text-align: left; white-space: normal; line-height: 1.35; } .hplan.sell { color: var(--down) !important; font-weight: 800; } .hplan.near { color: var(--warn, #b45309) !important; } .hplan.none { opacity: .85; }
+.scheck { display: grid; gap: 2px; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: 10px; font-size: 13px; line-height: 1.45; } .scheck[hidden] { display: none; } .scheck.ok { border-left-color: var(--accent); } .scheck.warn { border-left-color: #d97706; } .scheck b { font-size: 14px; }
+.sfee { margin: 4px 0 8px; font-size: 13px; } .sfee summary { cursor: pointer; padding: 6px 0; }
+.recset { margin: 8px 0; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; } .recset > summary { cursor: pointer; padding: 11px 0; font-size: 14px; } .recset[open] { padding-bottom: 10px; }
+.allocbox { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; } .allocbox .allocn { flex: 1 1 200px; margin: 0; gap: 2px 12px; } .allocbox .allocn b { font-size: 14.5px; } .allocbox > .btn { order: 2; } .allocbox > .hint { order: 3; flex-basis: 100%; margin: 2px 0; } .allocbox, .allocoff { padding: 9px 12px; margin: 8px 0; }
+.rvbench { margin: 6px 0 0; font-size: 14px; line-height: 1.5; }
+.starts { text-align: left; } .starts ol { padding-left: 20px; display: grid; gap: 12px; line-height: 1.55; } .starts li .btn { display: inline-flex; margin: 6px 0 0; } .starts li b { display: block; }
+.unrlline { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; margin: 0 0 10px; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--fg); font: inherit; font-size: 14px; text-align: left; cursor: pointer; } .unrlline em { font-style: normal; color: var(--muted); white-space: nowrap; } .pcols > .unrlline { column-span: all; }
+.starts ol, .starts li { text-align: left; }
