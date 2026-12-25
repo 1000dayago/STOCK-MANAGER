@@ -145,7 +145,7 @@
     if (w.k === 'mkt') return box('⏸', '시장 조건 대기 · 고장이 아닙니다', `${gateTxt(w.gate)}${held ? ' 가진 종목은 규칙대로 팝니다.' : ''} <span class="muted">(${md(w.gate.date)} 종가)</span>`);
     if (w.k === 'full') return box('📦', '빈 칸이 없어 쉬는 중', '가진 종목을 팔면 그 칸으로 다시 삽니다.');
     if (w.k === 'cash') return box('📦', '남은 현금이 적어 쉬는 중', '가진 종목을 팔면 그 돈으로 다시 삽니다.');
-    return box('🔎', '조건에 맞는 종목 없음 · 정상', `${md(a.last)} 종가까지 확인했고 새로 살 종목이 없었습니다.${w.gate ? ' 시장 조건은 맞습니다.' : ''}`);
+    return box('🔎', '조건에 맞는 종목 없음 · 정상', `${md(a.last)} 종가까지 확인했고 새로 살 종목이 없었습니다.${w.gate ? (w.gate.part ? ' 지금은 시장 조건이 없는 매수 규칙만 움직입니다.' : ' 시장 조건은 맞습니다.') : ''}`);
   }
   const WAIT_NM = { mkt: '시장 조건 대기', none: '맞는 종목 없음', full: '빈 칸 없음', cash: '현금 부족', order: '살 주문 있음' };
   const waitSum = (list) => { const m = new Map(); let bad = 0; if (kospi()) for (const a of list) { const w = waitOf(a); if (w.bad) { bad++; continue; } const k = w.k === 'new' && w.gate && !w.gate.ok ? 'mkt' : w.k; if (WAIT_NM[k]) m.set(k, (m.get(k) || 0) + 1); } return { bad, m, n: list.length }; };
@@ -342,6 +342,16 @@
     f.elements.slots.closest('label').hidden = !on; f.elements.per.closest('label').hidden = on; pv.innerHTML = sizePv(on, cash, n);
   };
   const sizePv = (on, cash, n) => (on ? `${cash > 0 ? `처음에는 한 종목에 <b>${fmt(Math.floor(cash / n))}원</b>씩 최대 ${n}종목. 1주가 그보다 비싼 종목은 빠집니다. ` : ''}추가 매수가 있는 전략도 한 종목은 한 번만 삽니다.` : '전략에 적힌 금액으로 사고, 추가 매수도 합니다. 추천 화면의 자동 배분과는 다른 방식입니다.');
+  /* 새 계좌 창: 전략마다 지금 살 수 있는지(시장 조건)와 최근 신호 수 */
+  const gateOf = (cfg) => { const g = SM.marketGate(cfg); return !g ? { k: 'on' } : g.ok ? { k: g.part ? 'part' : 'on', g } : { k: 'wait', g }; };
+  const gateChip = (x) => (x.k === 'wait' ? `<small class="chip warnc">⏸ 시장 조건 대기</small>${x.g.shut[0] ? ` <small class="muted">${ixNm(x.g.shut[0].idx)} ${x.g.shut[0].need > 0 ? '+' : '−'}${Math.max(0.1, Math.abs(x.g.shut[0].need)).toFixed(1)}% 필요</small>` : ''}` : `<small class="chip hit">${x.k === 'part' ? '일부 규칙만 매매함' : '지금 매매함'}</small>`);
+  /* 신호 수는 기본 제공 설정 그대로인 전략만(설정을 고쳤으면 기록과 다른 전략) */
+  const sigOf = (sv, rc) => { const id = String(sv.id).replace(/^seed-/, ''), e = rc && sv.id !== id && SM.EXAMPLES.find((x) => x.id === id); if (!e) return null; const v = (c) => { c = JSON.parse(JSON.stringify(c)); delete c.from; delete c.to; if (A.addTrendOk) A.addTrendOk(c); return SM.cfgVer(c); }; return v(e.mk()) === v(sv.cfg) ? rc.n[id] || 0 : null; };
+  const pickSum = () => {
+    const el = document.getElementById('paPickSum'); if (!el) return; const on = [...document.querySelectorAll('#mform [name=paSid]:checked')], w = on.filter((b) => b.dataset.g === 'wait').length;
+    el.className = 'hint keep' + (w && w === on.length ? ' warn' : ''); el.innerHTML = !on.length ? '전략을 하나 이상 고르세요.' : w === on.length ? `⏸ 고른 <b>${w}개 모두 시장 조건 대기</b>입니다. 지수가 회복할 때까지 매매 기록이 쌓이지 않습니다.` : w ? `고른 ${on.length}개 중 <b>${w}개는 시장 조건 대기</b>, ${on.length - w}개는 지금 매매합니다.` : `고른 ${on.length}개 모두 지금 매매합니다. 조건에 맞는 종목이 나온 날에만 삽니다.`;
+  };
+  A.changeHandlers.paPick = pickSum;
   A.inputHandlers.paSizeIn = paSizeIn; A.changeHandlers.paSizeIn = paSizeIn;
   A.handlers.paNewOpen = async (el) => {
     if (A.seedStrategies) A.seedStrategies(); // 기본 전략이 아직 안 깔린 새 기기에서도 고를 수 있게
@@ -351,11 +361,15 @@
     const pk = (el && el.dataset && el.dataset.preset) || '', preset = !!pk, PS = pk === 'new' ? PA_NEW : PA_PRESET, pset = new Set(PS), top3 = new Set(PA_PRESET), fresh = new Set(PA_NEW), sorted = svs.slice().sort((a, b) => (preset ? (pset.has(b.id) - pset.has(a.id)) : 0) || (use.get(b.id) || 0) - (use.get(a.id) || 0)), taken = new Set(list.map((a) => a.sid)), pre = new Set(preset ? PS.filter((id) => svs.some((x) => x.id === id) && !taken.has(id)).slice(0, room) : sorted.slice(0, Math.min(2, room)).map((x) => x.id));
     if (!svs.length) return toast('저장된 전략이 없습니다', true);
     const sd = await readSrv(), srvOk = !!(sd && RS() && Date.now() - Date.parse(sd.runAt || '') < 7 * 864e5); /* 서버 계산(텔레그램 알림 설정)이 최근에 돌았는지 */
+    if (!kospi() && A.btMarketLoad) await A.btMarketLoad().catch(() => null);
+    const sc = SM.data && SM.data.scorecard ? await SM.data.scorecard(false).catch(() => null) : null, rc = sc && sc.recent && sc.recent.n ? sc.recent : null, mk = !!kospi(), GT = new Map(svs.map((x) => [x.id, mk ? gateOf(x.cfg) : null]));
     const al = SM.allocOf(S), cash0 = al && al.equity > 0 ? al.equity : 10000000, sl0 = al ? al.slots : 20, slo = [...new Set([10, 15, 20, 30, sl0])].sort((x, y) => x - y);
     A.openModal(`<h3>자동 가상 계좌 만들기</h3>
       <p class="hint keep">고른 전략마다 계좌가 하나씩 생깁니다(지금 <b>${room}개</b> 더 만들 수 있음 · 전체 ${SM.PA_MAX}개까지). 넘게 고르면 위에서부터 ${room}개만 만들고 나머지는 알려 드립니다. 시작일 = 가장 최근 수집일 종가부터 신호를 봅니다. 시작하면 그때의 전략 설정이 고정됩니다.</p>
       ${pk === 'new' ? '<p class="hint keep">새 전략은 코스피가 120일선(1년 강한 종목·급한 눌림은 200일선) 위일 때만 삽니다. 그 아래인 동안은 계좌를 만들어도 매매 없이 기다립니다. 1,000만 원을 20칸으로 나누면 한 종목에 약 50만 원으로, 시험한 조건과 비슷합니다.</p>' : ''}
-      <div class="stratlist palist">${sorted.map((x) => `<label class="chk"><input type="checkbox" name="paSid" value="${esc(x.id)}" ${pre.has(x.id) && !taken.has(x.id) ? 'checked' : ''}> <span>${esc(shortNm(x.name))}${top3.has(x.id) ? ' <small class="chip neu">검증 상위</small>' : fresh.has(x.id) ? ' <small class="chip neu">새 전략</small>' : ''}${use.get(x.id) ? ` <small class="muted">내 매수 ${use.get(x.id)}건</small>` : ''}${taken.has(x.id) ? ` <small class="chip warnc">이미 계좌 ${list.filter((a) => a.sid === x.id).length}개</small>` : ''}</span></label>`).join('')}</div>
+      ${mk ? `<p class="hint keep">시장 조건은 ${md(kospi().d[kospi().d.length - 1])} 종가 기준입니다${rc ? `. ‘신호’는 최근 ${rc.days}거래일에 나온 매수 신호 수입니다` : ''}.${A.qtip('<b>지금 매매함</b>: 코스피·코스닥 때문에 막히지 않은 전략입니다. 좋은 전략이라는 뜻이 아닙니다.<br><b>일부 규칙만 매매함</b>: 기본 매수 규칙은 시장 조건에 막혔지만, 시장 조건이 없는 추가 규칙은 움직입니다.<br><b>시장 조건 대기</b>: 지수가 기준선을 넘을 때까지 사지 않습니다.<br><b>신호</b>: 넓은 종목 약 350개에서 나온 매수 신호입니다. 같은 종목은 10일 안에 한 번만 셉니다. 실제로는 빈 칸만큼만 사므로 매수는 더 적습니다. 설정을 고친 전략에는 나오지 않습니다.', '', '시장 조건과 신호 설명')}</p>` : '<p class="hint keep">지수 자료를 읽지 못해 시장 조건을 표시하지 못했습니다.</p>'}
+      <div class="stratlist palist">${sorted.map((x) => `<label class="chk"><input type="checkbox" name="paSid" value="${esc(x.id)}" data-change="paPick" data-g="${GT.get(x.id) ? GT.get(x.id).k : ''}" ${pre.has(x.id) && !taken.has(x.id) ? 'checked' : ''}> <span>${esc(shortNm(x.name))}${top3.has(x.id) ? ' <small class="chip neu">검증 상위</small>' : fresh.has(x.id) ? ' <small class="chip neu">새 전략</small>' : ''}${use.get(x.id) ? ` <small class="muted">내 매수 ${use.get(x.id)}건</small>` : ''}${taken.has(x.id) ? ` <small class="chip warnc">이미 계좌 ${list.filter((a) => a.sid === x.id).length}개</small>` : ''}${(() => { const g = GT.get(x.id), n = sigOf(x, rc); return g ? `<br>${gateChip(g)}${n == null ? '' : `<small class="muted"> · 신호 ${n}건</small>`}` : ''; })()}</span></label>`).join('')}</div>
+      ${mk ? '<p class="hint keep" id="paPickSum"></p>' : ''}
       <div class="pauniv"><b>대상 종목</b>
         <label class="chk"><input type="radio" name="paWide" value="1" ${srvOk ? 'checked' : 'disabled'}> <span>넓은 종목 약 350개 <small class="chip neu">권장</small><br><small class="muted">${srvOk ? '매매가 많아 검증이 빠르고, 직접 고른 종목 덕을 본 결과를 걸러 냅니다. 저녁 수집 뒤 서버가 계산합니다.' : '서버 계산이 최근 7일 안에 돌지 않아 고를 수 없습니다(로그인·설정 › 자동 수집의 신호 알림 확인).'}</small></span></label>
         <label class="chk"><input type="radio" name="paWide" value="0" ${srvOk ? '' : 'checked'}> <span>자동 수집 종목만<br><small class="muted">내가 고른 종목으로만 매매합니다. 이 기기에서도 바로 계산합니다.</small></span></label></div>
@@ -383,6 +397,7 @@
       const dn = lost.map((id) => { const sv = (S2.strategies || []).find((x) => x.id === id); return sv ? shortNm(sv.name) : ''; }).filter(Boolean);
       toast(`가상 계좌 ${made.length}개를 시작했습니다(${start} 종가부터${wide ? ' · 다음 자료 수집 뒤 서버가 처리' : ''})` + (dn.length ? ` · 자리가 없어 못 만든 전략 ${dn.length}개: ${dn.join(', ')}` : ''), dn.length > 0); A.paRun();
     });
+    pickSum();
   };
   /* 백업에서 되살리기. 지운 표시(del)가 다른 기기에도 퍼져 있으므로, 지웠던 계좌와 되돌리는 계좌는 새 번호로 넣음. over = 지금 있는 계좌도 그 상태로 바꿈 */
   A.paRestore = (list, over) => {

@@ -692,6 +692,8 @@ t('가상 계좌 정확도: 액면분할 환산(보유·주문·신호)·돈이 
     assert.deepEqual([w(go(cm), 15).k, w(go(cm), 15).bad, w(go(cm), 16).bad, w(go(cm), 15).gate.ok], ['new', false, true, false]);
     set((i) => 100 + i); assert.equal(SM.marketGate(cm, days[30]).ok, true); assert.equal(w(go(cm, days[19]), 19).k, 'none'); a = go(cm, days[20]); assert.deepEqual([w(a, 20).k, w(a, 20).b], ['order', 3]); a = go(cm, days[30]); assert.equal(w(a, 30).k, 'full');
     const or = { op: 'OR', items: [e[0], m] }; set((i) => 200 - i); assert.equal(SM.marketGate(Object.assign({}, cfg, { entries: { expr: or, conds: or.items, mode: 'OR' } }), days[30]).ok, true); /* 다른 조건만으로 살 수 있으면 막힌 게 아님 */
+    { const two = Object.assign({}, cm, { rules: [{ expr: { op: 'AND', items: [e[0]] }, conds: [e[0]], mode: 'AND', qty: 1 }] }), g2 = SM.marketGate(two, days[30]); assert.deepEqual([g2.ok, g2.part, g2.shut.length], [true, true, 1]); /* 시장 조건 없는 추가 규칙이 있으면 일부만 막힘 */
+      const both = Object.assign({}, cm, { rules: [{ expr: { op: 'AND', items: [e[0], m] }, conds: [e[0], m], mode: 'AND', qty: 1 }] }); assert.equal(SM.marketGate(both, days[30]).ok, false); }
     SM.market = mk0;
   }
   // 하루씩 나눠 처리해도(분할을 모르는 자료로 먼저 처리한 뒤 이어서) 결과가 같음

@@ -40,10 +40,16 @@ function summarize(sc, stocks) {
   const strategies = {}; for (const id of Object.keys(per)) strategies[id] = fin(per[id]);
   return { v: 1, since: sc.since, updatedAt: new Date().toISOString(), signals: sc.signals.length, pending, total: fin(tot), strategies };
 }
+// 최근 거래일 n일 동안 전략마다 나온 신호 수(앱의 ‘가상 계좌 만들기’가 읽음). cal: 거래일 목록(오름차순)
+const RECENT = 20;
+function recentOf(sc, cal, n) {
+  const ds = (cal || []).filter((d) => sc.since && d >= sc.since).slice(-(n || RECENT)); if (!ds.length) return null; const from = ds[0], to = ds[ds.length - 1], c = {};
+  for (const x of sc.signals) if (x[0] >= from && x[0] <= to) c[x[1]] = (c[x[1]] || 0) + 1; return { from, to, days: ds.length, n: c };
+}
 function update(dir, all, stocks) {
-  const sc = load(dir), added = record(sc, all), sum = summarize(sc, stocks);
+  const sc = load(dir), added = record(sc, all), sum = summarize(sc, stocks), cal = [...new Set([].concat(...stocks.map((s) => s.data.d.slice(-RECENT * 2))))].sort(); sum.recent = recentOf(sc, cal);
   fs.writeFileSync(path.join(dir, 'scorecard.json'), JSON.stringify(sc) + '\n'); fs.writeFileSync(path.join(dir, 'scorecard-summary.json'), JSON.stringify(sum) + '\n');
   console.log(`신호 성적표: 오늘 새로 기록 ${added}건 · 누적 ${sc.signals.length}건 (기록 시작 ${sc.since}) · 채점 완료 ${sum.total.h5 ? sum.total.h5.n : 0}건(5일)`);
   return { added, sum };
 }
-module.exports = { record, summarize, update, load, HORIZONS };
+module.exports = { recentOf, record, summarize, update, load, HORIZONS };

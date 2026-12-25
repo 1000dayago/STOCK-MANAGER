@@ -193,6 +193,7 @@
     curQuarters = quarters || null;
     chart.setEarnings(curQuarters || []);
     try { const ev = await loadEvents(st, ds); if (my === loadSeq && chart) chart.setEvents(ev); } catch (e) { /* 이슈 없이 표시 */ }
+    if (my !== loadSeq || !chart) return; /* 이슈를 읽는 사이 다른 화면으로 바뀌면 그만둠 */
     renderEarnUi(); if (A.liveKick) A.liveKick(); else if (A.liveTag) A.liveTag();
     const info = chart.state.bars, unit = ds.data.flowUnit === 'krw' ? '금액(원) 단위' : '수량(주) 단위';
     const hasFlow = ['frgn', 'inst', 'indiv'].some((k) => ds.data[k]);

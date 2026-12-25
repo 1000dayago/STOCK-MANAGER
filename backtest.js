@@ -487,10 +487,11 @@
   function withEarn(data, code) { const e = SM.earn && SM.earn[code]; if (data && e) data.earn = e; const h = SM.hold && SM.hold[code]; if (data) { if (h) data.hold = h; else delete data.hold; } return data; }
   /* 자료 검산(tools/verify.js)에서 걸린 종목: 이상이 있던 날부터는 새 매수 신호를 내지 않음(매도·과거 시뮬레이션은 그대로) */
   const heldAt = (data, idx) => !!(data.hold && data.d && data.d[idx] >= data.hold.d);
-  /* 시장 조건 때문에 새로 살 수 없는 날인지: 매수식에서 지수 조건(이동평균·고점 대비 하락)만 실제 값, 나머지는 모두 참으로 보고도 거짓이면 막힘
+  /* 시장 조건 때문에 새로 살 수 없는 날인지: 매수식(기본 + 추가 규칙)에서 지수 조건(이동평균·고점 대비 하락)만 실제 값, 나머지는 모두 참으로 보고도 거짓이면 막힘
      null = 지수 조건 없음(또는 지수 자료 없음). shut = 막은 조건(지수·이동평균마다 하나) [{idx, n, dir, type, last, line, need: 넘기까지 필요한 지수 등락 %}] */
   function marketGate(cfg, date) {
-    const ex = exprOf((cfg || {}).entries), all = exprLeaves(ex).filter((c) => COND_DEFS[c.type] && COND_DEFS[c.type].use !== 'exit'), mk = all.filter((c) => c.type === 'mkt' || c.type === 'mktDd'); if (!mk.length) return null;
+    const buyLeaf = (ex) => exprLeaves(ex).filter((c) => COND_DEFS[c.type] && COND_DEFS[c.type].use !== 'exit'), exs = [(cfg || {}).entries].concat(Array.isArray((cfg || {}).rules) ? cfg.rules : []).map((x) => exprOf(x)).filter((ex) => ex && buyLeaf(ex).length);
+    const all = [].concat(...exs.map(buyLeaf)), mk = all.filter((c) => c.type === 'mkt' || c.type === 'mktDd'); if (!mk.length) return null;
     const ctxs = {}, val = new Map(), shut = new Map(); let D = '';
     for (const c of mk) {
       const sym = c.idx || 'KOSPI', m = SM.market && SM.market[sym]; if (!m || !m.d || !m.d.length) return null;
@@ -499,8 +500,8 @@
       const n = num(c.n, c.type === 'mkt' ? 120 : 60), last = m.c[i], ma = c.type === 'mkt' ? maOf(c.ma, m.c, n)[i] : Math.max(...m.c.slice(Math.max(0, i - n + 1), i + 1)) * (1 - num(c.pct, 10) / 100);
       if (ma > 0) shut.set([sym, c.type, c.ma, n, c.dir].join(), { idx: sym, type: c.type, n, dir: c.type === 'mktDd' || c.dir === 'below' ? 'below' : 'above', last, line: ma, need: (ma / last - 1) * 100 });
     }
-    const ok = evalExpr(ex, (c) => (val.has(c) ? val.get(c) : true), new Set(all)) !== false;
-    return { ok, date: D, shut: ok ? [] : [...shut.values()].sort((a, b) => Math.abs(b.need) - Math.abs(a.need)) };
+    const open = exs.filter((ex) => evalExpr(ex, (c) => (val.has(c) ? val.get(c) : true), new Set(buyLeaf(ex))) !== false).length, ok = open > 0, part = ok && open < exs.length; /* 추가 매수 규칙 중 하나라도 열려 있으면 살 수 있음(part = 일부 규칙만) */
+    return { ok, part, date: D, shut: ok && !part ? [] : [...shut.values()].sort((a, b) => Math.abs(b.need) - Math.abs(a.need)) };
   }
   const isMktType = (c) => !!c && (c.type === 'mkt' || c.type === 'mktDd' || c.type === 'rs' || c.type === 'rsLine');
   // 지금(마지막 봉) 상대강도: 종목 N일 수익률 − 지수 N일 수익률(%p). 지수·자료가 없으면 null

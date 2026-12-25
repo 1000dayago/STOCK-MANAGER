@@ -600,6 +600,13 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
         await page.click('#paCard [data-act=paNewOpen]'); await page.waitForSelector('.modal [name=paSid]');
         const pre = await page.evaluate(() => document.querySelectorAll('.modal [name=paSid]:checked').length);
         ok('가상 계좌 만들기 창: 전략 목록과 시작 자금·종목당 한도·슬리피지, 기본으로 전략 2개 체크', pre === 2 && !!(await page.$('.modal [name=cash]')) && !!(await page.$('.modal [name=slip]')), pre);
+        { // 시장 조건 표시: 전략마다 지금 매매함/일부/대기 · 신호 수 · 고른 전략 요약(지수를 떨어지는 값으로 바꿔 확인)
+          const gt = await page.evaluate(async () => { const A = SM.app, m = SM.market, d = m && m.KOSPI ? m.KOSPI.d : Array.from({ length: 260 }, (_, i) => new Date(Date.UTC(2026, 0, 1) + i * 864e5).toISOString().slice(0, 10)), sd = SM.data.scorecard; SM.data.scorecard = async () => ({ recent: { from: d[0], to: d[1], days: 20, n: { 'k-ma60': 36 } } });
+            const open = async (f) => { SM.market = { KOSPI: { d, c: d.map((_, i) => f(i)) }, KOSDAQ: { d, c: d.map((_, i) => f(i)) } }; A.closeModal(); await A.handlers.paNewOpen({ dataset: {} }); const B = (id) => document.querySelector(`.modal [name=paSid][value="seed-${id}"]`), t = (id) => { const b = B(id); return b ? b.closest('label').textContent : ''; }, pick = (...ids) => { document.querySelectorAll('.modal [name=paSid]').forEach((b) => { b.checked = ids.some((i) => b === B(i)); }); B(ids[0]).dispatchEvent(new Event('change', { bubbles: true })); return document.getElementById('paPickSum').textContent; };
+              return { dip: t('nw-dip'), ma: t('k-ma60'), st: t('down-stoch'), one: pick('nw-dip'), mix: pick('nw-dip', 'k-ma60'), on: pick('down-stoch') }; };
+            const down = await open((i) => 9000 - i), up = await open((i) => 1000 + i); SM.market = m; SM.data.scorecard = sd; A.closeModal(); await A.handlers.paNewOpen({ dataset: {} }); return { down, up }; });
+          ok('새 계좌 창 시장 조건: 대기(필요한 등락)·일부 규칙만·지금 매매함, 신호 수, 고른 전략 요약', /시장 조건 대기.*% 필요.*신호 0건/.test(gt.down.dip) && /일부 규칙만 매매함.*신호 36건/.test(gt.down.ma) && /지금 매매함/.test(gt.down.st) && /1개 모두 시장 조건 대기/.test(gt.down.one) && /2개 중 1개는 시장 조건 대기/.test(gt.down.mix) && /모두 지금 매매합니다/.test(gt.down.on) && /지금 매매함/.test(gt.up.dip), gt);
+        }
         await page.evaluate(() => { [...document.querySelectorAll('.modal [name=paSid]')].forEach((b, k) => { b.checked = k === 0; }); });
         { // 살 금액: 자금 배분이 기본(20칸) · 전략 금액으로 바꾸면 칸 수 대신 한도 칸이 보임 · 자금을 바꾸면 한 칸 금액이 바로 바뀜
           const st = () => page.evaluate(() => { const f = document.getElementById('mform').elements, v = (e) => !!e.closest('label').offsetParent; return { size: f.paSize.value, slots: v(f.slots) ? f.slots.value : '', per: v(f.per), pv: document.getElementById('paSizePv').textContent }; });

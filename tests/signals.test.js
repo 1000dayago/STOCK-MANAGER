@@ -43,6 +43,8 @@ t('신호 성적표: 같은 전략·종목은 10일 안에 한 번만 기록, �
   assert.equal(sum.strategies.x.h5.ex, 0, '종목이 하나뿐이면 시장과 같음'); assert.equal(sum.strategies.x.h5.beat, 0);
 });
 t('신호 성적표 시장 비교: 같은 날 전체 종목을 똑같이 산 평균과의 차이, 그날 거래가 없거나 기간이 안 찬 종목은 평균에서 뺌', () => {
+  { const { recentOf } = require('../tools/scorecard.js'), cal = Array.from({ length: 30 }, (_, i) => `2026-01-${String(i + 1).padStart(2, '0')}`), s = { since: cal[2], signals: [[cal[2], 'a', 'X', 1], [cal[12], 'a', 'Y', 1], [cal[29], 'b', 'X', 1]] };
+    assert.deepEqual(recentOf(s, cal), { from: cal[10], to: cal[29], days: 20, n: { a: 1, b: 1 } }); assert.equal(recentOf(s, cal.slice(0, 5)).days, 3); assert.equal(recentOf({ since: '', signals: [] }, cal), null); }
   const sc = require('../tools/scorecard.js'), d = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10)), mk = (r, a = 0, b = 12) => ({ d: d.slice(a, b), o: d.slice(a, b).map(() => 100), c: d.slice(a, b).map(() => 100 * (1 + r)) });
   const st = [{ code: 'A', data: mk(0.1) }, { code: 'B', data: mk(-0.02) }, { code: 'C', data: mk(5, 3) }, { code: 'D', data: mk(5, 0, 4) }];
   const q = sc.summarize({ since: d[0], signals: [[d[0], 'x', 'A', 1], [d[1], 'x', 'B', 1], [d[1], 'y', 'A', 1]] }, st), v = (r) => (1 + r) / 1.002 - 1, m = (v(0.1) + v(-0.02)) / 2, x = q.strategies.x.h5;
