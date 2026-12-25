@@ -783,6 +783,17 @@ t('실전 전환 점검표(paCheck): 기간·횟수·기대값·승률·손익�
   assert.equal(SM.PA_MAX, 10); assert.equal(SM.paNormalize({ accts: Array.from({ length: 12 }, (_, i) => SM.paNew({ id: 'p' + i, sid: 's', cfg: {}, start: days[0] })) }).accts.length, 10);
   assert.equal(SM.paCheck(SM.paNew({ sid: 's', cfg: {}, start: days[0] }), {}).items.find((x) => x.k === 'exp').ok, null);
 });
+t('운일 가능성(luckOf): t 분포, 판단 불가, 같은 달 묶음, 필요한 횟수, 통과 수와 별개', () => {
+  approx(SM.tTail(1.812, 10), 0.05, 2e-4); approx(SM.tTail(2.92, 2), 0.05, 2e-4); approx(SM.tTail(0, 7), 0.5, 1e-9); approx(SM.tTail(-1.812, 10), 0.95, 2e-4); approx(SM.tTail(1.66, 99), 0.05, 5e-4);
+  const S = (ret, i, per) => ({ st: 'ok', side: 'S', ret, pnl: ret * 1e6, d: `2026-${String(1 + Math.floor(i / per)).padStart(2, '0')}-10` }), mk = (n, per, fn) => Array.from({ length: n }, (_, i) => S(fn(i), i, per));
+  assert.deepEqual(SM.luckOf([]), { n: 0, g: 0, p: null, lv: 'na', more: null }); assert.equal(SM.luckOf(mk(9, 2, () => 0.1)).p, null); assert.equal(SM.luckOf(mk(30, 15, (i) => i % 3 / 10)).p, null, '두 달뿐이면 판단 안 함');
+  const good = SM.luckOf(mk(40, 4, (i) => 0.05 + (i % 4 - 1.5) / 50)); assert.ok(good.p < 0.01 && good.lv === 'low' && good.more === null);
+  const bad = SM.luckOf(mk(40, 4, (i) => -0.02 + (i % 4 - 1.5) / 50)); assert.ok(bad.p > 0.9 && bad.lv === 'high' && bad.more === null);
+  /* 같은 매매라도 달마다 함께 오르내리면 가능성이 더 높게 나옴: 좋은 달 +12%, 나쁜 달 -6% */
+  const same = SM.luckOf(mk(40, 5, (i) => (Math.floor(i / 5) % 2 ? -0.06 : 0.12) + (i % 5 - 2) / 500)), mix = SM.luckOf(mk(40, 5, (i) => (i % 2 ? -0.06 : 0.12) + (i % 5 - 2) / 500)); assert.ok(same.p > mix.p * 5 && same.p > 0.05 && mix.p < 0.05 && same.more > 0, JSON.stringify([same, mix]));
+  assert.equal(SM.luckOf([{ st: 'cancel', side: 'S', ret: 1 }, { st: 'ok', side: 'B' }]).n, 0); assert.equal(SM.luckOf(mk(12, 3, () => 0.01)).lv, 'low');
+  const a = SM.paNew({ sid: 's', cfg: {}, start: '2026-01-01' }), g = SM.paCheck(a, {}); assert.equal(g.total, 7); assert.equal(g.luck.lv, 'na');
+});
 t('포트폴리오 백테스트: 자금·동시 보유 종목 수·종목당 한도로 순번을 건너뜀, 손익·MDD 계산', () => {
   const d = Array.from({ length: 10 }, (_, i) => `2025-01-${String(i + 1).padStart(2, '0')}`);
   const mkData = (c) => ({ d, o: c, h: c, l: c, c, v: c.map(() => 1) });

@@ -186,13 +186,27 @@
   // ── 실전 전환 점검표 ──
   const crit = () => { accts(); return SM.goCrit(P.crit); };
   const kospi = () => (SM.market && SM.market.KOSPI) || null;
+  // ── 운일 가능성(참고용): 버는 힘이 없는 전략이 우연히 이만큼 벌 확률 ──
+  const luckPct = (p) => (p < 0.01 ? '1% 미만' : p > 0.99 ? '99% 초과' : Math.round(p * 100) + '%'), LUCK_NM = { low: '낮음', mid: '아직 모름', high: '높음' };
+  const luckTip = '버는 힘이 전혀 없는 전략이 <b>우연히</b> 이만큼 넘게 벌 확률입니다. 5% 이하면 운만으로 보기 어렵습니다. 같은 달에 판 종목은 함께 오르내리므로 달끼리 묶어 조심스럽게 계산합니다. 그래서 좋은 전략도 1년으로는 5% 아래로 잘 내려가지 않습니다. 시장이 다 같이 오른 덕은 따로 빼지 않으니 ‘코스피 대비’도 같이 보세요. 점검표 통과 수에는 넣지 않습니다.';
+  function luckHtml(l) {
+    const m = SM.LUCK_MIN, body = l.p == null ? `<b>아직 판단 불가</b><br><small>매도 ${m.n}회 이상, 서로 다른 달 ${m.g}개 이상이 필요합니다(지금 ${l.n}회 · ${l.g}개 달).</small>`
+      : `<b class="lk${l.lv}">${luckPct(l.p)}</b> <span class="chip ${l.lv === 'low' ? 'neu' : l.lv === 'mid' ? 'off' : 'warnc'}">${LUCK_NM[l.lv]}</span><br><small>매도 ${l.n}회 · ${l.g}개 달 기준. ${l.lv === 'low' ? '운만으로 보기 어려운 성적입니다.' : l.more == null ? '지금까지는 버는 힘이 보이지 않습니다.' : l.more > 1000 ? '지금 성적으로는 5% 아래로 내려가기 어렵습니다(1,000회 넘게 필요).' : `지금 성적이 이어지면 약 ${l.more}회 더 팔아야 5% 아래로 내려갑니다.`}</small>`;
+    return `<div class="luckbox"><div class="row gap"><b>🎲 운일 가능성</b> <small class="muted">참고용</small> ${A.qtip(luckTip, '', '운일 가능성 설명')}</div><div>${body}</div></div>`;
+  }
+  /* 여러 계좌 중 제일 좋은 하나를 고르면 운이 섞임 → 결과가 다른 계좌 수만큼 곱해 봄 */
+  function luckAll(list) {
+    const u = [...new Map(list.map((a) => [dupKey(a), a])).values()].map((a) => ({ a, l: SM.luckOf(a.fills) })), ok = u.filter((x) => x.l.p != null).sort((x, y) => x.l.p - y.l.p); if (u.length < 2) return '';
+    if (!ok.length) return `<br><small>🎲 운일 가능성: 아직 판단 불가 · 매도가 가장 많은 계좌 ${Math.max(...u.map((x) => x.l.n))}회 (${SM.LUCK_MIN.n}회부터 계산)</small>`;
+    return `<br><small>🎲 운일 가능성이 가장 낮은 계좌: ${esc(nick(ok[0].a.name))} ${luckPct(ok[0].l.p)} · ${u.length}개 중에서 골랐으니 <b>최대 ${luckPct(Math.min(1, ok[0].l.p * u.length))}</b>로 보세요</small>`;
+  }
   function goHtml(a) {
     const g = SM.paCheck(a, { univ: lastU && lastU.univ, kospi: kospi(), crit: crit() }), mark = (ok) => (ok === true ? '<span class="gok">✓</span>' : ok === false ? '<span class="gno">✗</span>' : '<span class="gna">–</span>');
     const verdict = g.pass ? '<p class="hint keep gopass">✅ <b>모든 기준 통과</b> — 실전으로 간다면 <b>소액·승인형</b>으로 시작하고, 가상 계좌는 계속 같이 돌려 차이를 보세요. 가상 체결은 실제보다 유리합니다.</p>'
       : `<p class="hint keep">아직 실전 전환 전입니다(${g.n}/${g.total}). ✗·– 항목이 채워질 때까지 가상 계좌로 기록을 쌓으세요. – 는 아직 판단할 자료가 없는 항목입니다.</p>`;
     return `<details class="perfbox gocheck" ${g.pass ? 'open' : ''}><summary>🧭 실전 전환 점검표 <b class="${g.pass ? "gok" : ""}">${g.n}/${g.total} 통과</b></summary>
       <div class="tablewrap"><table class="cytab gotab"><thead><tr><th></th><th>항목</th><th>지금</th><th>기준</th></tr></thead><tbody>${g.items.map((x) => `<tr title="${esc(x.tip)}"><td>${mark(x.ok)}</td><td>${esc(x.label)}<br><small class="muted">${esc(x.tip)}</small></td><td>${esc(x.val)}${x.extra ? `<br><small class="muted">${esc(x.extra)}</small>` : ''}${x.act && x.ok == null ? `<br><button type="button" class="btn sm" data-act="${x.act}" data-id="${esc(a.id)}">지금 비교</button>` : ''}</td><td><small>${esc(x.goal)}</small></td></tr>`).join('')}</tbody></table></div>
-      ${verdict}<div class="btns"><button type="button" class="btn sm ghost" data-act="goCritEdit">기준 바꾸기</button></div></details>`;
+      ${luckHtml(g.luck)}${verdict}${g.pass && g.luck.lv !== 'low' ? `<p class="hint warn keep">⚠️ 기준은 모두 통과했지만 ${g.luck.p == null ? '운인지 실력인지 아직 가릴 수 없습니다' : `운일 가능성이 ${luckPct(g.luck.p)}입니다`}. 금액을 늘리지 말고 기록을 더 쌓으세요.</p>` : ''}<div class="btns"><button type="button" class="btn sm ghost" data-act="goCritEdit">기준 바꾸기</button></div></details>`;
   }
   A.paGoCheck = (a) => SM.paCheck(a, { univ: lastU && lastU.univ, kospi: kospi(), crit: crit() });
   A.handlers.goCritEdit = () => {
@@ -227,7 +241,7 @@
         <td class="${cls(sm.ret)}"><b>${pc(sm.ret, 1)}</b></td><td><span class="${r.g.pass ? 'gok' : ''}">${r.g.n}/${r.g.total}</span></td><td>${pc(sm.mdd)}</td><td>${sm.sells}회</td><td>${sm.winRate == null ? '-' : Math.round(sm.winRate * 100) + '%'}</td><td>${sm.days}일</td></tr>`; }).join('');
     const why = '수익률만 보지 말고 <b>매도 횟수</b>(표본)와 <b>최대 낙폭</b>을 같이 보세요. 매도 10~20회의 좋은 성적은 운일 수 있습니다. 점검표 = 실전 전환 기준 통과 수(계좌 아래 🧭). 줄을 누르면 그 계좌가 아래에 펼쳐지고, 다시 누르면 접힙니다.' + (starts.size > 1 ? ' <b>시작일이 다른 계좌</b>는 겪은 장세가 달라 수익률을 그대로 비교하기 어렵습니다.' : '') + (list.some((a) => a.wide) && list.some((a) => !a.wide) ? ' <b>‘넓은’</b> = 넓은 종목 약 350개로 계산하는 계좌입니다. 자동 수집 종목 계좌와는 대상 종목이 달라, 같은 전략끼리 비교해 종목 선택 덕을 봤는지 보세요.' : '') + (list.some((a) => a.slots) ? ' <b>‘20칸’</b> 같은 표시 = 총 자산을 그 수만큼 나눠 한 종목에 한 칸씩 사는 계좌입니다. 표시가 없으면 전략에 적힌 금액으로 삽니다.' : '') + ([...dn.values()].some((v) => v > 1) ? ' <b>‘중복’</b> = 전략·설정·시작일·자금이 모두 같아 결과가 똑같이 나오는 계좌입니다. 하나만 있어도 같은 정보입니다.' : '');
     return `<div class="pacmp"><div class="row gap"><b>계좌 비교</b> <small class="muted">${list.length}개 · 제목을 누르면 정렬</small> ${A.qtip(why, '', '비교표 보는 법')}</div>
-      <div class="tablewrap"><table class="cytab pctab"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></div>${(() => { const x = paAll(); return `<p class="paallsum"><small class="muted">${x.last ? `${esc(x.last)}까지 처리 · 그날 체결 ${x.fills}건 · 다음 거래일 주문 ${x.pend}건` : '아직 처리한 날이 없습니다'}</small>${x.late ? ` <small class="palate">${x.late}개 처리 대기</small>` : ''}${(() => { const w = waitSum(list), l = [...w.m].sort((p, q) => q[1] - p[1]); return (w.bad ? `<br><small class="palate">⚠️ ${w.bad}개 계좌가 2거래일 넘게 처리되지 않았습니다</small>` : '') + (l.length ? `<br><small class="pawsum">${l.length === 1 && l[0][0] === 'mkt' && l[0][1] === w.n ? `⏸ ${w.n}개 모두 <b>시장 조건 대기</b> · 고장이 아닙니다` : l.map(([k, n]) => `${WAIT_NM[k]} ${n}개`).join(' · ')}</small>` : ''); })()}${openPa && list.some((a) => a.id === openPa) ? '' : '<br><small>계좌 줄을 누르면 보유·주문·점검표가 펼쳐집니다.</small>'}</p>`; })()}</div>`;
+      <div class="tablewrap"><table class="cytab pctab"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table></div>${(() => { const x = paAll(); return `<p class="paallsum"><small class="muted">${x.last ? `${esc(x.last)}까지 처리 · 그날 체결 ${x.fills}건 · 다음 거래일 주문 ${x.pend}건` : '아직 처리한 날이 없습니다'}</small>${x.late ? ` <small class="palate">${x.late}개 처리 대기</small>` : ''}${(() => { const w = waitSum(list), l = [...w.m].sort((p, q) => q[1] - p[1]); return (w.bad ? `<br><small class="palate">⚠️ ${w.bad}개 계좌가 2거래일 넘게 처리되지 않았습니다</small>` : '') + (l.length ? `<br><small class="pawsum">${l.length === 1 && l[0][0] === 'mkt' && l[0][1] === w.n ? `⏸ ${w.n}개 모두 <b>시장 조건 대기</b> · 고장이 아닙니다` : l.map(([k, n]) => `${WAIT_NM[k]} ${n}개`).join(' · ')}</small>` : ''); })()}${luckAll(list)}${openPa && list.some((a) => a.id === openPa) ? '' : '<br><small>계좌 줄을 누르면 보유·주문·점검표가 펼쳐집니다.</small>'}</p>`; })()}</div>`;
   }
   A.handlers.paCmpSort = (el) => { const k = el.dataset.k; cmpSort = cmpSort.k === k ? { k, d: -cmpSort.d } : { k, d: k === 'name' ? 1 : -1 }; paint(); };
   A.handlers.paJump = (el) => {

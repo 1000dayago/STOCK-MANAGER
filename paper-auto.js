@@ -221,6 +221,21 @@
   // 실전 전환 점검 기준(사용자가 바꿀 수 있음)
   const GO_DEF = { days: 60, trades: 30, mdd: 15, edge: 5, btGap: 5 };
   function goCrit(c) { const o = Object.assign({}, GO_DEF); for (const k of Object.keys(GO_DEF)) { const v = Number(c && c[k]); if (Number.isFinite(v) && v >= 0) o[k] = v; } return o; }
+  /* 운일 가능성: 평균 수익이 0인(버는 힘이 없는) 전략이 우연히 이만큼 넘게 벌 확률. 매도 1건마다의 수익률(수수료·세금 뺀)로 계산.
+     같은 달에 판 종목은 함께 오르내리므로 달끼리 묶어 오차를 잡음(묶지 않으면 버는 힘이 없어도 ‘5% 이하’가 100회에서 최대 25% 나옴 → 묶으면 약 1%). 큰 오차 쪽을 쓰는 조심스러운 값
+     반환 {n, g(판 달 수), p(null = 아직 판단 불가), lv: na|low|mid|high, more(5%까지 더 필요한 매도 횟수, null = 셀 수 없음)} */
+  const LUCK_MIN = { n: 10, g: 3 };
+  function tTail(t, df) { /* t 분포 오른쪽 꼬리 넓이 */
+    if (t < 0) return 1 - tTail(-t, df); const f = (u) => Math.pow(Math.max(0, Math.cos(u)), df - 1), area = (a, b) => { const N = 400, h = (b - a) / N; let s = f(a) + f(b); for (let i = 1; i < N; i++) s += f(a + i * h) * (i % 2 ? 4 : 2); return s * h / 3; };
+    return Math.min(0.5, area(Math.atan(t / Math.sqrt(df)), Math.PI / 2) / (2 * area(0, Math.PI / 2)));
+  }
+  function luckOf(fills) {
+    const x = (fills || []).filter((f) => f.st === 'ok' && f.side === 'S' && Number.isFinite(f.ret)), n = x.length, m = new Map(), out = { n, g: 0, p: null, lv: 'na', more: null }; if (!n) return out;
+    const a = x.reduce((s, f) => s + f.ret, 0) / n; let v = 0; for (const f of x) { const e = f.ret - a, k = String(f.d).slice(0, 7); v += e * e; m.set(k, (m.get(k) || 0) + e); }
+    const G = out.g = m.size; if (n < LUCK_MIN.n || G < LUCK_MIN.g) return out;
+    let c = 0; for (const e of m.values()) c += e * e; const se = Math.sqrt(Math.max(v / (n - 1) / n, c * G / (G - 1) / n / n)); if (!(se > 0)) { out.p = a > 0 ? 0 : 1; out.lv = a > 0 ? 'low' : 'high'; return out; }
+    const t = a / se, p = tTail(t, G - 1); out.p = p; out.lv = p <= 0.05 ? 'low' : p <= 0.2 ? 'mid' : 'high'; if (p > 0.05 && t > 0) out.more = Math.max(1, Math.ceil(n * (Math.pow(1.7 / t, 2) - 1))); return out;
+  }
   // 실전 전환 점검표: 가상 계좌 기록만으로 계산(다시 계산하지 않는 기록이라 과거에 맞출 수 없음)
   // opt: {univ, kospi:{d,c}, crit}. 반환 {items:[{k,label,val,goal,ok:true|false|null,tip}], n, pass, total}
   function paCheck(acct, opt) {
@@ -242,7 +257,7 @@
     if (K && K.d && K.c && acct.start && acct.last) { const at = (dt) => { let k = -1; for (let j = K.d.length - 1; j >= 0; j--) if (K.d[j] <= dt) { k = j; break; } return k >= 0 ? K.c[k] : null; }; const a0 = at(acct.start), a1 = at(acct.last); if (a0 > 0 && a1 > 0) mk = a1 / a0 - 1; }
     items.push({ k: 'mkt', label: '같은 기간 코스피 대비', val: mk == null ? '지수 없음' : `가상 ${pct(sm.ret)} · 코스피 ${pct(mk)}`, goal: '코스피보다 높음', ok: mk == null || sm.days < 2 ? null : sm.ret > mk, tip: '지수를 그냥 사는 것보다 나아야 직접 매매할 이유가 있음' });
     const n = items.filter((x) => x.ok === true).length;
-    return { items, n, total: items.length, pass: n === items.length, sm, crit: cr };
+    return { items, n, total: items.length, pass: n === items.length, sm, crit: cr, luck: luckOf(acct.fills) /* 참고용(통과 수에는 넣지 않음) */ };
   }
   function paNormalize(o) {
     const a = o && Array.isArray(o.accts) ? o.accts : [];
@@ -360,6 +375,6 @@
     const bad = rows.filter((r) => r.kind === 'qty' || r.kind === 'onlyApp' || r.kind === 'onlyBk').length;
     return { ok: !bad && !props.length, rows, props, n: bad + props.length };
   }
-  Object.assign(SM, { PA_MAX, paWait, paBtItem, paBtSum, paNew, paStep, paPlan, takeLots, valueOn, paSummary, paEndDate, paSettled, dataStatus, riskyAvgDown, paNormalize, usedStratIds, coreStratIds, CORE_IDS, DUP_OF, hiddenIds, noExitStocks, drawOf, myStratScope, myPlan, brokerRecon, paCheck, goCrit, GO_DEF });
+  Object.assign(SM, { PA_MAX, paWait, paBtItem, paBtSum, paNew, paStep, paPlan, takeLots, valueOn, paSummary, paEndDate, paSettled, dataStatus, riskyAvgDown, paNormalize, usedStratIds, coreStratIds, CORE_IDS, DUP_OF, hiddenIds, noExitStocks, drawOf, myStratScope, myPlan, brokerRecon, paCheck, luckOf, tTail, LUCK_MIN, goCrit, GO_DEF });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof window !== 'undefined' ? window : globalThis);
