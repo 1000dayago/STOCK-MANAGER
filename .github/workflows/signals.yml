@@ -42,12 +42,14 @@ jobs:
           FORCE_NOTIFY: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
         run: node tools/signals.js
       - name: 넓은 종목 전략별 후보 계산 (data/cand.json)
+        id: cand
         continue-on-error: true
         run: node tools/cand.js
       - name: 외국인·기관 순매수 순위 재료 (data/rank.json)
         continue-on-error: true
         run: node tools/rank.js
       - name: 신호 파일 저장
+        id: save
         run: |
           git config user.name "신호 알림 봇"
           git config user.email "actions@users.noreply.github.com"
@@ -69,6 +71,7 @@ jobs:
             curl -s -H "Title: 매수 신호 ${{ steps.calc.outputs.date }}" -d "겹친 전략이 많은 종목 ${{ steps.calc.outputs.count }}개. 앱 홈 오늘 할 일에서 확인하세요." "https://ntfy.sh/$NTFY_TOPIC" > /dev/null
           fi
       - name: '내 신호 알림 (2단계 · 텔레그램 · 시크릿 FIREBASE_SA·FB_UID·TG_TOKEN·TG_CHAT를 만든 경우만)'
+        id: mine
         if: ${{ !cancelled() }}
         continue-on-error: true
         env:
@@ -107,6 +110,20 @@ jobs:
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
           TG_CHAT: ${{ secrets.TG_CHAT }}
         run: node tools/bot.js plan
+      - name: 처리 상태 기록 (멈춤 감시용 · 성공/실패만, data/health.json)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          H_CALC: ${{ steps.calc.outcome }}
+          H_CAND: ${{ steps.cand.outcome }}
+          H_SAVE: ${{ steps.save.outcome }}
+          H_NOTIFY: ${{ steps.mine.outcome }}
+          H_PAPER: ${{ steps.mine.outputs.paper }}
+        run: |
+          node tools/health.js
+          git config user.name "신호 알림 봇"
+          git config user.email "actions@users.noreply.github.com"
+          bash tools/git-save.sh "처리 상태 기록" data/health.json
 
   # 자료 수집이 실패하면 텔레그램으로 알려 줌(설정한 경우만). 내 자료는 읽지 않음
   collect-failed:

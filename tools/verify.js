@@ -40,7 +40,11 @@ function verify(dir) {
   const idx = C.parseCsvRows(read(path.join(dir, 'index/KOSPI.csv'))).map((r) => r.d), date = items.reduce((a, s) => (s.rows[s.rows.length - 1].d > a ? s.rows[s.rows.length - 1].d : a), '');
   const cal = idx.length ? idx : [...new Set(items.flatMap((s) => s.rows.slice(-KEEP * 3).map((r) => r.d)))].sort(), hold = {}, late = [];
   for (const s of items) { const h = checkStock(s.rows, cal, s.chk); if (h) hold[s.code] = Object.assign({ n: s.name }, h); const l = s.rows[s.rows.length - 1].d; if (l < date) late.push([s.code, s.name, l]); }
-  return { v: 1, at: new Date().toISOString(), date, n: items.length, hold, late };
+  /* 멈춤 감시(Worker)가 이 파일만 읽어도 되도록 수집 결과를 함께 적음: 받지 못한 종목 수, 마지막 날짜의 수급이 없는 종목 수, 전체·넓은 종목 수집 시각 */
+  const S = readJ(path.join(dir, 'status.json')), U = readJ(path.join(dir, 'uni/status.json')), bad = (k) => wl.filter((s) => { const x = (st[s.code] || {})[k]; return x && x.ok === false; }).length;
+  const flow = wl.map((s) => ((st[s.code] || {}).flow || {}).last || '').concat(Object.keys(us).filter((c) => !own.has(c)).map((c) => us[c].flow || ''));
+  const run = { fullAt: S.fullAt || '', uniAt: U.updatedAt || '', px: bad('prices'), fl: bad('flow'), uni: Object.values(us).filter((x) => x.err).length, idx: Object.values(S.index || {}).filter((x) => x && x.ok === false).length, noFlow: flow.filter((d) => d < date).length };
+  return { v: 1, at: new Date().toISOString(), date, n: items.length, hold, late, run };
 }
 // 앱·서버 공용: SM.hold = { 코드: {d, k, t, n} }. withEarn 이 자료마다 data.hold 로 붙임
 function loadInto(SM2, dir) { const j = readJ(path.join(dir, 'verify.json')); SM2.hold = j.hold || null; return j; }

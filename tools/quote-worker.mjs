@@ -24,6 +24,7 @@
  * 예약 실행(선택): Worker › Settings › Trigger Events › Cron Triggers (UTC로 적음). Cloudflare는 일요일=1 이라 숫자 대신 요일 이름으로 쓰세요
  *   저녁 수집: “5 12 * * MON-FRI”, “5 13 * * MON-FRI” (한국시간 21:05·22:05) → 오늘 20:40 뒤에 시작해 성공한 전체 수집이 있으면 건너뜀(그날 수급은 20:20~20:50 사이에 올라옴)
  *   아침 모의 주문: “31 23 * * SUN-THU”, “41 23 * * SUN-THU” (한국시간 평일 08:31·08:41) → GitHub “모의 자동 주문”(bot.yml)을 시작. 앱에서 켜지 않았으면 아무 주문도 하지 않음
+ *   멈춤 감시(선택): “25 13,14 * * MON-FRI” (한국시간 평일 22:25·23:25) → 저녁 처리가 끝났는지 보고 문제가 있을 때만 텔레그램으로 알림. Secret TG_TOKEN·TG_CHAT 필요
  *   GitHub 예약 실행은 몇 시간씩 밀릴 수 있어 시각이 중요한 일은 여기서 시작합니다.
  * 주의: 네이버 모바일 증권의 비공식 주소를 씁니다. 주소·형식이 바뀌면 동작하지 않을 수 있고, 투자 판단·주문의 근거로 쓰기 전에 증권사 화면으로 확인하세요.
  */
@@ -73,7 +74,7 @@ export function flowRows(list, nowMs) {
 
 /* ---------- GitHub 수집 실행 ---------- */
 function ghHeaders(env) { return { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'stock-manager-worker' }; }
-const WORKER_V = 5; // 앱이 ‘붙여 넣은 코드가 최신인지’ 확인할 때 씀(ui-data.js WORKER_V와 같이 올림)
+const WORKER_V = 6; // 앱이 ‘붙여 넣은 코드가 최신인지’ 확인할 때 씀(ui-data.js WORKER_V와 같이 올림)
 const ghBase = (env, wf) => `https://api.github.com/repos/${env.GH_REPO}/actions/workflows/${wf || 'collect.yml'}`;
 const ACTIVE = ['queued', 'in_progress', 'waiting', 'requested', 'pending'];
 const ghReady = (env) => !!(env && env.GH_TOKEN && /^[\w.-]+\/[\w.-]+$/.test(String(env.GH_REPO || '')));
@@ -111,8 +112,78 @@ export async function startBot(env, nowMs) {
   if (r.status !== 204) throw new Error(`아침 주문을 시작하지 못했습니다(GitHub HTTP ${r.status})`);
   return { ok: true, started: true };
 }
-// 예약 하나가 부를 일: 한국시간 오전이면 모의 주문, 그 밖이면 저녁 수집
-export function cronJob(env, nowMs) { const now = nowMs == null ? Date.now() : nowMs; return kstParts(now).min < 12 * 60 ? startBot(env, now) : startCollect(env, now, { cron: true }); }
+/* ---------- 멈춤 감시(예약 전용): 평일 22:25·23:25 에 저녁 처리가 끝났는지 보고, 문제가 있을 때만 텔레그램으로 알림 ----------
+   GitHub 이 멈춰도 알 수 있게 Cloudflare 에서 봄. 내 보유·계좌는 읽지 않음(공개 자료의 성공/실패만 봄).
+   Secret: TG_TOKEN, TG_CHAT (GitHub 에 넣은 것과 같은 값). 없으면 감시하지 않고 예전처럼 수집 예약으로만 동작 */
+const WATCH_FROM = 22 * 60 + 20, tgReady = (env) => !!(env && env.TG_TOKEN && env.TG_CHAT);
+const tgHide = (env, t) => String(t).split(String(env.TG_TOKEN)).join('***').split(String(env.GH_TOKEN || '\u0000')).join('***');
+export async function sendTg(env, text) {
+  const r = await fetch(`https://api.telegram.org/bot${env.TG_TOKEN}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: env.TG_CHAT, text: tgHide(env, text), disable_web_page_preview: true }) });
+  if (!r.ok) throw new Error('텔레그램 HTTP ' + r.status); return true;
+}
+// 값이 맞는지(메시지는 보내지 않음): none 값 없음 / ok / bad
+export async function tgCheck(env) {
+  if (!tgReady(env)) return 'none';
+  try { const r = await fetch(`https://api.telegram.org/bot${env.TG_TOKEN}/getChat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: env.TG_CHAT }) }); return r.ok ? 'ok' : 'bad'; } catch (e) { return 'bad'; }
+}
+// 저장된 결과로 판단. v = data/verify.json, h = data/health.json, doneAt = 저녁 수집을 시작한 시각(ms), ymd = 오늘
+export function watchProblems(v, h, doneAt, ymd) {
+  const out = [], R = (v && v.run) || {}, n = (v && v.n) || 0, many = (x, p) => n > 0 && x >= Math.max(3, n * p), T = (x) => Date.parse(x || '') || 0;
+  if (!v || !v.date) out.push('자료 검산 결과를 읽지 못했습니다.');
+  else {
+    if (T(v.at) < doneAt) out.push('자료 검산이 오늘 돌지 않았습니다.');
+    else if (v.date < ymd) out.push(`오늘 종가가 들어오지 않았습니다(마지막 ${v.date}).`);
+    if (R.uniAt && T(R.uniAt) < doneAt) out.push('넓은 종목 시세를 받지 못했습니다.');
+    const f = (R.px || 0) + (R.uni || 0); if (many(f, 0.05)) out.push(`시세를 받지 못한 종목이 ${f}개입니다.`);
+    if (many(R.noFlow || 0, 0.1)) out.push(`오늘 외국인·기관 수급이 없는 종목이 ${R.noFlow}개입니다.`);
+    if (R.idx) out.push('코스피·코스닥 지수를 받지 못했습니다(시장 조건 판단에 씀).');
+    const bad = Object.values(v.hold || {}).filter((x) => x.k !== 'halt').length; if (many(bad, 0.05)) out.push(`자료가 이상한 종목이 ${bad}개나 됩니다. 시세 제공처의 형식이 바뀌었을 수 있습니다.`);
+    if (many((v.late || []).length, 0.05)) out.push(`날짜가 뒤처진 종목이 ${v.late.length}개입니다.`);
+  }
+  if (!h || !h.at || T(h.at) < doneAt) out.push('신호 계산이 돌지 않았습니다.');
+  else {
+    if (h.calc === 'fail' || h.save === 'fail') out.push('신호 계산이 실패했습니다.');
+    if (h.cand === 'fail') out.push('넓은 종목 후보 계산이 실패했습니다.');
+    if (h.notify === 'fail') out.push('내 신호 알림(텔레그램)이 실패했습니다.');
+    if (h.paper === 'late') out.push('가상 계좌가 오늘 날짜까지 처리되지 않았습니다.');
+  }
+  return out;
+}
+export async function watch(env, nowMs) {
+  const now = nowMs == null ? Date.now() : nowMs, k = kstParts(now), late = k.min >= 23 * 60, dow = new Date(now + 9 * H).getUTCDay();
+  if (dow === 0 || dow === 6) return { ok: true, sent: false, reason: '주말' };
+  const say = async (kind, lines) => { await sendTg(env, lines.join('\n')); return { ok: true, sent: true, kind }; };
+  const HEAD = `⚠️ 멈춤 알림 (${k.ymd.slice(5).replace('-', '/')})`, FIX = '확인: 앱 › 설정 › 자동 수집 › ‘최근 수집 상태’, 필요하면 ‘⚡ 지금 수집’', T0 = (t) => Date.parse(`${k.ymd}T${t}:00+09:00`);
+  if (!ghReady(env)) return say('setup', [HEAD, '', '• Worker에 GH_TOKEN·GH_REPO 설정이 없어 수집을 확인할 수 없습니다.']);
+  let runs; try { runs = await recentRuns(env, 20); } catch (e) { return say('github', [HEAD, '', '• GitHub 수집 기록을 읽지 못했습니다: ' + e.message, '• 토큰이 만료됐다면 수집 예약도 멈춥니다. 앱 › 설정 › 자동 수집의 토큰 안내(?)대로 새로 만들어 주세요.']); }
+  // 휴장일: 지수에 오늘 값이 없음. 지수를 못 읽으면 거래일로 보고 그 사실을 함께 적음
+  let open = null; try { const j = await naverJson(`${IDX}KOSPI/price?pageSize=1&page=1`), d = String((j && j[0] && j[0].localTradedAt) || '').slice(0, 10); if (d) open = d >= k.ymd; } catch (e) { open = null; }
+  const alive = () => (dow === 1 && !late ? say('alive', ['✅ 멈춤 감시가 켜져 있습니다.', open === false ? '오늘은 휴장일입니다.' : '오늘 수집·검산·신호 계산이 모두 끝났습니다.', '(매주 월요일 한 번만 보내는 확인입니다. 월요일 밤에 이 메시지가 없으면 감시가 멈춘 것입니다)']) : { ok: true, sent: false, reason: '정상' });
+  if (open === false) return alive();
+  const note = open === null ? ['', '(휴장일인지 확인하지 못했습니다. 휴장일이면 무시하세요)'] : [];
+  if (runs[0] && ACTIVE.includes(runs[0].status)) return late ? say('slow', [HEAD, '', '• 저녁 수집이 밤 11시가 넘도록 끝나지 않았습니다.', '', FIX, ...note]) : { ok: true, sent: false, reason: '수집 진행 중' };
+  const done = runs.find((x) => x.conclusion === 'success' && !/\(/.test(x.title) && Date.parse(x.created) >= T0('20:40'));
+  if (!done) {
+    let re = ''; try { const s = await startCollect(env, now, { cron: true }); re = s.started ? `• 방금 다시 시작했습니다.${late ? '' : ' 밤 11시 25분에 다시 확인해 결과를 알려 드립니다.'}` : ''; } catch (e) { re = '• 다시 시작하지도 못했습니다: ' + e.message; }
+    return say('nocollect', [HEAD, '', '• 오늘 저녁 수집이 끝나지 않았습니다. 이대로면 오늘 신호와 가상 계좌가 계산되지 않습니다.', re, '', FIX, ...note].filter((x, i) => x || i));
+  }
+  const sig = (await recentRuns(env, 1, 'signals.yml').catch(() => []))[0] || null;
+  if (sig && ACTIVE.includes(sig.status)) return late ? say('slow', [HEAD, '', '• 신호 계산이 밤 11시가 넘도록 끝나지 않았습니다.', '', FIX, ...note]) : { ok: true, sent: false, reason: '신호 계산 중' };
+  // 밤 11시 25분: 10시 25분에 이미 본 것은 되풀이하지 않음(그 뒤에 새로 끝난 처리가 있을 때만)
+  const upd = Math.max(Date.parse(done.updated || done.created), sig ? Date.parse(sig.updated || sig.created) : 0); if (!late && now - Date.parse(done.updated || done.created) < 8 * 60000 && (!sig || Date.parse(sig.created) < Date.parse(done.updated || done.created))) return { ok: true, sent: false, reason: '방금 수집이 끝나 신호 계산을 기다림' };
+  if (late && upd < T0('22:15')) return { ok: true, sent: false, reason: '이미 확인함' };
+  const raw = async (f) => { try { const r = await fetch(`https://raw.githubusercontent.com/${env.GH_REPO}/${env.GH_REF || 'main'}/data/${f}?t=${now}`, { cf: { cacheTtl: 0 } }); return r.ok ? await r.json() : null; } catch (e) { return null; } };
+  const [v, h] = await Promise.all([raw('verify.json'), raw('health.json')]), P = watchProblems(v, h, Date.parse(done.created), k.ymd);
+  if (P.length) return say('problem', [HEAD, '', ...P.map((x) => '• ' + x), '', '오늘 신호는 그대로 믿지 말고 앱에서 확인하세요.', FIX, ...note]);
+  if (late && Date.parse(done.created) >= T0('22:20')) return say('recovered', ['✅ 복구됐습니다.', '늦게 시작한 저녁 수집·검산·신호 계산이 모두 끝났습니다.']);
+  return alive();
+}
+// 예약 하나가 부를 일: 한국시간 오전이면 모의 주문, 22:20 뒤면 멈춤 감시(텔레그램 값이 있을 때), 그 밖이면 저녁 수집
+export function cronJob(env, nowMs) {
+  const now = nowMs == null ? Date.now() : nowMs, m = kstParts(now).min; if (m < 12 * 60) return startBot(env, now);
+  if (m >= WATCH_FROM && tgReady(env)) return watch(env, now).catch((e) => sendTg(env, '⚠️ 멈춤 감시가 확인 중 오류로 끝났습니다: ' + (e.message || e)).then(() => ({ ok: false, error: 'watch' })));
+  return startCollect(env, now, { cron: true });
+}
 
 /* ---------- 수집 대상 자동 반영(암호) ---------- */
 const WATCH_MARKER = '<!-- stock-manager:watchlist -->'; // tools/watchlist-issue.js·data.js 와 같아야 함
@@ -162,7 +233,7 @@ export default {
     }
     if (route === '/collect/status') {
       if (!ghReady(env)) return json({ ok: false, setup: true, error: 'Worker에 GH_TOKEN(Secret)과 GH_REPO 설정이 없습니다' });
-      try { const more = url.searchParams.get('full') === '1' ? { bot: await latestRun(env, 'bot.yml').catch(() => null) } : {}; return json({ ok: true, v: WORKER_V, at: new Date().toISOString(), run: await latestRun(env), ...more }); } catch (e) { return json({ ok: false, error: e.message }, 502); }
+      try { const more = url.searchParams.get('full') === '1' ? { bot: await latestRun(env, 'bot.yml').catch(() => null), watch: await tgCheck(env) } : {}; return json({ ok: true, v: WORKER_V, at: new Date().toISOString(), run: await latestRun(env), ...more }); } catch (e) { return json({ ok: false, error: e.message }, 502); }
     }
     if (route === '/bars') {
       const codes = cleanCodes(url.searchParams.get('codes')).slice(0, 24), idx = String(url.searchParams.get('idx') || '').split(',').filter((s) => s === 'KOSPI' || s === 'KOSDAQ');

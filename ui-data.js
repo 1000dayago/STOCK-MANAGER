@@ -162,7 +162,7 @@
   A.cnView = (code) => { const c = A.cn; return { on: !!c.busy && (!c.codes || (code != null && c.codes.includes(String(code).toUpperCase()))), short: '수집 중…' }; };
   A.cnPaint = () => { const c = A.cn; document.querySelectorAll('button.upd[data-act=collectStock], button.cnmain').forEach((b) => { const code = b.dataset.code, mine = !!c.busy && (!c.codes ? b.classList.contains('cnmain') : (code != null && c.codes.includes(String(code).toUpperCase()))); if (mine) { b.textContent = '수집 중…'; b.setAttribute('aria-busy', 'true'); } else { b.removeAttribute('aria-busy'); if (b.dataset.label) b.textContent = b.dataset.label; } }); };
   A.cnPollMs = 15000; // 진행 확인 간격(테스트에서 줄임)
-  const WORKER_V = 5; /* tools/quote-worker.mjs 의 WORKER_V 와 같게 */
+  const WORKER_V = 6; /* tools/quote-worker.mjs 의 WORKER_V 와 같게 */
   const cnBase = () => String(A.getState().settings.quoteUrl || '').trim().replace(/\/+$/, '');
   async function cnJson(url, init) {
     let r; try { r = await fetch(url, Object.assign({ cache: 'no-store' }, init || {})); } catch (e) { throw new Error('시세 서버에 연결하지 못했습니다'); }
@@ -236,6 +236,13 @@
         <li>Cloudflare Worker › <b>Settings › Variables and Secrets › Add</b>: 종류 <b>Secret</b>, 이름 <code>GH_TOKEN</code>, 값에 방금 만든 토큰. 한 번 더 <b>Add</b>: 종류 <b>Text</b>, 이름 <code>GH_REPO</code>, 값 <code>${esc((D.repo() && D.repo().full) || '계정/저장소이름')}</code>. <b>토큰은 이 Secret 칸에만</b> 넣고 앱·채팅·메모에는 넣지 마세요.</li>
         <li>(권장) Worker › <b>Settings › Trigger Events › Add › Cron Triggers</b>에 네 개를 넣습니다(적는 시각은 UTC).<br>저녁 수집(평일 21:05·22:05): <code>5 12 * * MON-FRI</code> · <code>5 13 * * MON-FRI</code><br>아침 모의 주문(평일 08:31·08:41): <code>31 23 * * SUN-THU</code> · <code>41 23 * * SUN-THU</code><br>GitHub 예약은 몇 시간씩 밀릴 때가 있어 대신 제때 시작합니다. 그날 수급이 저녁 8시 반~9시에 올라와 그 뒤에 수집합니다. 20:40 뒤 전체 수집이 이미 끝났으면 건너뛰고, 모의 자동 주문을 켜지 않았으면 아침에는 아무 주문도 하지 않습니다.</li>
         <li>여기서 <b>최근 수집 상태</b>를 눌러 마지막 수집이 보이면 완료입니다.</li></ol></details>
+      <h3>🔔 멈춤 알림 <small class="muted">텔레그램</small></h3>
+      <p class="hint">거래일 밤 10시 25분에 수집·검산·신호 계산·가상 계좌가 그날 것까지 끝났는지 확인하고, <b>문제가 있을 때만</b> 텔레그램으로 알립니다. 수집이 안 됐으면 한 번 다시 시작하고 11시 25분에 결과를 알려 줍니다. 감시가 살아 있는지 알 수 있게 월요일 밤에는 정상이어도 한 번 보냅니다.</p>
+      <details class="box" id="watchHelp"><summary>🔔 멈춤 알림 설정 (처음 한 번, 약 10분)</summary><ol class="steps">
+        <li>위 <b>Worker 코드 복사</b> → Cloudflare Worker <b>Edit code</b>에 다시 붙여 넣고 <b>Deploy</b>.</li>
+        <li>Cloudflare Worker › <b>Settings › Variables and Secrets › Add</b>: 종류 <b>Secret</b>, 이름 <code>TG_TOKEN</code>, 값은 텔레그램 봇 토큰. 한 번 더 <b>Add</b>: 종류 <b>Secret</b>, 이름 <code>TG_CHAT</code>, 값은 채팅 번호. GitHub에 넣은 것과 같은 값입니다(GitHub는 저장한 값을 다시 보여 주지 않으므로, 토큰은 텔레그램 <b>@BotFather</b> › <code>/mybots</code> › 내 봇 › <b>API Token</b>에서 다시 볼 수 있습니다). <b>앱·채팅·메모에는 넣지 마세요.</b></li>
+        <li>Worker › <b>Settings › Trigger Events › Add › Cron Triggers</b>에 하나를 더합니다(UTC로 적음, 평일 22:25·23:25): <code>25 13,14 * * MON-FRI</code></li>
+        <li>여기서 <b>최근 수집 상태</b>를 눌러 <b>‘멈춤 알림 준비됨’</b>이 보이면 완료입니다. 예약까지 맞는지는 월요일 밤 10시 25분쯤 오는 확인 메시지로 알 수 있습니다.</li></ol></details>
       <h3>🔐 수집 대상 자동 반영 <small class="muted">암호 방식</small></h3>
       <p class="hint">종목을 추가하면 <b>수집 대상 목록에 자동으로 더하고</b> 바로 수집합니다(GitHub 이슈 화면을 열 필요 없음). 안전을 위해 <b>추가만 자동</b>이고, 목록에서 빼는 것은 계속 ‘수집 대상 반영’ 버튼으로 합니다. 암호를 모르면 아무도 목록을 바꿀 수 없습니다.</p>
       <label class="sg"><span>자동 반영 암호 (이 기기에만 저장)</span><input class="inp" type="password" data-change="syncPass" value="${esc(syncPassGet())}" placeholder="Worker의 SYNC_PASS 와 같은 암호" autocomplete="off" autocapitalize="off"></label>
@@ -398,7 +405,7 @@
       try {
         const j = await cnJson(`${base}/collect/status?full=1`);
         if (!j.ok) throw new Error(j.setup ? 'GH_TOKEN·GH_REPO 설정이 아직 없습니다(아래 ⚡ 지금 수집 설정 참고)' : j.error || '상태를 읽지 못했습니다');
-        const old = !(j.v >= WORKER_V), ver = old ? ' · ⚠ Worker 코드가 예전 것입니다 — ‘Worker 코드 복사’로 다시 붙여 넣고 Deploy 하세요' : ' · Worker 코드 최신';
+        const old = !(j.v >= WORKER_V), ver = old ? ' · ⚠ Worker 코드가 예전 것입니다 — ‘Worker 코드 복사’로 다시 붙여 넣고 Deploy 하세요' : ' · Worker 코드 최신' + ({ ok: ' · 멈춤 알림 준비됨', bad: ' · ⚠ 멈춤 알림 값(TG_TOKEN·TG_CHAT) 확인 필요' }[j.watch] || ' · 멈춤 알림 꺼짐');
         const r = j.run; if (!r) return A.toast('아직 수집 기록이 없습니다' + ver, old);
         const st = r.status === 'completed' ? (r.conclusion === 'success' ? '성공' : `실패(${r.conclusion})`) : '진행 중';
         A.toast(`연결 성공 · 최근 수집 ${new Date(r.created).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} ${st} (${r.event === 'workflow_dispatch' ? '수동·버튼' : r.event === 'schedule' ? '예약' : r.event})${ver}`, old || (r.status === 'completed' && r.conclusion !== 'success'));

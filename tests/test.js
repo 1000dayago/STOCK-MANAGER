@@ -621,6 +621,8 @@ t('2단계 내 신호(myPlan)·알림 본문·서버 계좌 이어받기·서비
     const p2 = SM.myPlan(st, u2, { names }); assert.deepEqual(p2.buys, []); assert.equal(p2.sells.length, 1);
     const pa = (u) => { const a = SM.paNew({ sid: 's1', name: '검산', cfg: cfgOf(2000), start: days[25], cash: 1e7, per: 2e6, slip: 0 }); SM.paStep(a, u, st.settings, { names }); return a.pend.map((o) => o.code).sort(); }; assert.deepEqual(pa(univ), ['A', 'H']); assert.deepEqual(pa(u2), []);
     const ck = { date: days[29], n: 351, hold: {} }, m = (c) => N.messageOf(P, [], { check: c }); assert.ok(/351종목 이상 없음/.test(m(ck))); assert.ok(/1종목은 자료 이상·거래정지로 매수 신호에서 뺐습니다\(에이\)/.test(m(Object.assign({}, ck, { hold: { A: { n: '에이' } } })))); assert.ok(/검산이 이날 것까지 되지 않았/.test(m(Object.assign({}, ck, { date: days[0] })))); assert.ok(!/검산/.test(msg)); }
+  { const p = N.paperState, H = require('../tools/health.js').healthOf; assert.deepEqual([p([], days[5]), p([{ start: days[1], last: days[5] }], days[5]), p([{ start: days[9], last: '' }], days[5]), p([{ start: days[1], last: days[4] }], days[5]), p([{ start: days[1], last: '' }], days[5])], ['ok', 'ok', 'ok', 'late', 'late']);
+    const h = H({ H_CALC: 'success', H_CAND: 'failure', H_NOTIFY: 'skipped', H_PAPER: 'late' }, days[5], 0); assert.deepEqual([h.calc, h.cand, h.save, h.notify, h.paper, h.date], ['ok', 'fail', 'skip', 'skip', 'late', days[5]]); }
   // 서버가 더 멀리 처리한 가상 계좌를 이어받음(같은 설정일 때만)
   st.paperAuto = { accts: [SM.paNew({ id: 'pa1', sid: 's1', name: '계좌', cfg: cfgOf(2000), start: days[20], cash: 1e7, per: 2e6, slip: 0 })] };
   const r1 = N.runOnce(JSON.parse(JSON.stringify(st)), null, univ, names, {});

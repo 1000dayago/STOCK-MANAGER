@@ -121,6 +121,9 @@ function runOnce(state, prev, univ, names, opt) {
   return { plan, doc, text, doSend, paOut };
 }
 
+// 멈춤 감시용: 오늘 처리됐어야 할 가상 계좌 가운데 밀린 것이 있는지(있다/없다만 기록 — 개수·이름은 공개 기록에 남기지 않음)
+function paperState(accts, date) { return date && accts.some((a) => a && a.start && a.start <= date && (a.last || '') < date) ? 'late' : 'ok'; }
+
 async function main() {
   const root = process.env.SIGNALS_ROOT || path.join(__dirname, '..');
   const dry = process.env.NOTIFY_DRY, mode = process.env.NOTIFY_MODE || '';
@@ -151,9 +154,10 @@ async function main() {
       for (const a of r.paOut) await writeDoc(sa, tok, uid, 'pa_' + a.id, a);
       const ix = (await readDoc(sa, tok, uid, 'paper').catch(() => null)) || pix; if (ix) { ix.meta = ix.meta || {}; for (const a of r.paOut) if ((ix.ids || []).includes(a.id)) ix.meta[a.id] = [a.last || '', a.upd || 0]; ix.at = Date.now(); await writeDoc(sa, tok, uid, 'paper', ix); }
     }
+    if (process.env.GITHUB_OUTPUT) { const done = new Map(r.paOut.map((a) => [a.id, a])); fs.appendFileSync(process.env.GITHUB_OUTPUT, `paper=${paperState(pas.map((a) => done.get(a.id) || a), r.plan.date)}\n`); }
     let sent = r.doc.sent;
     if (r.doSend && tg.token && tg.chat) {
-      try { await sendTg(tg.token, tg.chat, r.text); sent = { date: r.plan.date, ok: true, at: Date.now() }; } catch (e) { sent = { date: r.plan.date, ok: false, at: Date.now(), err: e.message }; r.doc.status = 'warn'; r.doc.msg = e.message; }
+      try { await sendTg(tg.token, tg.chat, r.text); sent = { date: r.plan.date, ok: true, at: Date.now() }; } catch (e) { process.exitCode = 1; sent = { date: r.plan.date, ok: false, at: Date.now(), err: e.message }; r.doc.status = 'warn'; r.doc.msg = e.message; }
     } else if (!tg.token || !tg.chat) { r.doc.status = 'warn'; r.doc.msg = '텔레그램 설정 없음(계산만 저장)'; }
     r.doc.sent = sent;
     await writeDoc(sa, tok, uid, 'server', r.doc);
@@ -165,5 +169,5 @@ async function main() {
     process.exitCode = 1;
   }
 }
-module.exports = { messageOf, jwtOf, runOnce, loadUniverse, loadWide, collectedAt, tokenOf, readDoc, writeDoc, sendTg, esc, won };
+module.exports = { paperState, messageOf, jwtOf, runOnce, loadUniverse, loadWide, collectedAt, tokenOf, readDoc, writeDoc, sendTg, esc, won };
 if (require.main === module) main().catch((e) => { console.log('오류: ' + e.message); process.exitCode = 1; });
