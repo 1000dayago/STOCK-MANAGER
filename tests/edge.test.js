@@ -21,7 +21,7 @@ t('시장과 매매 계산: 시가에 산 날의 밤사이 상승은 시장 몫�
 t('기준 파일(data/edge-base.json)이 지금 기본 전략 설정과 모두 맞음(안 맞으면 node tools/edge.js base <전략id>)', () => { const b = JSON.parse(fs.readFileSync(path.join(R, 'data/edge-base.json'), 'utf8')); assert.deepEqual(E.listOf().filter((e) => !b.strategies[e.id] || b.strategies[e.id].ver !== e.ver).map((e) => e.id), []); });
 t('기본으로 숨긴 ‘시장보다 못한 전략’ 목록(SM.LOW_IDS)이 과거 등급과 맞고, 추천·핵심 전략은 들어 있지 않음', () => {
   const b = JSON.parse(fs.readFileSync(path.join(R, 'data/edge-base.json'), 'utf8')).strategies, low = Object.keys(b).filter((k) => E.gradeOf(b[k], null).g === 0 && !SM.DUP_OF[k]).sort(); assert.deepEqual([...SM.LOW_IDS].sort(), low); assert.ok(!SM.LOW_IDS.some((k) => SM.CORE_IDS.includes(k)));
-  const u = fs.readFileSync(path.join(R, 'ui-paper.js'), 'utf8'), pre = [...u.matchAll(/const PA_(?:PRESET|NEW|MIX) = \[([^\]]+)\]/g)].flatMap((m) => m[1].match(/seed-[\w-]+/g)).map((x) => x.slice(5)); assert.equal(pre.length, 11); assert.deepEqual(pre.filter((k) => E.gradeOf(b[k], null).g < 2), []);
+  const u = fs.readFileSync(path.join(R, 'ui-paper.js'), 'utf8'), pre = [...u.matchAll(/const PA_(?:NEW|MIX) = \[([^\]]+)\]/g)].flatMap((m) => m[1].match(/seed-[\w-]+/g)).map((x) => x.slice(5)); assert.equal(pre.length, 8); assert.deepEqual(pre.filter((k) => E.gradeOf(b[k], null).g < 2), []);
 });
 t('계좌 기준 성적(SM.EX_BOOK)이 모든 기본 전략의 지금 설정과 맞음(안 맞으면 tools/acct.js 로 다시 계산), 앞뒤 기간을 이으면 전체와 같음', () => {
   const B = SM.EX_BOOK, y = (n) => Math.pow(1 + n / 100, 1), old = SM.EXAMPLES.filter((e) => !B[e.id] || B[e.id][6] !== SM.cfgVer(e.mk())).map((e) => e.id); assert.deepEqual(old, []); assert.equal(B._hold.length, 4);
@@ -39,5 +39,9 @@ t('상승장·하락장: 산 날 전날 종가와 120일 평균(전날 포함)�
 t('장별 섞기: 새 기록 없으면 과거 그대로, 과거 12개월치와 섞고, 과거가 30건 미만이면 건수대로', () => {
   assert.deepEqual(E.regMix([100, 0.4, 0.02, 0.01, 0.005], null), [100, 0.4, 0.02, 0.01, 0.005, 0]); const q = { n: 40, win: 0.8, avg: 0.06, ex: 0.05, se: 0.01, m: 4 }, x = E.regMix([100, 0.4, 0.02, 0.01, 0.005], q); assert.deepEqual([x[0], x[1], x[2], x[3], x[5]], [140, 0.5, 0.03, 0.02, 40]);
   assert.deepEqual(E.regMix([10, 0.4, 0.02, 0, 0.01], q).slice(0, 4), [50, 0.72, 0.052, 0.04]); assert.deepEqual(E.regMix([0, null, null, null, null], q), [40, 0.8, 0.06, 0.05, 0.01, 40]);
+});
+t('앱이 추천하는 전략(핵심 전략·‘새 전략’·섞은 계좌)은 지금 성적과 맞음: 등급 ‘뚜렷함’, 그냥 똑같이 보유보다 계좌 수익이 높고, 숨긴 전략이 아님. 하락장 담당(60일선 이격)은 하락장에서 시장보다 나아야 함', () => {
+  const b = JSON.parse(fs.readFileSync(path.join(R, 'data/edge-base.json'), 'utf8')).strategies, u = fs.readFileSync(path.join(R, 'ui-paper.js'), 'utf8'), get = (n) => u.match(new RegExp(`const ${n} = \\[([^\\]]+)\\]`))[1].match(/seed-[\w-]+/g).map((x) => x.slice(5)), DOWN = ['k-ma60'], rec = [...new Set([...SM.CORE_IDS, ...get('PA_NEW'), ...get('PA_MIX')])];
+  assert.ok(rec.length >= 5); const bad = rec.filter((k) => SM.AUTO_HIDE.includes(k) || E.gradeOf(b[k], null).g < 3 || (DOWN.includes(k) ? !(b[k].r.d[3] - b[k].r.d[4] > 0) : !(SM.EX_BOOK[k][0] > SM.EX_BOOK._hold[0]))); assert.deepEqual(bad, []);
 });
 console.log(ok + ' passed');

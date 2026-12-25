@@ -580,10 +580,11 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
       { // 1단계 자동 가상매매: 계좌 만들기 → 시작일 종가로 주문 → 과거 시작 계좌는 날마다 이어서 처리 · 비교 · 삭제
         await page.evaluate(() => { const A = SM.app; A.ui.view = 'pnl'; A.ui.pnlTab = 'paper'; A.render(); });
         await page.waitForSelector('#paCard [data-act=paNewOpen]');
-        if (await page.$('#paCard [data-act=paNewOpen][data-preset="1"]')) { // 빈 상태: ‘검증 상위 3개로 시작’ → 그 3개가 체크된 창
-          await page.click('#paCard [data-act=paNewOpen][data-preset="1"]'); await page.waitForSelector('.modal [name=paSid]');
-          const ps = await page.evaluate(() => [...document.querySelectorAll('.modal [name=paSid]:checked')].map((e) => e.value).sort().join());
-          ok('가상 계좌 빈 상태: ‘검증 상위 3개로 시작’을 누르면 수급 무릎·원칙 볼린저·원칙 RSI가 체크된 창', ps === 'seed-fl-knee,seed-wp-bb10,seed-wp-rsi2', ps);
+        { // 빈 상태: ‘섞은 계좌로 시작’ → 섞기로 4개가 체크된 창. ‘핵심 전략’ 표시는 지금 핵심 전략 3개에만
+          ok('가상 계좌 빈 상태: ‘섞은 계좌로 시작’이 첫 버튼이고 예전 ‘검증 상위’ 추천은 없음', await page.evaluate(() => { const c = document.getElementById('paCard'), b = c.querySelector('.btn.primary[data-preset]'); return SM.app.paAccts().length === 0 && b && b.dataset.preset === 'mix' && b.textContent === '섞은 계좌로 시작' && !/검증 상위/.test(c.textContent); }));
+          await page.click('#paCard .btn.primary[data-preset=mix]'); await page.waitForSelector('.modal [name=paSid]');
+          const ps = await page.evaluate(() => { const L = [...document.querySelectorAll('.modal [name=paSid]')]; return { on: L.filter((e) => e.checked).map((e) => e.value).sort().join(), mode: document.querySelector('.modal [name=paMode]:checked').value, core: L.filter((e) => /핵심 전략/.test(e.closest('label').textContent)).map((e) => e.value).sort().join(), old: /검증 상위/.test(document.querySelector('.modal').textContent) }; });
+          ok('‘섞은 계좌로 시작’을 누르면 핵심 전략 3개와 60일선 이격이 섞기로 체크되고, ‘핵심 전략’ 표시는 그 3개에만 붙음', ps.on === 'seed-k-ma60,seed-nw-brk,seed-nw-dip,seed-nw-lead' && ps.mode === 'mix' && ps.core === 'seed-nw-brk,seed-nw-dip,seed-nw-lead' && !ps.old, ps);
           await page.evaluate(() => SM.app.closeModal()); await page.waitForTimeout(150);
         }
         { // 새 전략 4개로 시작: 4개가 체크된 창 → 일부가 이미 있으면 나머지만 → 다 있거나 칸이 없으면 버튼 숨김
