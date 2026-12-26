@@ -1306,6 +1306,13 @@ t('하루 등락(dayChange): 전 거래일 종가 대비, 그날 산 몫은 산 
   const l = SM.dayChange(mk(121, '2026-12-28', 'live'), b); assert.equal(l.base, '2026-12-24'); assert.ok(Math.abs(l.pct - 0.1) < 1e-9); assert.equal(l.krw, 15 * 11);
   for (const x of [mk(110, '2026-12-24', 'manual'), mk(110, '2026-12-24', 'auto', 'US'), mk(110, '2027-01-20', 'live'), mk(20, '2026-12-28', 'live'), mk(90, '2026-12-22', 'auto')]) assert.equal(SM.dayChange(x, b), null);
 });
+t('앱 아이콘: 설정 파일·index.html·style.css·오프라인 목록이 가리키는 그림이 모두 있음', () => {
+  const fs = require('fs'), path = require('path'), R = path.join(__dirname, '..'), rd = (f) => fs.readFileSync(path.join(R, f), 'utf8'), m = JSON.parse(rd('manifest.webmanifest')), sw = rd('sw.js');
+  const L = [...m.icons.map((x) => x.src), ...[rd('index.html'), rd('style.css')].flatMap((s) => s.match(/icons\/[\w.-]+/g) || [])].map((x) => x.split('?')[0]);
+  assert.ok(L.length >= 6); for (const x of L) { assert.ok(fs.existsSync(path.join(R, x)), x); assert.ok(sw.includes(`'${x}'`), 'sw ' + x); }
+  for (const x of m.icons) { const b = fs.readFileSync(path.join(R, x.src.split('?')[0])); assert.equal(`${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`, x.sizes); }
+  assert.ok(m.icons.some((x) => x.purpose === 'maskable'));
+});
 console.log(ok + ' passed');
 t('수급: 금액(원)→수량(주) 환산 저장', () => {
   const px = 'date,open,high,low,close,volume\n' + [1, 2, 3, 4, 5, 6].map((d) => `2026-01-0${d},100,110,90,${100 * d},1000000`).join('\n');

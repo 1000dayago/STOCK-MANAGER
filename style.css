@@ -1911,7 +1911,7 @@ body { background: linear-gradient(180deg, color-mix(in srgb, #f59e0b 9%, var(--
     --grad-accent: linear-gradient(120deg, #c98a5c 0%, #d6a35f 100%); --grad-hero: linear-gradient(135deg, #5a3d28 0%, #6b4c2c 60%, #75592f 100%); --glow: 0 6px 22px rgba(244, 177, 131, .15);
     --hi: #7fcabd; --tone-teal: #7fcabd; --tone-indigo: #a3b2ee; --tone-rose: #f2a3b5; --tone-sky: #9ccbee; --tone-amber: #f0c27a; --tone-emerald: #8fd3b0; --up: #f29a9a; --down: #8fb3f0; }
 }
-.logo { background: linear-gradient(135deg, #f6a36b, #f7c56b); box-shadow: 0 1px 3px rgba(200, 120, 40, .3); }
+.logo { background: url("icons/icon.svg?i=2") center / cover; box-shadow: 0 1px 4px rgba(150, 90, 200, .35); } .logo .ic { display: none; } /* v1.239 앱 아이콘과 같은 홀로그램 로고 */
 .tnum.sell { background: linear-gradient(135deg, #cfdcfb, #b9cdf6); color: #24406e; }
 .tnum.buy { background: linear-gradient(135deg, #fcd0d8, #f9bcc8); color: #7a2438; }
 body .dock .btn.buy, .dock .btn.buy { background: linear-gradient(135deg, #f9c0cb, #f6a9b9); color: #6e1f33; box-shadow: 0 4px 14px rgba(230, 120, 140, .25); }
