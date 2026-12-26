@@ -2345,3 +2345,27 @@ body[data-view=home] main .evline.paline { display: flex; }
 .sphold { color: var(--fg); }
 .regs { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font: 400 11px/1.4 inherit; font-size: 11px; color: var(--fg); } .reg { display: flex; gap: 6px; align-items: baseline; } .reg i { font-style: normal; color: var(--muted); flex: none; min-width: 76px; } .reg.now i { color: var(--tone-teal, var(--fg)); font-weight: 700; } .regnow b { color: var(--fg); }
 @media (min-width: 720px) { .regs { flex-direction: row; gap: 18px; } .reg i { min-width: 0; } } .regtd { white-space: nowrap; }
+
+/* v1.238 편의성: 하루 등락 · 종목 머리 줄이기 · 비교표 두 줄 · 접은 안내 */
+.hero-d { margin-top: 8px; font-size: 13px; } .hero-d:empty, .hday:empty, .shday:empty { display: none; } .hero-d b { font-size: 14.5px; font-variant-numeric: tabular-nums; } .hero-d small { opacity: .8; }
+.hrow .hday { display: block; font-size: 11.5px; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.shday { font-size: 12.5px; color: var(--muted); }
+.mlinks { display: none; }
+.waitbox.fold { padding: 0; } .waitbox.fold > summary { padding: 11px 14px; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; list-style: none; } .waitbox.fold > summary::-webkit-details-marker { display: none; } .waitbox.fold > summary b { font-size: 14.5px; } .waitbox.fold > summary::after { content: '▾'; margin-left: auto; color: var(--muted); } .waitbox.fold[open] > summary::after { content: '▴'; }
+.waitbox.fold > :not(summary) { margin-left: 14px; margin-right: 14px; } .waitbox.fold > :last-child:not(summary) { display: block; margin-bottom: 12px; } .waitbox.fold > ul { padding-left: 18px; }
+.afold { margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; } .afold > summary { min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; cursor: pointer; } .afold[open] { padding-bottom: 12px; }
+@media (max-width: 600px) {
+  .stockhead:not(.temp) { position: relative; } .stockhead:not(.temp) .sh-title { padding-right: 44px; }
+  .stockhead .sh-right > .editbtn, .stockhead:not(.temp) .sh-sub > .lnk { display: none; }
+  .stockhead .sh-right > .menu { position: absolute; top: 12px; right: 12px; } .stockhead .sh-right > .menu > summary { width: 36px; height: 36px; } .stockhead .sh-right .menu-body { left: auto; right: 0; top: 40px; min-width: 190px; }
+  .stockhead .menu-body button { min-height: 40px; }
+  .mlinks { display: grid; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); } .mlnk { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px; color: var(--fg); text-decoration: none; }
+  .stockhead:not(.temp) .sh-sub > small { flex-basis: auto; }
+  .pc2, .pc2 tbody { display: block; width: 100%; } .pc2 thead { display: block; } .pc2 thead tr { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 0 6px; } .pc2 thead th { border: 0; background: none; }
+  .pctab.pc2 .pcsort { min-height: 32px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); } .pctab.pc2 .pcsort.on { border-color: var(--accent); }
+  .pc2 .pcrow { display: grid; grid-template-columns: 1.05fr 1.2fr .9fr .9fr .85fr; border-top: 1px solid var(--line); padding: 7px 0; } .pc2 .pcrow td { border: 0; padding: 0 4px; background: none; }
+  .pc2 .pcrow .pcname { grid-column: 1 / 5; max-width: none; } .pc2 .pcrow .pcn { width: auto; } .pc2 .pcrow td:nth-child(2) { text-align: right; font-size: 14.5px; }
+  .pc2 .pcrow td[data-l] { margin-top: 3px; font-size: 12.5px; } .pc2 .pcrow td[data-l]::before { content: attr(data-l) ' '; font-size: 11px; color: var(--muted); font-weight: 400; }
+  .pc2 .pcrow.pcsel { background: var(--accent-soft); } .pc2 .pcbest td:first-child, .pc2 .pcworst td:first-child { box-shadow: none; } .pc2 .pcbest { box-shadow: inset 3px 0 0 var(--ok); } .pc2 .pcworst { box-shadow: inset 3px 0 0 var(--warn); }
+}
+.hday .rise, .hero-d b.rise, .shday .rise { color: var(--up); } .hday .fall, .hero-d b.fall, .shday .fall { color: var(--down); }

@@ -236,6 +236,7 @@
         <li>Cloudflare Worker › <b>Settings › Variables and Secrets › Add</b>: 종류 <b>Secret</b>, 이름 <code>GH_TOKEN</code>, 값에 방금 만든 토큰. 한 번 더 <b>Add</b>: 종류 <b>Text</b>, 이름 <code>GH_REPO</code>, 값 <code>${esc((D.repo() && D.repo().full) || '계정/저장소이름')}</code>. <b>토큰은 이 Secret 칸에만</b> 넣고 앱·채팅·메모에는 넣지 마세요.</li>
         <li>(권장) Worker › <b>Settings › Trigger Events › Add › Cron Triggers</b>에 네 개를 넣습니다(적는 시각은 UTC).<br>저녁 수집(평일 21:05·22:05): <code>5 12 * * MON-FRI</code> · <code>5 13 * * MON-FRI</code><br>아침 모의 주문(평일 08:31·08:41): <code>31 23 * * SUN-THU</code> · <code>41 23 * * SUN-THU</code><br>GitHub 예약은 몇 시간씩 밀릴 때가 있어 대신 제때 시작합니다. 그날 수급이 저녁 8시 반~9시에 올라와 그 뒤에 수집합니다. 20:40 뒤 전체 수집이 이미 끝났으면 건너뛰고, 모의 자동 주문을 켜지 않았으면 아침에는 아무 주문도 하지 않습니다.</li>
         <li>여기서 <b>최근 수집 상태</b>를 눌러 마지막 수집이 보이면 완료입니다.</li></ol></details>
+      <details class="afold" ${A.foldAttr('qcMore')}><summary><b>그 밖의 설정</b> <small class="muted">멈춤 알림 · 수집 대상 자동 반영 · 기기 저장</small></summary>
       <h3>🔔 멈춤 알림 <small class="muted">텔레그램</small></h3>
       <p class="hint">거래일 밤 10시 25분에 수집·검산·신호 계산·가상 계좌가 그날 것까지 끝났는지 확인하고, <b>문제가 있을 때만</b> 텔레그램으로 알립니다. 수집이 안 됐으면 한 번 다시 시작하고 11시 25분에 결과를 알려 줍니다. 감시가 살아 있는지 알 수 있게 월요일 밤에는 정상이어도 한 번 보냅니다.</p>
       <details class="box" id="watchHelp"><summary>🔔 멈춤 알림 설정 (처음 한 번, 약 10분)</summary><ol class="steps">
@@ -255,7 +256,7 @@
       <h3>내 기기 저장</h3>
       <p class="hint">한 번 받은 시세·수급 표는 이 기기에 저장하고, 다음부터는 최근 10거래일 묶음(약 10KB)만 받아 붙입니다. 과거 값이 바뀌면(액면분할 등) 그 종목만 다시 받습니다.</p>
       <p class="muted" id="storeInfo">확인 중…</p>
-      <div class="btns"><button class="btn" type="button" data-act="storeClear">기기 저장 자료 지우기</button></div></section>`;
+      <div class="btns"><button class="btn" type="button" data-act="storeClear">기기 저장 자료 지우기</button></div></details></section>`;
   };
   // 보유·관심 국내 종목(또는 지정한 한 종목)의 현재가를 지금 시세로 갱신
   A.refreshQuotes = async (opt) => {
@@ -344,10 +345,25 @@
     const json = D.watchJson(A.getState().stocks, { years, from: cfrom, to: cto });
     const kr = A.getState().stocks.filter((s) => s.market === 'KR' && /^[0-9A-Z]{6}$/.test(String(s.code || '').trim())).length;
     return `<section class="card" id="autoCard"><h2>자동 수집 <small class="muted">공시 · 뉴스 · 재무 · 일봉 시세 · 수급 (국내 종목)</small></h2>
-      <p class="hint">GitHub Actions가 평일 밤 9시(한국시간)에 공식 API로 자료를 받아 저장소의 <code>data/</code> 폴더에 저장하고, 앱이 그 파일을 읽어 보여줍니다. 키는 GitHub Secrets에만 저장되며 앱이나 코드에는 들어가지 않습니다.</p>
       <div id="autoStatus" class="autostat-box"><span class="muted">상태를 확인하는 중…</span></div>
+      ${(() => { const ex = D.watchExcluded(A.getState().stocks); return ex.length ? `<div class="warnbox" id="watchExcluded"><div>${ic('alert')}<span><b>목록에 들어가지 않은 종목 ${ex.length}개</b><br>${ex.map((x) => `· <b>${esc(x.name || '(이름 없음)')}</b>: ${esc(x.reason)}`).join('<br>')}</span></div></div>` : ''; })()}
+      <div id="watchDiff" class="autostat-box"><span class="muted">저장소 목록과 비교하는 중…</span></div>
+      <div class="btns">${issueBtn(json)}${nowBtn()}</div>
+      <p class="hint keep">저장소가 공개라 수집 종목의 이름과 코드는 누구나 볼 수 있습니다. 보유 수량·금액은 올라가지 않습니다.</p>
+      <details class="afold" ${A.foldAttr('acPer')}><summary><b>수집 기간</b> <small class="muted">${cfrom || cto ? '직접 정함' : `최근 ${esc(years)}년`}</small></summary>
+      <div class="box"><b>수집 기간</b> <small class="muted">(일봉 시세와 외국인·기관·개인 수급에 같이 적용)</small>
+        <div class="grid2"><label>최근 몇 년 <small class="muted">(1~15)</small><input class="inp" data-setting="collectYears" value="${esc(years)}" inputmode="numeric"></label></div>
+        <div class="grid2"><label>또는 시작일<input class="inp" type="date" data-setting="collectFrom" value="${esc(cfrom)}"></label><label>종료일 <small class="muted">(비우면 오늘까지)</small><input class="inp" type="date" data-setting="collectTo" value="${esc(cto)}"></label></div>
+        <p class="hint"><b>지금 설정: ${cfrom || cto ? `${esc(cfrom || '(최근 ' + years + '년 전부터)')} ~ ${esc(cto || '오늘')}` : `최근 ${years}년`}</b> · 시작일을 정하면 “최근 몇 년”보다 우선하고, 날짜를 모두 비우면 최근 몇 년으로 돌아갑니다. 네이버에서 키 없이 받으며 시세는 17년, 수급은 14년 전까지 확인했습니다(대한항공 기준, 종목마다 상장일부터).</p>
+        <p class="hint">처음 수집할 때 이 기간을 채웁니다(10년이면 시세와 수급 합쳐 1분 안팎). 이후에는 마지막 날짜 근처부터 이어 받으니 수집을 며칠 쉬어도 사이가 비지 않습니다. 기간을 <b>늘리면</b> 더 과거가 채워지고 <b>줄여도</b> 받은 데이터는 지우지 않습니다. 종료일이 과거 날짜면 그 구간이 이미 있을 때 다시 받지 않습니다. <b>값을 바꾸면 아래 목록이 바뀌니, 다시 복사해서 data/watchlist.json 에 붙여 넣고 수집을 실행해야 적용됩니다.</b> 종목마다 다르게 하려면 목록에서 그 종목 줄에 <code>"years": 5</code> 또는 <code>"from": "2020-01-01", "to": "2020-12-31"</code> 을 직접 추가하세요.</p></div>
+      </details>
+      <details class="afold" ${A.foldAttr('acList')}><summary><b>수집 대상 목록</b> <small class="muted">내 국내 종목 ${kr}개 · 코드 6자리가 입력된 종목만</small></summary>
+      <textarea id="watchJson" rows="${Math.min(10, json.split('\n').length + 1)}" readonly>${esc(json)}</textarea>
+      <div class="btns"><button class="btn" data-act="copyWatch">${ic('note')}목록 복사</button>${repo ? `<a class="btn" href="${esc(repo.editWatch)}" target="_blank" rel="noopener noreferrer">${ic('edit')}GitHub에서 편집${ic('ext')}</a><a class="btn" href="${esc(repo.actions)}" target="_blank" rel="noopener noreferrer">${ic('stocks')}수집 실행하기${ic('ext')}</a>` : ''}</div></details>
+      <details class="afold" ${A.foldAttr('acHow')}><summary><b>설정 방법과 안내</b> <small class="muted">처음 한 번</small></summary>
+      <p class="hint">GitHub Actions가 평일 밤 9시(한국시간)에 공식 API로 자료를 받아 저장소의 <code>data/</code> 폴더에 저장하고, 앱이 그 파일을 읽어 보여줍니다. 키는 GitHub Secrets에만 저장되며 앱이나 코드에는 들어가지 않습니다.</p>
       <div class="warnbox"><div>${ic('alert')}<span><b>저장소가 공개라서</b> 수집 대상 목록(종목코드·이름)과 수집 결과가 누구에게나 보입니다. 보유 수량·매입금액·매매 기록은 올라가지 않습니다. 꺼려지면 이 기능을 쓰지 마세요.</span></div></div>
-      <details><summary><b>설정 방법 (처음 한 번)</b></summary>
+      <details open><summary><b>설정 방법 (처음 한 번)</b></summary>
         <ol class="steps">
           <li><b>키 3개 발급</b> (모두 무료, 개인용 신청)
             <ul><li><a href="https://www.data.go.kr" target="_blank" rel="noopener noreferrer">공공데이터포털${ic('ext')}</a> 가입 → <b>“금융위원회_주식시세정보”</b> 검색 → 활용신청 → 마이페이지의 <b>일반 인증키</b> 복사 (승인까지 시간이 걸릴 수 있습니다) — <b>건너뛰어도 됩니다.</b> 키가 없으면 일봉 시세는 네이버에서 받아 옵니다</li>
@@ -358,17 +374,7 @@
             <small class="muted">키는 채팅이나 코드에 붙여 넣지 마세요. 일부만 등록해도 되며, 없는 항목은 건너뜁니다.</small></li>
           <li><b>수집할 종목</b>: 아래 <b>수집 대상 반영</b> 버튼을 누르면 GitHub 이슈 화면이 열립니다. <b>초록색 Create</b>(구버전 화면은 Submit new issue) 버튼만 누르면 목록이 갱신되고 수집까지 자동으로 실행됩니다(GitHub 로그인 필요). 직접 하려면 아래 목록을 복사해서 ${link(repo && repo.editWatch, '저장소의 data/watchlist.json')}에 붙여 넣고 저장(Commit)합니다.</li>
           <li>${link(repo && repo.actions, '저장소 Actions 탭 › “자료 수집”')} › <b>Run workflow</b>로 한 번 실행합니다. 몇 분 뒤 이 화면을 새로고침하면 상태가 나타나고, 종목 화면의 <b>공시·뉴스·재무</b> 카드에 자료가 보입니다. 이후에는 평일마다 자동으로 실행됩니다.</li></ol></details>
-      <div class="box"><b>수집 기간</b> <small class="muted">(일봉 시세와 외국인·기관·개인 수급에 같이 적용)</small>
-        <div class="grid2"><label>최근 몇 년 <small class="muted">(1~15)</small><input class="inp" data-setting="collectYears" value="${esc(years)}" inputmode="numeric"></label></div>
-        <div class="grid2"><label>또는 시작일<input class="inp" type="date" data-setting="collectFrom" value="${esc(cfrom)}"></label><label>종료일 <small class="muted">(비우면 오늘까지)</small><input class="inp" type="date" data-setting="collectTo" value="${esc(cto)}"></label></div>
-        <p class="hint"><b>지금 설정: ${cfrom || cto ? `${esc(cfrom || '(최근 ' + years + '년 전부터)')} ~ ${esc(cto || '오늘')}` : `최근 ${years}년`}</b> · 시작일을 정하면 “최근 몇 년”보다 우선하고, 날짜를 모두 비우면 최근 몇 년으로 돌아갑니다. 네이버에서 키 없이 받으며 시세는 17년, 수급은 14년 전까지 확인했습니다(대한항공 기준, 종목마다 상장일부터).</p>
-        <p class="hint">처음 수집할 때 이 기간을 채웁니다(10년이면 시세와 수급 합쳐 1분 안팎). 이후에는 마지막 날짜 근처부터 이어 받으니 수집을 며칠 쉬어도 사이가 비지 않습니다. 기간을 <b>늘리면</b> 더 과거가 채워지고 <b>줄여도</b> 받은 데이터는 지우지 않습니다. 종료일이 과거 날짜면 그 구간이 이미 있을 때 다시 받지 않습니다. <b>값을 바꾸면 아래 목록이 바뀌니, 다시 복사해서 data/watchlist.json 에 붙여 넣고 수집을 실행해야 적용됩니다.</b> 종목마다 다르게 하려면 목록에서 그 종목 줄에 <code>"years": 5</code> 또는 <code>"from": "2020-01-01", "to": "2020-12-31"</code> 을 직접 추가하세요.</p></div>
-      ${(() => { const ex = D.watchExcluded(A.getState().stocks); return ex.length ? `<div class="warnbox" id="watchExcluded"><div>${ic('alert')}<span><b>목록에 들어가지 않은 종목 ${ex.length}개</b><br>${ex.map((x) => `· <b>${esc(x.name || '(이름 없음)')}</b>: ${esc(x.reason)}`).join('<br>')}</span></div></div>` : ''; })()}
-      <h4>수집 대상 목록 <small class="muted">(내 국내 종목 ${kr}개 · 종목코드 6자리가 입력된 종목만)</small></h4>
-      <textarea id="watchJson" rows="${Math.min(10, json.split('\n').length + 1)}" readonly>${esc(json)}</textarea>
-      <div id="watchDiff" class="autostat-box"><span class="muted">저장소 목록과 비교하는 중…</span></div>
-      <div class="btns">${issueBtn(json)}${nowBtn()}<button class="btn" data-act="copyWatch">${ic('note')}목록 복사</button>${repo ? `<a class="btn" href="${esc(repo.editWatch)}" target="_blank" rel="noopener noreferrer">${ic('edit')}GitHub에서 편집${ic('ext')}</a><a class="btn" href="${esc(repo.actions)}" target="_blank" rel="noopener noreferrer">${ic('stocks')}수집 실행하기${ic('ext')}</a>` : ''}</div>
-      <p class="hint">실행 시각은 몇십 분 늦어질 수 있고, 저장소에 60일 넘게 활동이 없으면 GitHub가 예약 실행을 멈출 수 있습니다. 그때는 Actions 탭에서 다시 켜세요. 시세는 공공데이터 제공 시점 때문에 당일분이 늦게 올라올 수 있습니다.</p></section>`;
+      <p class="hint">실행 시각은 몇십 분 늦어질 수 있고, 저장소에 60일 넘게 활동이 없으면 GitHub가 예약 실행을 멈출 수 있습니다. 그때는 Actions 탭에서 다시 켜세요. 시세는 공공데이터 제공 시점 때문에 당일분이 늦게 올라올 수 있습니다.</p></details></section>`;
   };
   async function fillWatchDiff() {
     const box = document.getElementById('watchDiff'), ta = document.getElementById('watchJson');
@@ -377,7 +383,7 @@
     if (!document.getElementById('watchDiff')) return;
     const d = D.watchDiff(raw, ta.value);
     if (!d.none && d.same) box.innerHTML = `<span class="as ok">${ic('check')}저장소의 수집 대상 목록과 같습니다.</span> <small class="muted">새 종목을 추가하면 여기에 다름 표시가 나타납니다.</small>`;
-    else box.innerHTML = `<span class="as bad">${ic('alert')}${d.none ? '저장소에 수집 대상 목록이 아직 없습니다.' : '저장소 목록과 다릅니다.'}${d.added.length ? ` 추가 ${d.added.length}개(${esc(d.added.slice(0, 5).join(', '))}${d.added.length > 5 ? ' 외' : ''})` : ''}${d.removed.length ? ` · 제외 ${d.removed.length}개(${esc(d.removed.slice(0, 5).join(', '))})` : ''}${d.optsChanged ? ' · 수집 기간 변경' : ''}</span> <small class="muted">위 <b>수집 대상 반영</b> 버튼을 누르고 GitHub 화면에서 초록색 Create 버튼만 누르세요. 1~2분 뒤 반영되고 바로 수집됩니다.</small>`;
+    else box.innerHTML = `<span class="as bad">${ic('alert')}${d.none ? '저장소에 수집 대상 목록이 아직 없습니다.' : '저장소 목록과 다릅니다.'}${d.added.length ? ` 추가 ${d.added.length}개(${esc(d.added.slice(0, 5).join(', '))}${d.added.length > 5 ? ' 외' : ''})` : ''}${d.removed.length ? ` · 제외 ${d.removed.length}개(${esc(d.removed.slice(0, 5).join(', '))})` : ''}${d.optsChanged ? ' · 수집 기간 변경' : ''}</span> <small class="muted">아래 <b>수집 대상 반영</b> 버튼을 누르고 GitHub 화면에서 초록색 Create 버튼만 누르세요. 1~2분 뒤 반영되고 바로 수집됩니다.</small>`;
   }
   async function fillAutoCard() {
     fillWatchDiff();

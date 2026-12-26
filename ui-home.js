@@ -21,6 +21,26 @@
     return r.error ? null : { d: r.data.d, c: r.data.c };
   }
 
+  /* 하루 등락(홈 합계 · 보유 목록 · 종목 머리): 수집된 종가를 종목별로 한 번 읽어 두고 화면에 채움 */
+  const DAY = new Map(), dayKey = (x) => String(x.code || '').trim() + '|' + x.priceAt;
+  const dayOf = (x) => SM.dayChange(x, DAY.get(dayKey(x)));
+  const pc1 = (v) => `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%`, dcl = (v) => (v > 0 ? 'rise' : v < 0 ? 'fall' : 'muted');
+  const dayIn = (x) => { const r = dayOf(x); return r ? `<span class="${dcl(r.pct)}" title="${esc(fd(r.base))} 종가 ${fmtN(r.prev)} 대비 · ${esc(fd(r.date))} 기준">${pc1(r.pct)}</span>` : ''; };
+  A.dayCell = (x) => `<small class="hday" data-day="${esc(x.id)}">${dayIn(x)}</small>`;
+  A.dayHead = (x) => `<small class="shday" data-dayh="${esc(x.id)}">${dayHeadIn(x)}</small>`;
+  const dayHeadIn = (x) => { const r = dayOf(x); return r ? `${esc(fd(r.base))} 종가보다 <b class="${dcl(r.pct)}">${pc1(r.pct)}</b>` : ''; };
+  A.heldKr = () => { const S = A.getState(); return S.stocks.filter((x) => !x.temp && !x.watch && x.market !== 'US' && SM.stockSummary(x, S.settings).qty > 0); };
+  A.dayTotal = (list) => { const R = list.map((x) => ({ x, r: dayOf(x) })).filter((o) => o.r); if (!R.length) return null; const date = R.reduce((m, o) => (o.r.date > m ? o.r.date : m), ''), L = R.filter((o) => o.r.date === date); /* 날짜가 다른 종목은 섞지 않음 */
+    let k = 0, v = 0; for (const { x, r } of L) { k += r.krw; v += SM.stockSummary(x, A.getState().settings).qty * x.price; } const b = L.reduce((m, o) => (o.r.base < m ? o.r.base : m), L[0].r.base); return { date, base: b, krw: k, pct: v - k > 0 ? k / (v - k) : 0, n: L.length, miss: list.length - L.length }; };
+  A.dayHeroIn = () => { const t = A.dayTotal(A.heldKr()); if (!t) return ''; const now = new Date(), td = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    return `<span>${t.date === td ? '오늘' : esc(fd(t.date)) + ' 하루'}</span> <b class="${dcl(t.krw)}">${t.krw > 0 ? '+' : ''}${fmtN(Math.round(t.krw))}원 · ${pc1(t.pct)}</b> <small>${esc(fd(t.base))} 종가 대비${t.miss ? ` · ${t.miss}종목 제외` : ''}</small>`; };
+  A.dayKick = async (list) => {
+    const need = list.filter((x) => x.market !== 'US' && x.price && x.priceAt && /^[0-9A-Z]{6}$/.test(String(x.code || '').trim()) && !DAY.has(dayKey(x)));
+    await Promise.all(need.map(async (x) => { const k = dayKey(x); try { const s = await closesOf(String(x.code).trim()); if (s && s.d.length) DAY.set(k, { d: s.d.slice(-15), c: s.c.slice(-15) }); } catch (e) { /* 자료 없음: 표시 안 함 */ } }));
+    for (const x of list) { document.querySelectorAll('[data-day]').forEach((el) => { if (el.dataset.day === x.id) el.innerHTML = dayIn(x); }); document.querySelectorAll('[data-dayh]').forEach((el) => { if (el.dataset.dayh === x.id) el.innerHTML = dayHeadIn(x); }); }
+    const h = document.getElementById('heroDay'); if (h) h.innerHTML = A.dayHeroIn();
+  };
+
   A.homeWideHtml = (state, today) => {
     if (!A.wideLayout || !A.wideLayout()) return '';
     const evs = SM.upcomingEvents(state, today, 45, 0).slice(0, 6);
@@ -45,7 +65,8 @@
     const g = A.regimeInfo ? A.regimeInfo() : null, res = A.todo && A.todo.res, n = res && A.buysLeft ? A.buysLeft(res) : null; /* n = 홈 매수 후보 수(계산 전이면 null) */
     let exp = g && g.tot ? `${g.name} ${g.all}개 중 시장 조건을 쓰는 ${g.tot}개, 그중 ${g.on}개 가동.` : '';
     if (n != null && up < rows.length) exp += n > 0 ? ` 매수 후보 ${n}개는 이런 장에도 신호가 나는 전략에서 나왔으니 비중에 주의하세요.` : ' 매수 후보가 없는 것이 정상입니다.';
-    el.innerHTML = `<div class="mkl"><b class="mkverdict ${verdict[0]}">${verdict[1]}</b>${rows.map((r) => `<span class="mkv"><span>${r.n}</span> <b>${fmtN(r.v, 2)}</b> <small class="tag ${r.g >= 0 ? 'hwtu' : 'hwtd'}">120일선 ${r.g >= 0 ? '위' : '아래'} ${r.g >= 0 ? '+' : ''}${(r.g * 100).toFixed(1)}%</small></span>`).join('')}</div><p class="mkexp">${exp} <small class="muted">${fd(rows[0].d)} 종가</small></p>`;
+    if (n === 0 && document.querySelector('#todoSum .waitbox')) exp = ''; /* 같은 설명이 ‘오늘 할 일’에 이미 있음 */
+    el.innerHTML = `<div class="mkl"><b class="mkverdict ${verdict[0]}">${verdict[1]}</b>${rows.map((r) => `<span class="mkv"><span>${r.n}</span> <b>${fmtN(r.v, 2)}</b> <small class="tag ${r.g >= 0 ? 'hwtu' : 'hwtd'}">120일선 ${r.g >= 0 ? '위' : '아래'} ${r.g >= 0 ? '+' : ''}${(r.g * 100).toFixed(1)}%</small></span>`).join('')}${exp ? '' : `<small class="muted">${fd(rows[0].d)} 종가</small>`}</div>${exp ? `<p class="mkexp">${exp} <small class="muted">${fd(rows[0].d)} 종가</small></p>` : ''}`;
   };
 
   let seq = 0;

@@ -1300,6 +1300,12 @@ t('수급: 주 단위 판정, 단위 불일치 병합 표시, 금액 단위 비�
   // 금액 단위: 2e10/(1e6×105)=19,048%, 3e10/(1e6×106)=28,302% → 기준 25,000%면 1/06만. (거래량으로만 나누면 두 날 다 참이 되어 2건)
   assert.equal(run(krw, { type: 'flow', who: 'frgn', dir: 'buy', mode: 'ratio', v: 25000 }).summary.buyCount, 1);
 });
+t('하루 등락(dayChange): 전 거래일 종가 대비, 그날 산 몫은 산 값부터, 직접 입력·해외·오래된 자료·분할 같은 급변은 표시 안 함', () => {
+  const S = SM.DEFAULT_SETTINGS ? SM.newState().settings : {}, b = { d: ['2026-12-22', '2026-12-23', '2026-12-24'], c: [90, 100, 110] }, mk = (p, at, src, m) => { const x = SM.newStock({ name: 'a', code: '000001', market: m || 'KR' }); SM.addLot(x, { date: '2026-12-01', qty: 10, price: 50, fx: 1 }, S); SM.addLot(x, { date: '2026-12-24', qty: 5, price: 105, fx: 1 }, S); Object.assign(x, { price: p, priceAt: at, priceSrc: src }); return x; };
+  const r = SM.dayChange(mk(110, '2026-12-24', 'auto'), b); assert.equal(r.base, '2026-12-23'); assert.ok(Math.abs(r.pct - 0.1) < 1e-9); assert.equal(r.krw, 10 * 10 + 5 * 5);
+  const l = SM.dayChange(mk(121, '2026-12-28', 'live'), b); assert.equal(l.base, '2026-12-24'); assert.ok(Math.abs(l.pct - 0.1) < 1e-9); assert.equal(l.krw, 15 * 11);
+  for (const x of [mk(110, '2026-12-24', 'manual'), mk(110, '2026-12-24', 'auto', 'US'), mk(110, '2027-01-20', 'live'), mk(20, '2026-12-28', 'live'), mk(90, '2026-12-22', 'auto')]) assert.equal(SM.dayChange(x, b), null);
+});
 console.log(ok + ' passed');
 t('수급: 금액(원)→수량(주) 환산 저장', () => {
   const px = 'date,open,high,low,close,volume\n' + [1, 2, 3, 4, 5, 6].map((d) => `2026-01-0${d},100,110,90,${100 * d},1000000`).join('\n');

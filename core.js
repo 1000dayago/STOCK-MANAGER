@@ -794,6 +794,16 @@
     if (stock.price === p && stock.priceAt === date && stock.priceSrc === 'live' && stock.priceTime === hm) return false;
     stock.price = p; stock.priceAt = date; stock.priceSrc = 'live'; stock.priceTime = hm; return true;
   }
+  /* 하루 등락: 현재가를 그 전 거래일 종가와 비교. bars = { d, c }(수집된 일봉). 직접 입력한 값·해외·자료가 오래된 종목·가격제한폭을 넘는 값(액면분할 등)은 null.
+     krw = 지금 남은 수량 기준 손익. 현재가 날짜에 새로 산 몫은 산 값부터 계산. 반환 { date, base, prev, pct, krw } */
+  function dayChange(stock, bars) {
+    const p = Number(stock.price), at = stock.priceAt; if (!(p > 0) || !at || stock.market === 'US' || !['auto', 'live'].includes(stock.priceSrc) || !bars || !bars.d) return null;
+    let i = bars.d.length - 1; while (i >= 0 && bars.d[i] >= at) i--;
+    const prev = i >= 0 ? Number(bars.c[i]) : 0; if (!(prev > 0) || daysBetween(bars.d[i], at) > 10) return null;
+    const pct = p / prev - 1; if (Math.abs(pct) > 0.31) return null;
+    let krw = 0; for (const l of stock.lots || []) krw += lotRem(stock, l) * (p - (l.date >= at ? l.price : prev));
+    return { date: at, base: bars.d[i], prev, pct, krw };
+  }
   // 자동 수집한 종가를 현재가로 반영합니다. 직접 입력한 값이 더 최신(종가 날짜보다 뒤)이면 그대로 둡니다. 바뀌었으면 true.
   function applyAutoPrice(stock, close, date) {
     const c = Number(close);
@@ -909,7 +919,7 @@
     paperStock, paperSettings, paperStats, tagPaper, isPre, watchGap, addPlan, removePlan, planPreview,
     qtyForAmount, lotPreview, compareVersions, setPrice, applyAutoPrice, applyLivePrice, cleanQuoteUrl, priceNote, addDividend, removeDividend, dividendTotals, DIV_TAX, priceAge, splitAdjust, addEvent, removeEvent, upcomingEvents, fillLink, linksFor, portfolio, allocSet, allocOf, noteKey, noteKeysOfStock,
     DEFAULT_SETTINGS, uid, todayStr, num, isBlank, daysBetween, fmtNum, fmtMoney, fmtPct, curOf, ratesOf,
-    newState, normalizeState, newStock, lotSold, lotRem, lotFeePerShare, addLot, addStrat, updateLot, deleteLot,
+    newState, normalizeState, newStock, dayChange, lotSold, lotRem, lotFeePerShare, addLot, addStrat, updateLot, deleteLot,
     mergeLots, unmergeLot, splitLot, stockSummary, lotView, computeSale, allocate, remainingAfter,
     recordSale, isClosed, lotStrats, lotMain, cfgVer, cfgVerKeep, sigLogAdd, sigLogReport, krTick, roundTick, SALE_REASONS, stratLedger, pnlReport, orderedList, layoutMove, layoutMoveBlock, layoutMoveGroupStep, layoutGroupSpan, layoutAddGroup, layoutRename, layoutRemoveGroup, avgCalc, qtyForTarget, breakEvenPrice, autoBuyFee,
   });
