@@ -19,6 +19,21 @@
   };
   /* 표시 자리. 자료가 아직 없으면 빈자리를 두었다가 읽은 뒤 채움(화면을 다시 그리지 않음) */
   A.edgeMark = (ids, long) => { const l = [].concat(ids || []).filter((x) => /^seed-/.test(x)); if (!l.length) return ''; load(); return `<span class="eg" data-eg="${esc(l.join(','))}" data-long="${long ? 1 : ''}">${E.d ? inner(l, long) : ''}</span>`; };
+  /* 전략 순위: 기본 설정 그대로인 전략에만. 1~5위는 동그라미 숫자, 그 뒤는 회색 ‘N위’, [시험] 전략은 ‘시험’ */
+  const rankVer = new Map();
+  A.rankOf = (sid, cfg) => {
+    const id = String(sid || '').replace(/^seed-/, ''); if (id === String(sid || '')) return null; const o = SM.stratRanks().get(id); if (!o) return null;
+    const sv = (A.getState().strategies || []).find((q) => q.id === sid), c = cfg || (sv && sv.cfg); if (!c) return null;
+    if (!rankVer.has(id)) { const x = SM.EXAMPLES.find((q) => q.id === id).mk(); rankVer.set(id, SM.cfgVer(x) === o.ver ? ver(x) : ''); } return rankVer.get(id) && rankVer.get(id) === ver(c) ? o : null;
+  };
+  const rankVal = (o) => (!o ? 999 : o.test ? 500 : o.n);
+  A.rankSort = (list, idOf, cfgOf) => list.map((x, i) => ({ x, i, v: rankVal(A.rankOf(idOf ? idOf(x) : x, cfgOf && cfgOf(x))) })).sort((a, b) => a.v - b.v || a.i - b.i).map((q) => q.x);
+  const rankTip = (o) => (o.test ? `시험 중인 전략입니다. 과거 자료를 보고 만들어 숫자가 부풀려졌을 수 있어 순위에서 뺐습니다.\n과거 계좌 연 ${o.y}% · 최대 낙폭 ${o.dd}%` : `전략 순위 ${o.n}위 (${o.of}개 중)\n과거 계좌 연 ${o.y}% · 최대 낙폭 ${o.dd}% · 운에 따라 연 ${o.lo}~${o.hi}%\n\n그 전략 하나로 1,000만 원 계좌를 굴린 과거 수익률이 높은 순입니다. 가까운 순위는 큰 차이가 아닙니다. 전략의 순위이지 이 종목이 오를 확률이 아닙니다.`);
+  /* plain: 다른 버튼 안에 넣을 때(누르는 설명 없음) */
+  A.rankMark = (sid, plain, cfg) => { const o = A.rankOf(sid, cfg); if (!o) return ''; const top = !o.test && o.n <= 5, t = o.test ? '시험' : top ? String(o.n) : o.n + '위', c = `rkm${top ? ' top' : ''}`, lb = o.test ? '시험 중인 전략(순위 없음)' : `전략 순위 ${o.n}위 · 과거 계좌 연 ${o.y}%`; return plain ? `<span class="${c}" title="${esc(lb)}" aria-label="${esc(lb)}">${t}</span>` : `<button type="button" class="${c}" data-act="qm" aria-label="${esc(lb)}: 설명 보기" data-t="${esc(rankTip(o))}">${t}</button>`; };
+  A.rankBest = (sids) => A.rankSort([].concat(sids || []))[0] || '';
+  /* 보유 목록 한 줄: 이 종목에 연결한 전략을 순위 순으로 2개까지 */
+  A.rankLine = (st) => { const L = A.rankSort(st.strats || [], (q) => q.id, (q) => q.cfg); if (!L.length) return ''; const nm = (q) => String(q.name || '').replace(/ : .*$/, '').replace(/^예시 · /, '').split(' → ')[0]; return `<small class="hstr">${L.slice(0, 2).map((q) => `<span>${A.rankMark(q.id, true, q.cfg)}${esc(nm(q))}</span>`).join('')}${L.length > 2 ? `<span class="muted">외 ${L.length - 2}</span>` : ''}</small>`; };
   A.edgeOf = edgeOf; A.edgeLoad = (force) => load(force);
   /* 등급 높은 순 → 시장보다 더 번 몫 순. 등급이 없는 전략(직접 만든 것 등)은 ‘조금 나음’과 ‘비슷함’ 사이. 같은 순위는 원래 순서 */
   A.edgeSort = (list) => list.map((x, i) => { const e = edgeOf(x.id); return { x, i, g: e ? e.g : 1.5, v: e ? e.ex : 0 }; }).sort((a, b) => b.g - a.g || b.v - a.v || a.i - b.i).map((q) => q.x);

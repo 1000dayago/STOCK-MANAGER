@@ -68,7 +68,7 @@
     let left = Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2)); pop.style.left = left + 'px';
     const below = r.bottom + 8, h = pop.offsetHeight; pop.style.top = (below + h < window.innerHeight - 70 ? below : Math.max(8, r.top - h - 8)) + 'px';
   };
-  document.addEventListener('click', (e) => { if (!(e.target.closest && e.target.closest('.qm,#qmpop'))) closePop(); });
+  document.addEventListener('click', (e) => { if (!(e.target.closest && e.target.closest('.qm,.rkm,#qmpop'))) closePop(); });
   window.addEventListener('scroll', closePop, { passive: true });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePop(); });
   A.help = (text) => `<button type="button" class="qm" data-act="qm" aria-label="자세한 설명 보기" data-t="${String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}">?</button>`;

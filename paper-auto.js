@@ -412,6 +412,13 @@
     const bad = rows.filter((r) => r.kind === 'qty' || r.kind === 'onlyApp' || r.kind === 'onlyBk').length;
     return { ok: !bad && !props.length, rows, props, n: bad + props.length };
   }
-  Object.assign(SM, { IDLE_WARN, IDLE_OUT, PA_MAX, MIX_MAX, paWait, paRuleOf: ruleOf, paGate: gateOfAcct, paStrats: stratsOf, paBtItems, paBtItem, paBtSum, paNew, paStep, paPlan, takeLots, valueOn, paSummary, paEndDate, paSettled, dataStatus, riskyAvgDown, paNormalize, usedStratIds, coreStratIds, CORE_IDS, DUP_OF, LOW_IDS, AUTO_HIDE, hiddenIds, noExitStocks, drawOf, myStratScope, myPlan, brokerRecon, paCheck, luckOf, tTail, LUCK_MIN, goCrit, GO_DEF });
+  /* 전략 순위(v1.240): 계좌 하나로 굴린 과거 연 수익률(EX_BOOK) 높은 순, 같으면 낙폭이 작은 순. 숨긴 전략·비용 민감 전략은 빼고, 과거를 보고 만든 [시험] 전략은 순위 대신 test 표시 */
+  let rankMemo = null;
+  function stratRanks() {
+    if (rankMemo) return rankMemo; const B = SM.EX_BOOK || {}, m = new Map(), L = [];
+    for (const e of SM.EXAMPLES) { const b = B[e.id]; if (!b || AUTO_HIDE.includes(e.id) || (SM.CAUTION_IDS || []).includes(e.id)) continue; const o = { id: e.id, y: b[0], dd: b[1], lo: b[4], hi: b[5], ver: b[6] }; if (/\[시험\]/.test(e.name)) { o.test = true; m.set(e.id, o); } else L.push(o); }
+    L.sort((x, y) => y.y - x.y || y.dd - x.dd).forEach((o, i) => { o.n = i + 1; o.of = L.length; m.set(o.id, o); }); return (rankMemo = m);
+  }
+  Object.assign(SM, { stratRanks, IDLE_WARN, IDLE_OUT, PA_MAX, MIX_MAX, paWait, paRuleOf: ruleOf, paGate: gateOfAcct, paStrats: stratsOf, paBtItems, paBtItem, paBtSum, paNew, paStep, paPlan, takeLots, valueOn, paSummary, paEndDate, paSettled, dataStatus, riskyAvgDown, paNormalize, usedStratIds, coreStratIds, CORE_IDS, DUP_OF, LOW_IDS, AUTO_HIDE, hiddenIds, noExitStocks, drawOf, myStratScope, myPlan, brokerRecon, paCheck, luckOf, tTail, LUCK_MIN, goCrit, GO_DEF });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof window !== 'undefined' ? window : globalThis);
