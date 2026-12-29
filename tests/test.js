@@ -562,6 +562,14 @@ t('규칙대로 했다면: 신호 다음 날 시가, 일찍·늦게·규칙대�
   assert.equal(SM.rvRuleHasExit(cfg()), false); assert.equal(SM.rvRuleHasExit(cfg({ type: 'tp', pct: 5 })), true);
   const stt = { cfgVers: { v1: { cfg: { a: 1 } } }, strategies: [{ id: 'x', cfg: { a: 3 } }] }; assert.deepEqual([SM.rvRuleCfg(stt, { strats: [{ id: 'x', cfg: { a: 2 } }] }, { strat: { id: 'x', ver: 'v1' } }).cfg.a, SM.rvRuleCfg(stt, { strats: [{ id: 'x', cfg: { a: 2 } }] }, { strat: { id: 'x' } }).cfg.a, SM.rvRuleCfg(stt, {}, { strat: { id: 'x' } }).cfg.a, SM.rvRuleCfg(stt, {}, {})], [1, 2, 3, null]); // 살 때 기록된 설정이 먼저
 });
+t('견딜 손실로 투자금 정하기: 비중 = 손실 ÷ (과거 낙폭 × 1.3), 한 칸·살 돈은 비중 안에서, 비우면 전과 같음, 채우면 살 돈 0', () => {
+  const s = SM.allocShare(1e7, 2e6, 20); assert.deepEqual([s.pct, s.stock, s.keep], [38, 3800000, 6200000]); assert.ok(s.stock * s.bad <= 2e6); assert.equal(SM.allocShare(1e7, 0, 20).pct, 100); assert.equal(SM.allocShare(1e7, 9e6, 20).pct, 100); assert.ok(SM.allocDd(5) > SM.allocDd(20) && SM.allocDd(20) > SM.allocDd(25) && SM.allocDd(25) > SM.allocDd(50));
+  const st = SM.newState(), k = SM.newStock({ name: 'x', code: 'H' }); SM.addLot(k, { date: '2026-12-01', qty: 10, price: 50000, fee: 0 }, st.settings); SM.setPrice(k, 50000); st.stocks.push(k);
+  assert.ok(SM.allocSet(st, 1e7, 20, '2026-12-30', 100000).err); assert.ok(SM.allocSet(st, 1e7, 20, '2026-12-30', -5).err); assert.equal(st.settings.alloc, null); assert.ok(SM.allocSet(st, 1e7, 20, '2026-12-30', 2e6).ok);
+  let a = SM.allocOf(st); assert.deepEqual([a.equity, a.pool, a.keep, a.per, a.cash, a.loss, a.full], [10000000, 3800000, 6200000, 190000, 3300000, 2000000, false]);
+  const n = SM.normalizeState(JSON.parse(JSON.stringify(st))); assert.deepEqual(n.settings.alloc, st.settings.alloc);
+  SM.setPrice(k, 1000000); a = SM.allocOf(st); assert.deepEqual([a.cash, a.full, a.over], [0, true, 0]); assert.ok(SM.allocSet(st, 1e8, 20, '2026-12-30').ok); assert.ok(!('pct' in st.settings.alloc)); assert.equal(SM.allocOf(st).pct, 100);
+});
 t('자금 자동 배분: 총 자산 ÷ 칸, 손익 따라 변함, 보유·빈 칸·현금·비싼 주식·이미 산 후보', () => {
   const st = SM.newState(), k = SM.newStock({ name: '보유', code: 'H' }); SM.addLot(k, { date: '2026-12-01', qty: 10, price: 50000, fee: 0 }, st.settings); SM.setPrice(k, 60000); st.stocks.push(k);
   assert.ok(SM.allocSet(st, 100000, 20).err); assert.equal(SM.allocOf(st), null); assert.ok(SM.allocSet(st, 10000000, 20, '2026-12-25').ok);

@@ -382,7 +382,7 @@
     const sd = await readSrv(), srvOk = !!(sd && RS() && Date.now() - Date.parse(sd.runAt || '') < 7 * 864e5); /* 서버 계산(텔레그램 알림 설정)이 최근에 돌았는지 */
     if (!kospi() && A.btMarketLoad) await A.btMarketLoad().catch(() => null);
     const sc = SM.data && SM.data.scorecard ? await SM.data.scorecard(false).catch(() => null) : null, rc = sc && sc.recent && sc.recent.n ? sc.recent : null, mk = !!kospi(), GT = new Map(svs.map((x) => [x.id, mk ? gateOf(x.cfg) : null]));
-    const al = SM.allocOf(S), cash0 = al && al.equity > 0 ? al.equity : 10000000, sl0 = al ? al.slots : 20, slo = [...new Set([10, 15, 20, 30, sl0])].sort((x, y) => x - y);
+    const al = SM.allocOf(S), cash0 = al && al.pool > 0 ? al.pool : 10000000, sl0 = al ? al.slots : 20, slo = [...new Set([10, 15, 20, 30, sl0])].sort((x, y) => x - y);
     A.openModal(`<h3>자동 가상 계좌 만들기</h3>
       <p class="hint keep">고른 전략마다 계좌가 하나씩 생깁니다(지금 <b>${room}개</b> 더 만들 수 있음 · 전체 ${SM.PA_MAX}개까지). 넘게 고르면 위에서부터 ${room}개만 만들고 나머지는 알려 드립니다. 시작일 = 가장 최근 수집일 종가부터 신호를 봅니다. 시작하면 그때의 전략 설정이 고정됩니다.</p>
       ${pk === 'mix' ? '<p class="hint keep warn">과거 9년 계산에서 수익은 가장 높았지만 최대 낙폭이 40% 안팎이었습니다. 살아남은 종목으로만 계산한 값이라 실제는 더 나쁠 수 있습니다. 검증용으로만 쓰세요.</p>' : ''}${pk === 'new' ? '<p class="hint keep">새 전략은 코스피가 120일선(1년 강한 종목·급한 눌림은 200일선) 위일 때만 삽니다. 그 아래인 동안은 계좌를 만들어도 매매 없이 기다립니다. 1,000만 원을 20칸으로 나누면 한 종목에 약 50만 원으로, 시험한 조건과 비슷합니다.</p>' : ''}

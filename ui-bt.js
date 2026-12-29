@@ -225,22 +225,25 @@
   /* 자금 자동 배분: 요약 줄과 설정 창(계산은 core.js allocOf) */
   const won0 = (v) => `${fmtNum(Math.round(v), 0)}원`;
   const allocBar = (al) => `<div class="allocbox"><button type="button" class="btn sm" data-act="allocOpen">바꾸기</button>
-    <div class="allocn"><span>한 종목에 <b>${won0(al.per)}</b></span><span>빈 칸 <b>${al.free}</b>/${al.slots}</span><span>현금 <b>${won0(al.cash)}</b></span></div>
+    <div class="allocn"><span>한 종목에 <b>${won0(al.per)}</b></span><span>빈 칸 <b>${al.free}</b>/${al.slots}</span><span>${al.pct < 100 ? '더 살 돈' : '현금'} <b>${won0(al.cash)}</b></span>${al.pct < 100 ? `<span>남겨 둘 현금 <b>${won0(al.keep)}</b></span>` : ''}</div>
+    ${al.full ? `<p class="hint keep">주식이 정한 비중(${al.pct}%)을 채워 새로 사지 않습니다. 가진 주식을 팔라는 뜻은 아닙니다.</p>${al.loss && al.value * SM.allocDd(al.slots) * 0.013 > al.loss * 1.1 ? `<p class="hint warn keep">지금 가진 주식은 같은 하락에 약 ${won0(al.value * SM.allocDd(al.slots) * 0.013)}까지 줄 수 있어 정한 손실을 넘습니다.</p>` : ''}` : ''}
     ${al.over > 0 ? `<p class="hint warn keep">보유 주식이 총 자산보다 ${won0(al.over)} 많습니다. ‘바꾸기’에서 총액을 다시 맞추세요.</p>` : ''}${al.big.length ? `<p class="hint warn keep">한 칸의 두 배가 넘는 종목: ${al.big.slice(0, 3).map(esc).join(', ')}${al.big.length > 3 ? ' 외' : ''}. 한 종목에 몰려 있으면 손실도 커집니다.</p>` : ''}</div>`;
-  const allocPrev = (total, slots) => { const v = Math.floor(total / slots); return total > 0 ? `한 종목에 <b>${won0(v)}</b>씩 최대 ${slots}종목. 1주가 ${won0(v)}보다 비싼 종목은 후보에서 빠집니다.` : '금액을 넣으면 한 종목에 살 금액이 나옵니다.'; };
+  const allocPrev = (total, slots, loss) => { const sh = SM.allocShare(total, loss || 0, slots), v = Math.floor(sh.stock / slots); if (total > 0 && loss > 0 && sh.pct < 5) return '견딜 수 있는 손실이 너무 작습니다. 금액을 늘리거나 칸을 비워 두세요.';
+    const pre = total > 0 && loss > 0 ? `<span class="allocs"><b>주식 ${won0(sh.stock)}</b> + 현금 ${won0(sh.keep)} <small class="muted">주식 ${sh.pct}%</small></span><i class="allocm"><i style="width:${sh.pct}%"></i></i><small class="muted">과거 최대 하락 ${Math.round(sh.dd)}%보다 더 나쁜 ${Math.round(sh.bad * 100)}% 하락에도 약 ${won0(sh.stock * sh.bad)} 손실</small><br>` : ''; return pre + (total > 0 ? `한 종목에 <b>${won0(v)}</b>씩 최대 ${slots}종목. 1주가 ${won0(v)}보다 비싼 종목은 후보에서 빠집니다.` : '금액을 넣으면 한 종목에 살 금액이 나옵니다.'); };
   A.handlers.allocOpen = () => {
     const S = A.getState(), al = SM.allocOf(S), sl = al ? al.slots : 20;
     A.openModal(`<h3>자금 자동 배분</h3><p class="hint keep">주식 계좌에 있는 <b>주식과 현금을 더한 금액</b>을 넣으세요. 앞으로 생기는 손익은 자동으로 더해집니다. 입금하거나 출금했을 때만 다시 맞추면 됩니다.</p>
       <label>총 투자금(주식 + 현금)<input class="inp" type="number" min="0" step="100000" inputmode="numeric" name="total" data-input="allocIn" value="${al ? Math.round(al.equity) : ''}" placeholder="예: 10000000"></label>
       <label>몇 종목으로 나눌까요<select class="inp" name="slots" data-change="allocIn">${[10, 15, 20, 30].concat([10, 15, 20, 30].includes(sl) ? [] : [sl]).sort((x, y) => x - y).map((n) => `<option value="${n}" ${n === sl ? 'selected' : ''}>${n}종목${n === 20 ? ' (추천)' : ''}</option>`).join('')}</select></label>
-      <p class="allocpv" id="allocPv">${allocPrev(al ? al.equity : 0, sl)}</p>
-      <p class="hint keep">핵심 전략 3개를 과거 자료로 시험했을 때 2023년 이후 최대 하락은 10종목 −41%, 20종목 −37%, 30종목 −31%였습니다. 나눠 사도 손실은 날 수 있습니다.</p>
+      <label>얼마까지 줄어도 견딜 수 있나요 <small class="muted">선택 · 비우면 전부 주식에 씀</small><input class="inp" type="number" min="0" step="100000" inputmode="numeric" name="loss" data-input="allocIn" value="${al && al.loss ? al.loss : ''}" placeholder="예: 2000000"></label>
+      <div class="allocpv" id="allocPv">${allocPrev(al ? al.equity : 0, sl, al ? al.loss : 0)}</div>
+      <p class="hint keep">핵심 전략 3개를 과거 9년으로 시험한 최대 하락은 평균 10종목 −42%, 20종목 −40%, 30종목 −37%였습니다. 실제로는 더 크게 떨어질 수 있어 정한 손실을 보장하지 않습니다. 현금을 남기면 수익도 그만큼 줄어듭니다.</p>
       <div class="btns"><button type="submit" class="btn primary">저장</button>${al ? '<button type="button" class="btn" data-act="allocOff">배분 끄기</button>' : ''}<button type="button" class="btn" data-act="closeModal">취소</button></div>`, (fd) => {
-      const r = SM.allocSet(A.getState(), SM.num(fd.get('total'), 0), Number(fd.get('slots'))); if (r.err) return toast(r.err, true);
+      const r = SM.allocSet(A.getState(), SM.num(fd.get('total'), 0), Number(fd.get('slots')), '', SM.num(fd.get('loss'), 0)); if (r.err) return toast(r.err, true);
       A.save(); A.closeModal(); A.fillTodo(false); toast('자금 자동 배분을 저장했습니다');
     });
   };
-  const allocIn = (el) => { if (!el || (el.dataset.input !== 'allocIn' && el.dataset.change !== 'allocIn')) return; const f = document.getElementById('mform'), p = document.getElementById('allocPv'); if (f && p) p.innerHTML = allocPrev(SM.num(f.elements.total.value, 0), Number(f.elements.slots.value)); };
+  const allocIn = (el) => { if (!el || (el.dataset.input !== 'allocIn' && el.dataset.change !== 'allocIn')) return; const f = document.getElementById('mform'), p = document.getElementById('allocPv'); if (f && p) p.innerHTML = allocPrev(SM.num(f.elements.total.value, 0), Number(f.elements.slots.value), SM.num(f.elements.loss.value, 0)); };
   A.inputHandlers.allocIn = allocIn; A.changeHandlers.allocIn = allocIn;
   A.handlers.allocOff = () => { A.getState().settings.alloc = null; A.save(); A.closeModal(); A.fillTodo(false); toast('자금 자동 배분을 껐습니다. 수량은 전략 설정대로 계산합니다'); };
   /* 매도 기준 없는 보유 종목 알림(홈·추천) */

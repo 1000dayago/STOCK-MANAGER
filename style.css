@@ -2398,3 +2398,5 @@ table.fintab { width: 100%; font-variant-numeric: tabular-nums; } table.fintab {
 .rktab { margin: 8px 0; } .rktab > summary { cursor: pointer; padding: 8px 0; } table.rkt { width: 100%; } table.rkt td:first-child { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; } table.rkt th, table.rkt td { padding: 5px 4px; } table.rkt th:not(:first-child), table.rkt td:not(:first-child) { text-align: right; white-space: nowrap; } table.rkt td.now { background: color-mix(in srgb, var(--tone-indigo) 9%, transparent); }
 #todoCard .rcs:not(.open) .rcsum .rkg { display: none; } /* 접힌 매도 줄: 파는 이유와 전략 이름이 먼저 */
 @media (max-width: 480px) { table.rkt td small { display: block; } }
+/* v1.245 견딜 손실 */
+.allocs { display: block; font-size: 15px; } .allocpv .allocm { display: block; margin: 6px 0; }
