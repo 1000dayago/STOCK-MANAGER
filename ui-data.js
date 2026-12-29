@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   const SM = root.SM, A = SM.app, D = SM.data;
-  const { esc } = A;
+  const { esc } = A, { fmtNum } = SM;
   const ic = SM.ic;
   const ui = A.ui;
   ui.autoTab = 'dart';
@@ -83,6 +83,26 @@
     }
     return `${tabBar(TABS)}${body}${statusLine(sst)}
       <div class="row between wrap"><small class="muted">마지막 수집 ${esc(when(d.status.updatedAt))}</small><button class="btn sm ghost" data-act="autoRefresh">${ic('download')}새로고침</button></div>`;
+  }
+
+  /* 회사 정보 카드(v1.246): data/company.json. 점수·신호에는 쓰지 않음 */
+  const capT = (v) => { if (!(v > 0)) return '-'; const j = Math.floor(v / 10000), e = v % 10000; return j ? `${fmtNum(j, 0)}조${j < 100 && e ? ' ' + fmtNum(e, 0) + '억' : ''}` : fmtNum(e, 0) + '억'; };
+  const bae = (v) => (v == null ? '-' : fmtNum(v, v >= 100 ? 0 : 1) + '배'), perT = (x) => (x.per != null ? bae(x.per) : x.loss ? '<span class="fall">적자</span>' : '-');
+  D.companyHtml = (st, all) => {
+    const I = (all && all.items) || {}, x = I[String(st.code || '').trim()]; if (!x) return `<p class="muted">이 종목의 회사 정보는 아직 없습니다. 자동 수집 종목과 넓은 종목(약 350개)만 받습니다.</p>${/^[0-9A-Z]{6}$/.test(String(st.code || '')) ? outLink(`https://m.stock.naver.com/domestic/stock/${st.code}/total`, '네이버에서 보기') : ''}`;
+    const px = st.price > 0 ? st.price : 0, cell = (k, v, s) => `<div><small>${k}</small><b>${v}</b>${s ? `<i>${s}</i>` : ''}</div>`, won = (v) => fmtNum(v, 0) + '원', old = (Date.now() - Date.parse(x.d)) / 864e5 > 10;
+    const same = x.ind ? Object.keys(I).filter((c) => c !== st.code && I[c].ind === x.ind && I[c].per > 0).map((c) => I[c].per).sort((a, b) => a - b) : [], mid = same.length >= 4 ? (same[(same.length - 1) >> 1] + same[same.length >> 1]) / 2 : 0;
+    let h = `<div class="cohd">${x.ind ? `<b>${esc(x.ind)}</b>` : x.etf ? `<b>${esc(x.etf.toUpperCase())}</b>` : ''}${x.mk ? `<span class="chip off">${x.mk === 'KOSDAQ' ? '코스닥' : x.mk === 'KOSPI' ? '코스피' : esc(x.mk)}</span>` : ''}${(x.flag || []).map((f) => `<span class="chip warnc">⚠️ ${esc(f)}</span>`).join('')}</div>`;
+    h += x.etf ? `<div class="cogrid">${cell('따라가는 지수', esc(x.base || '-'))}${cell('운용사', esc(x.by || '-'))}${cell('연 보수', x.fee != null ? x.fee + '%' : '-')}</div>`
+      : `<div class="cogrid">${cell('시가총액', capT(x.cap))}${cell('외국인 비율', x.fr != null ? x.fr.toFixed(1) + '%' : '-')}${cell('PER', perT(x), mid ? `같은 업종 중간 ${bae(mid)}` : '')}${cell('예상 PER', x.cper > 0 ? bae(x.cper) : x.cper < 0 ? '<span class="fall">적자 예상</span>' : '-')}${cell('PBR', bae(x.pbr))}${cell('배당수익률', x.div != null ? x.div.toFixed(1) + '%' : '-', x.div != null && x.dy ? x.dy + '년 기준' : '')}</div>`;
+    if (x.hi > x.lo && x.lo > 0) { const p = px ? Math.min(100, Math.max(0, ((px - x.lo) / (x.hi - x.lo)) * 100)) : null; h += `<div class="corng"><div class="row between"><small>1년 최저 <b>${won(x.lo)}</b></small><small>1년 최고 <b>${won(x.hi)}</b></small></div><div class="cobar">${p != null ? `<i style="left:${p.toFixed(1)}%"></i>` : ''}</div>${px ? `<small class="muted">지금 ${won(px)} · 최고보다 ${Math.abs((px / x.hi - 1) * 100).toFixed(0)}% ${px > x.hi ? '위' : '아래'}</small>` : ''}</div>`; }
+    if (x.tgt > 0) { const g = px ? (x.tgt / px - 1) * 100 : null; h += `<p class="cotgt">증권사 목표주가 평균 <b>${won(x.tgt)}</b>${g != null ? ` <span class="${g >= 0 ? 'rise' : 'fall'}">지금보다 ${g >= 0 ? '+' : ''}${g.toFixed(0)}%</span>` : ''}<br><small class="muted">목표주가는 실제보다 높게 잡히는 편입니다. 살 이유로 쓰지 마세요.</small></p>`; }
+    if ((x.peers || []).length) h += `<h4 class="evh">같은 업종 회사 <small class="muted">누르면 그 회사를 봅니다</small></h4><div class="copeers">${x.peers.map(([c, n, cap]) => (I[c] ? `<button type="button" class="cop" data-act="coPeer" data-code="${esc(c)}" data-name="${esc(n)}"><b>${esc(n)}</b><span>${capT(cap)}</span><span>PER ${perT(I[c])}</span></button>` : A.linkA(`https://m.stock.naver.com/domestic/stock/${c}/total`, `<b>${esc(n)}</b><span>${capT(cap)}</span><span>네이버${ic('ext')}</span>`, { cls: 'cop' }))).join('')}</div>`;
+    return h + `<p class="hint keep${old ? ' warn' : ''}">네이버 증권 · ${esc(x.d.slice(5).replace('-', '/'))}에 받음${x.py ? ` · 실적은 ${esc(x.py)} 기준` : ''}${old ? ' · 오래된 값입니다' : ''}. 보기만 하는 정보이며 점수와 매매 신호에는 쓰지 않습니다.</p>`;
+  };
+  async function fillCo(force) {
+    const el = document.getElementById('coBody'), st = A.curStock(); if (!el || !st) return; let d = null, err = false; try { d = await D.company(force); } catch (e) { err = !/404/.test(String(e && e.message)); }
+    const now = document.getElementById('coBody'), s2 = A.curStock(); if (!now || !s2 || s2.id !== st.id) return; now.innerHTML = err ? '<p class="muted">회사 정보를 읽지 못했습니다. 인터넷 연결을 확인하고 다시 열어 주세요.</p>' : D.companyHtml(st, d);
   }
 
   async function fillAuto(force) {
@@ -173,7 +193,7 @@
   setTimeout(() => { try { const t = JSON.parse(localStorage.getItem(TRK) || 'null'); if (t && t.names && Date.now() - t.since < 20 * 60000 && cnBase()) A.syncTrack(t); else if (t) localStorage.removeItem(TRK); } catch (e) { /* 무시 */ } }, 1500); // 앱을 닫았다 열어도 이어서 확인
   const syncSoon = () => { if (A.sync.timer) clearTimeout(A.sync.timer); A.sync.timer = setTimeout(() => { A.sync.timer = 0; if (cnBase() && syncPassGet()) A.syncWatch(); }, 6000); };
   ['home', 'stocks', 'settings'].forEach((v) => { A.afterRender[v] = ((o) => () => { if (o) o(); syncSoon(); })(A.afterRender[v]); });
-  A.afterRender.stocks = ((o) => () => { if (o) o(); fillAuto(false); })(A.afterRender.stocks);
+  A.afterRender.stocks = ((o) => () => { if (o) o(); fillCo(false); fillAuto(false); })(A.afterRender.stocks);
 
   /* ---------- 설정: 자동 수집 카드 ---------- */
   // “수집 대상 반영” 버튼: GitHub 이슈 화면을 새 창으로 엽니다(제출만 누르면 목록 갱신과 수집이 자동 실행). 토큰은 쓰지 않습니다.
@@ -463,8 +483,9 @@
       try { const t = await (await fetch('tools/quote-worker.mjs', { cache: 'no-store' })).text(); if (!/parseNaverBasic/.test(t)) throw new Error('코드를 읽지 못했습니다'); await navigator.clipboard.writeText(t); A.toast('Worker 코드를 복사했습니다. Cloudflare 에서 붙여 넣으세요'); }
       catch (e) { A.toast('자동 복사에 실패했습니다. 저장소의 tools/quote-worker.mjs 파일을 열어 전체를 복사하세요', true); }
     },
+    coPeer: (el) => A.openCode(el.dataset.code, el.dataset.name),
     autoTab: (el) => { ui.autoTab = el.dataset.v; fillAuto(false); },
-    autoRefresh: () => { D.clear(); const b = document.getElementById('autoBody'); if (b) b.innerHTML = '<p class="muted">불러오는 중…</p>'; fillAuto(true); },
+    autoRefresh: () => { D.clear(); const b = document.getElementById('autoBody'); if (b) b.innerHTML = '<p class="muted">불러오는 중…</p>'; fillCo(true); fillAuto(true); },
     autoToBt: (el) => { ui.view = 'backtest'; A.render(); window.scrollTo(0, 0); if (A.btUseRepo) A.btUseRepo(el.dataset.code); },
     copyWatch: async () => {
       const t = document.getElementById('watchJson').value;

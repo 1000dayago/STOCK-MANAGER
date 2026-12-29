@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: '일부만 실행 (prices, flow, news, dart, fin, uni, sector 중 쉼표로 구분, 비우면 전부)'
+        description: '일부만 실행 (prices, flow, news, dart, fin, uni, sector, company 중 쉼표로 구분, 비우면 전부)'
         required: false
         default: ''
       codes:
@@ -60,6 +60,13 @@ jobs:
           DART_API_KEY: ${{ secrets.DART_API_KEY }}
           UNI_FIN_CODES: ${{ github.event.inputs.codes }}
         run: node tools/universe.js fin
+      - name: 회사 정보 (업종·시가총액·PER·목표주가 등, data/company.json)
+        if: ${{ !cancelled() && (github.event.inputs.only == '' || github.event.inputs.only == null || contains(github.event.inputs.only, 'company')) }}
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          COLLECT_CODES: ${{ github.event.inputs.codes }}
+        run: node tools/company.js
       - name: 영업이익 증가율 표 (전략 조건용, data/earn.json)
         if: ${{ !cancelled() }}
         continue-on-error: true

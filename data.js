@@ -127,6 +127,7 @@
   D.uniFinOld = (c, force) => memo('ufinh' + c, () => get(`data/uni/finh/${c}.json`), force); // 과거 실적(2016년~), 없을 수 있음
   D.joinQuarters = (old, cur) => { const m = new Map(); for (const q of [].concat(old || [], cur || [])) if (q && q.ym) m.set(q.ym, q); return [...m.values()].sort((a, b) => (a.ym < b.ym ? -1 : 1)); }; // 같은 분기는 최근에 받은 쪽
   D.uniFlowCsv = (c, force) => memo('ufl' + c, () => get(`data/uni/flow/${c}.csv`, true), force);
+  D.company = (force) => memo('company', () => get('data/company.json'), force); // 회사 정보(tools/company.js): 업종·시가총액·PER·목표주가 등. 보여 주기만 함
   D.verify = (force) => memo('verify', () => get('data/verify.json'), force); // 자료 검산 결과(tools/verify.js): 이상이 있어 매수 신호에서 빼는 종목
   D.earn = (force) => memo('earn', () => get('data/earn.json'), force); // 종목별 [공시일, 영업이익 증가율](tools/earn.js) — ‘영업이익 증가율’ 조건용
   D.cand = (force) => memo('cand', () => get('data/cand.json'), force);
