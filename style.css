@@ -2380,3 +2380,10 @@ button.rkm { cursor: pointer; } button.rkm::after { content: ''; position: absol
 /* v1.241 휴장 안내 · 하락장 매수 표시 */
 .holi { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--tone-indigo) 10%, transparent); font-size: 13px; font-weight: 600; } .mhead .holi { margin: 6px 0 0; }
 button.deepc { position: relative; border: 0; cursor: pointer; font-family: inherit; } button.deepc::after { content: ''; position: absolute; inset: -10px -4px; }
+
+/* v1.242 매도 후보: 급한 순서로 한 줄씩 */
+.rcret { margin-left: auto; font-weight: 700; font-size: 14px; white-space: nowrap; } .rcu { flex: none; padding: 2px 8px; border-radius: 99px; font-weight: 700; font-size: 12px; background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
+.rcu.down { background: color-mix(in srgb, var(--tone-rose) 16%, transparent); color: var(--tone-rose); } .rcu.neu { background: color-mix(in srgb, var(--tone-indigo) 16%, transparent); color: var(--tone-indigo); } .rcu.up { background: color-mix(in srgb, var(--tone-teal, #2a9d8f) 16%, transparent); color: var(--tone-teal, #2a9d8f); }
+.rcret.rise { color: var(--up); } .rcret.fall { color: var(--down); } #todoCard .sitem.rcs.open .rcret { display: none; }
+.rcs .rcsum { flex-wrap: nowrap; } .rcs .rcn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rcq { margin-left: auto; flex: none; font-weight: 700; white-space: nowrap; } .selsc { font-size: 12px; color: var(--muted); } .selhint { margin: 0 0 6px; }

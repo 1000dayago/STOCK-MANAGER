@@ -17,7 +17,7 @@
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const cls = (v) => (v > 0 ? 'gain' : v < 0 ? 'loss' : '');
-  const money = (v, cur) => `<span class="${cls(v)}">${fmtMoney(v, cur)}</span>`;
+  const money = (v, cur) => `<span class="${cls(v)}">${v > 0 ? '+' : ''}${fmtMoney(v, cur)}</span>`; /* 손익 금액용: 이익이면 + */
   const pct = (v) => `<span class="${cls(v)}">${fmtPct(v)}</span>`;
   const opts = (list, sel) => list.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(l)}</option>`).join('');
   Object.assign(A, { esc, cls, money, pct, opts });
@@ -920,7 +920,7 @@
     rows.sort((a, b) => b.tot - a.tot);
     const T = rows.reduce((a, r) => ({ buy: a.buy + r.buyKRW, real: a.real + r.real, unrl: a.unrl + r.unrl, dv: a.dv + r.dv, tot: a.tot + r.tot }), { buy: 0, real: 0, unrl: 0, dv: 0, tot: 0 });
     return `<section class="card"><h2>종목별 종합 수익 <small class="muted">실현 + 평가 + 배당 · 원화</small></h2>
-      <div class="slist">${rows.slice(0, ui.totMore ? 1e9 : 10).map((r) => `<div class="sitem"><div class="s1"><b>${esc(r.st.name)}</b>${r.closed ? ' <span class="chip off">청산</span>' : ''}<span class="amt ${r.tot >= 0 ? 'upc' : 'downc'}">${fmtMoney(r.tot, 'KRW')} ${pct(r.ret)}</span></div><div class="s2"><span class="chip off">매수 ${fmtMoney(r.buyKRW, 'KRW')}</span><span class="chip ${r.real >= 0 ? 'up' : 'down'}">실현 ${fmtMoney(r.real, 'KRW')}</span>${r.unrl ? `<span class="chip ${r.unrl >= 0 ? 'up' : 'down'}">평가 ${fmtMoney(r.unrl, 'KRW')}</span>` : ''}${r.dv ? `<span class="chip neu">배당 ${fmtMoney(r.dv, 'KRW')}</span>` : ''}</div></div>`).join('')}</div>
+      <div class="slist">${rows.slice(0, ui.totMore ? 1e9 : 10).map((r) => `<div class="sitem"><div class="s1"><b>${esc(r.st.name)}</b>${r.closed ? ' <span class="chip off">청산</span>' : ''}<span class="amt ${r.tot >= 0 ? 'upc' : 'downc'}">${r.tot > 0 ? '+' : ''}${fmtMoney(r.tot, 'KRW')} ${pct(r.ret)}</span></div><div class="s2"><span class="chip off">매수 ${fmtMoney(r.buyKRW, 'KRW')}</span><span class="chip ${r.real >= 0 ? 'up' : 'down'}">실현 ${r.real > 0 ? '+' : ''}${fmtMoney(r.real, 'KRW')}</span>${r.unrl ? `<span class="chip ${r.unrl >= 0 ? 'up' : 'down'}">평가 ${r.unrl > 0 ? '+' : ''}${fmtMoney(r.unrl, 'KRW')}</span>` : ''}${r.dv ? `<span class="chip neu">배당 ${fmtMoney(r.dv, 'KRW')}</span>` : ''}</div></div>`).join('')}</div>
       ${moreBtn('totMore', rows.length)}
       <div class="totline"><span>전체 합계 <small class="muted">매수 ${fmtMoney(T.buy, 'KRW')}</small></span><b>${money(T.tot, 'KRW')} ${pct(T.buy > 0 ? T.tot / T.buy : null)}</b></div>
       <p class="hint">총수익률 = (실현손익 + 평가손익 + 배당) ÷ 기간 중 매수 총액입니다. 기간을 정하면 그 기간에 산 것·판 것·받은 배당만 셉니다(평가손익은 종료일을 비워 둘 때만 포함). 청산한 종목도 기록이 남아 계속 반영됩니다.</p></section>`;
@@ -939,7 +939,7 @@
     let last = '', body = '';
     for (const r of rows.slice(0, lim)) {
       if (r.date !== last) { last = r.date; body += `<div class="trd-d">${esc(r.date)}</div>`; }
-      body += `<button type="button" class="trd" data-act="note" data-key="${r.key}"><span class="tag ${r.t === 'buy' ? 'buy' : 'sell'}">${r.t === 'buy' ? '매수' + (r.no ? ' ' + r.no + '번' : '') : '매도'}</span><b>${esc(r.st.name)}</b><span class="trd-q">${qn(r.qty)}주 @${fmtNum(r.price, r.st.market === 'US' ? 2 : 0)}</span><span class="trd-a">${fmtMoney(r.krw, 'KRW')}</span>${r.t === 'sell' ? `<span class="${cls(r.pnl)}">${fmtMoney(r.pnl, 'KRW')} ${r.ret != null ? fmtPct(r.ret) : ''}</span>` : ''}${r.reason ? `<small class="muted">${esc(r.reason)}</small>` : ''}${state.noteIdx[r.key] ? `<span class="nmark">${ic('note')}</span>` : ''}</button>`;
+      body += `<button type="button" class="trd" data-act="note" data-key="${r.key}"><span class="tag ${r.t === 'buy' ? 'buy' : 'sell'}">${r.t === 'buy' ? '매수' + (r.no ? ' ' + r.no + '번' : '') : '매도'}</span><b>${esc(r.st.name)}</b><span class="trd-q">${qn(r.qty)}주 @${fmtNum(r.price, r.st.market === 'US' ? 2 : 0)}</span><span class="trd-a">${fmtMoney(r.krw, 'KRW')}</span>${r.t === 'sell' ? `<span class="${cls(r.pnl)}">${r.pnl > 0 ? '+' : ''}${fmtMoney(r.pnl, 'KRW')} ${r.ret != null ? fmtPct(r.ret) : ''}</span>` : ''}${r.reason ? `<small class="muted">${esc(r.reason)}</small>` : ''}${state.noteIdx[r.key] ? `<span class="nmark">${ic('note')}</span>` : ''}</button>`;
     }
     return `<section class="card"><h2>거래 내역 <small class="muted">일자별로 산 것·판 것</small></h2>
       <div class="chips" role="group" aria-label="구분">${chip('all', `전체 ${rows.length}`)}${chip('buy', `매수 ${nB.length}`)}${chip('sell', `매도 ${nS.length}`)}</div>
