@@ -417,7 +417,9 @@
   function stratRanks() {
     if (rankMemo) return rankMemo; const B = SM.EX_BOOK || {}, m = new Map(), L = [];
     for (const e of SM.EXAMPLES) { const b = B[e.id]; if (!b || AUTO_HIDE.includes(e.id) || (SM.CAUTION_IDS || []).includes(e.id)) continue; const o = { id: e.id, y: b[0], dd: b[1], lo: b[4], hi: b[5], ver: b[6] }; if (/\[시험\]/.test(e.name)) { o.test = true; m.set(e.id, o); } else L.push(o); }
-    L.sort((x, y) => y.y - x.y || y.dd - x.dd).forEach((o, i) => { o.n = i + 1; o.of = L.length; m.set(o.id, o); }); return (rankMemo = m);
+    L.sort((x, y) => y.y - x.y || y.dd - x.dd).forEach((o, i) => { o.n = i + 1; o.of = L.length; m.set(o.id, o); });
+    /* 장별 순위(v1.244): 하락장·상승장이던 날의 연 수익률(EX_REG) 순. 같으면 종합 순위가 앞선 것. rk = { d: [순위, 연 %], u: [순위, 연 %] } */
+    const RG = SM.EX_REG || {}, H = L.filter((o) => RG[o.id] && RG[o.id][2] === o.ver); ['d', 'u'].forEach((k, q) => { H.slice().sort((x, y) => RG[y.id][q] - RG[x.id][q] || x.n - y.n).forEach((o, i) => { (o.rk = o.rk || {})[k] = [i + 1, RG[o.id][q]]; }); }); return (rankMemo = m);
   }
   Object.assign(SM, { stratRanks, IDLE_WARN, IDLE_OUT, PA_MAX, MIX_MAX, paWait, paRuleOf: ruleOf, paGate: gateOfAcct, paStrats: stratsOf, paBtItems, paBtItem, paBtSum, paNew, paStep, paPlan, takeLots, valueOn, paSummary, paEndDate, paSettled, dataStatus, riskyAvgDown, paNormalize, usedStratIds, coreStratIds, CORE_IDS, DUP_OF, LOW_IDS, AUTO_HIDE, hiddenIds, noExitStocks, drawOf, myStratScope, myPlan, brokerRecon, paCheck, luckOf, tTail, LUCK_MIN, goCrit, GO_DEF });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;

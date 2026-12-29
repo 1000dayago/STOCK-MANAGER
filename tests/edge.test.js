@@ -44,6 +44,13 @@ t('앱이 추천하는 전략(핵심 전략·‘새 전략’·섞은 계좌)은
   const b = JSON.parse(fs.readFileSync(path.join(R, 'data/edge-base.json'), 'utf8')).strategies, u = fs.readFileSync(path.join(R, 'ui-paper.js'), 'utf8'), get = (n) => u.match(new RegExp(`const ${n} = \\[([^\\]]+)\\]`))[1].match(/seed-[\w-]+/g).map((x) => x.slice(5)), DOWN = ['k-ma60'], rec = [...new Set([...SM.CORE_IDS, ...get('PA_NEW'), ...get('PA_MIX')])];
   assert.ok(rec.length >= 5); const bad = rec.filter((k) => SM.AUTO_HIDE.includes(k) || E.gradeOf(b[k], null).g < 3 || (DOWN.includes(k) ? !(b[k].r.d[3] - b[k].r.d[4] > 0) : !(SM.EX_BOOK[k][0] > SM.EX_BOOK._hold[0]))); assert.deepEqual(bad, []);
 });
+t('장별 순위(SM.EX_REG): 순위가 있는 전략은 모두 지금 설정과 맞고, 하락장·상승장 순위가 1위부터 빠짐없이 성적순, [시험]은 없음', () => {
+  const L = [...SM.stratRanks().values()], R = L.filter((o) => o.n); assert.equal(SM.EX_REG._mkt.length, 4); R.forEach((o) => { assert.ok(o.rk, o.id + ': tools/acct.js reg 로 다시 계산'); assert.equal(SM.EX_REG[o.id][2], SM.cfgVer(SM.EXAMPLES.find((e) => e.id === o.id).mk())); }); assert.ok(L.filter((o) => o.test).every((o) => !o.rk));
+  for (const k of ['d', 'u']) { const q = R.slice().sort((a, b) => a.rk[k][0] - b.rk[k][0]); q.forEach((o, i) => { assert.equal(o.rk[k][0], i + 1); if (i) assert.ok(q[i - 1].rk[k][1] >= o.rk[k][1]); }); }
+});
+t('하루 수익을 장별로 나누기(acct.byReg): 하락장 날과 상승장 날의 수익이 섞이지 않음', () => {
+  const q = require('../tools/acct.js').byReg([['a', 110], ['b', 99], ['c', 108.9]], 100, new Map([['a', true], ['b', false], ['c', true]])); assert.equal(q.nd, 1); assert.equal(q.nu, 2); assert.ok(q.d < 0 && q.u > 0 && Math.abs(q.u - (Math.pow(1.1, 245) - 1) * 100) / q.u < 1e-6);
+});
 t('전략 순위(SM.stratRanks): 계좌 연 수익률 높은 순, 숨긴·비용 민감 전략은 없고 [시험]은 순위 없이 표시만', () => {
   const m = SM.stratRanks(), L = [...m.values()].filter((o) => o.n).sort((a, b) => a.n - b.n); assert.ok(L.length > 10); L.forEach((o, i) => { assert.equal(o.n, i + 1); assert.equal(o.y, SM.EX_BOOK[o.id][0]); if (i) assert.ok(L[i - 1].y >= o.y); });
   assert.ok([...SM.AUTO_HIDE, ...SM.CAUTION_IDS].every((k) => !m.has(k))); const T = [...m.values()].filter((o) => o.test).map((o) => o.id).sort(); assert.deepEqual(T, SM.EXAMPLES.filter((e) => /\[시험\]/.test(e.name) && SM.EX_BOOK[e.id]).map((e) => e.id).sort()); assert.ok(T.every((k) => !m.get(k).n));

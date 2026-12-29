@@ -42,6 +42,9 @@ function book(cfg, univ, S) {
   } else { const P = prep(cfg, univ, S), days = daysOf(univ, FROM, TO); for (let k = 0; k < RUNS; k++) r.push(curve(run(P, days, k, {}, S).eq, CASH)); }
   const g = (k) => med(r.map((x) => x[k])), al = r.map((x) => x.all); return [g('all'), g('dd'), g('a'), g('b'), Math.min(...al), Math.max(...al)].map(Math.round);
 }
+/* 장별 성적(EX_REG): 하루 수익을 그날이 하락장이었는지 상승장이었는지로 나눠 각각 연 %로. 장 구분은 앱과 같음(코스피 전날 종가가 120일 평균 위면 상승장, tools/edge.js regimeOf) */
+function byReg(eq, base, reg) { const o = { u: [0, 0], d: [0, 0] }; let p = base; for (const [D, v] of eq) { const g = Math.log(v / p), k = reg.get(D); p = v; if (k == null) continue; const q = k ? o.u : o.d; q[0] += g; q[1]++; } const y = (q) => (q[1] ? (Math.exp((q[0] / q[1]) * 245) - 1) * 100 : 0); return { d: y(o.d), u: y(o.u), nd: o.d[1], nu: o.u[1] }; }
+function regBook(cfg, univ, S, reg) { if (intraday(cfg)) return null; const P = prep(cfg, univ, S), days = daysOf(univ, FROM, TO), r = []; for (let k = 0; k < RUNS; k++) r.push(byReg(run(P, days, k, {}, S).eq, CASH, reg)); return [med(r.map((x) => x.d)), med(r.map((x) => x.u))].map(Math.round); }
 /* 비교 기준: 그때 시세가 있는 종목을 모두 같은 금액씩 사서 들고 있다가 해마다 첫 거래일에 다시 같은 금액으로 맞춤(비용은 뺌, 새로 상장된 종목도 그때 들어옴) */
 function hold(univ) {
   const Q = [...univ.values()].map((d) => ({ d, m: new Map(d.d.map((x, i) => [x, i])) })), days = [...new Set(Q.flatMap((q) => q.d.d.filter((x) => x >= FROM && x <= TO)))].sort(), out = []; let eq = 1, base = 1, H = null, key = '';
@@ -54,10 +57,16 @@ function hold(univ) {
 }
 function main() {
   const [cmd, ...rest] = process.argv.slice(2);
+  if (cmd === 'reg' || cmd === 'reg-write') { /* node tools/acct.js reg out.json [전략id…] → reg-write a.json b.json … (backtest.js 의 REGB 줄) */
+    if (cmd === 'reg-write') { const o = {}; rest.forEach((f) => Object.assign(o, JSON.parse(fs.readFileSync(f, 'utf8')))); const f = path.join(R, 'backtest.js'), s = fs.readFileSync(f, 'utf8'), re = /const REGB = .*;/; if (!re.test(s)) throw new Error('REGB 줄이 없음'); const v = Object.assign({}, SM.EX_REG, o), keys = ['_mkt', ...SM.EXAMPLES.map((e) => e.id)].filter((k) => v[k]); fs.writeFileSync(f, s.replace(re, () => `const REGB = ${JSON.stringify(Object.fromEntries(keys.map((k) => [k, v[k]])))};`)); console.log(keys.length + '개 저장'); return; }
+    const E = require('./edge.js'), N = require('./notify.js'), { univ } = N.loadWide(R, N.loadUniverse(R)), S = SM.DEFAULT_SETTINGS(), [out, ...ids] = rest, o = {}, L = fs.readFileSync(path.join(R, 'data/index/KOSPI.csv'), 'utf8').trim().split('\n').slice(1).map((l) => l.split(',')), reg = E.regimeOf({ d: L.map((q) => q[0]), c: L.map((q) => +q[4]) }).by;
+    if (!ids.length || ids.includes('_mkt')) { const m = E.marketOf(univ), q = byReg(m.days.filter((d) => d >= FROM && d <= TO).map((d) => [d, Math.exp(m.c.get(d))]), Math.exp(m.c.get(m.days.filter((d) => d < FROM).pop())), reg); o._mkt = [q.d, q.u, q.nd, q.nu].map(Math.round); }
+    for (const e of SM.EXAMPLES) { if (ids.length && !ids.includes(e.id)) continue; const cfg = e.mk(), v = regBook(cfg, univ, S, reg); if (v) o[e.id] = [...v, SM.cfgVer(cfg)]; fs.writeFileSync(out, JSON.stringify(o)); console.log(e.id, JSON.stringify(o[e.id])); } fs.writeFileSync(out, JSON.stringify(o)); return;
+  }
   if (cmd === 'write') { const o = {}; rest.forEach((f) => Object.assign(o, JSON.parse(fs.readFileSync(f, 'utf8')))); const keys = SM.EXAMPLES.map((e) => e.id).filter((k) => o[k] || (SM.EX_BOOK || {})[k]), b = o._hold || (SM.EX_BOOK || {})._hold, f = path.join(R, 'backtest.js'), s = fs.readFileSync(f, 'utf8'), re = /const BOOK = .*;/; if (!re.test(s)) throw new Error('BOOK 줄이 없음');
     const v = Object.assign({ _hold: b }, Object.fromEntries(keys.map((k) => [k, o[k] || SM.EX_BOOK[k]]))); fs.writeFileSync(f, s.replace(re, () => `const BOOK = ${JSON.stringify(v)};`)); console.log(keys.length + '개 저장'); return; }
   const N = require('./notify.js'), { univ } = N.loadWide(R, N.loadUniverse(R)), S = SM.DEFAULT_SETTINGS(), o = {}, h = hold(univ); o._hold = [h.all, h.dd, h.a, h.b].map(Math.round);
   for (const e of SM.EXAMPLES) { if (rest.length && !rest.includes(e.id)) continue; const t = Date.now(), cfg = e.mk(); o[e.id] = [...book(cfg, univ, S), SM.cfgVer(cfg)]; fs.writeFileSync(cmd, JSON.stringify(o)); console.log(e.id, JSON.stringify(o[e.id]), ((Date.now() - t) / 1000).toFixed(1) + '초'); }
 }
-module.exports = { curve, hold, book, prep, run, daysOf, FROM, MID, TO };
+module.exports = { byReg, regBook, curve, hold, book, prep, run, daysOf, FROM, MID, TO };
 if (require.main === module) main();
