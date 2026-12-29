@@ -1,5 +1,5 @@
 {
- "updatedAt": "2026-12-29T12:06:15.115Z",
+ "updatedAt": "2026-12-29T15:13:40.849Z",
  "fullAt": "2026-12-29T12:06:15.115Z",
  "keys": {
   "prices": false,
@@ -34,7 +34,10 @@
     "msg": "(최근 10년, 2463일, 2016-12-12 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:52.139Z",
+    "count": 7,
+    "msg": "(7건)"
    },
    "dart": {
     "ok": true,
@@ -85,7 +88,10 @@
     "msg": "(최근 10년, 2458일, 2016-12-19 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:52.418Z",
+    "count": 5,
+    "msg": "(5건)"
    },
    "dart": {
     "ok": true,
@@ -136,7 +142,10 @@
     "msg": "(최근 10년, 2473일, 2016-11-28 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:44.353Z",
+    "count": 6,
+    "msg": "(6건)"
    },
    "dart": {
     "ok": true,
@@ -187,7 +196,10 @@
     "msg": "(최근 10년, 2463일, 2016-12-12 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:49.194Z",
+    "count": 4,
+    "msg": "(4건)"
    },
    "dart": {
     "ok": true,
@@ -238,7 +250,10 @@
     "msg": "(최근 10년, 2464일, 2016-12-09 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:47.041Z",
+    "count": 6,
+    "msg": "(6건)"
    },
    "dart": {
     "ok": true,
@@ -289,7 +304,10 @@
     "msg": "(최근 10년, 2473일, 2016-11-28 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:44.885Z",
+    "count": 5,
+    "msg": "(5건)"
    },
    "dart": {
     "ok": true,
@@ -340,7 +358,10 @@
     "msg": "(최근 10년, 2464일, 2016-12-09 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:47.313Z",
+    "count": 20,
+    "msg": "(20건)"
    },
    "dart": {
     "ok": true,
@@ -391,7 +412,10 @@
     "msg": "(최근 10년, 1922일, 2019-03-05 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:44.095Z",
+    "count": 20,
+    "msg": "(20건)"
    },
    "dart": {
     "ok": true,
@@ -442,7 +466,10 @@
     "msg": "(최근 10년, 1838일, 2019-07-04 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:53.788Z",
+    "count": 9,
+    "msg": "(9건)"
    },
    "dart": {
     "ok": true,
@@ -493,7 +520,10 @@
     "msg": "(최근 10년, 2364일, 2017-05-10 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:50.277Z",
+    "count": 2,
+    "msg": "(2건)"
    },
    "dart": {
     "ok": true,
@@ -544,7 +574,10 @@
     "msg": "(최근 10년, 691일, 2024-02-27 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:53.223Z",
+    "count": 4,
+    "msg": "(4건)"
    },
    "dart": {
     "ok": true,
@@ -595,7 +628,10 @@
     "msg": "(최근 10년, 2249일, 2017-10-30 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:54.046Z",
+    "count": 4,
+    "msg": "(4건)"
    },
    "dart": {
     "ok": true,
@@ -646,7 +682,10 @@
     "msg": "(최근 10년, 2218일, 2017-12-12 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:47.878Z",
+    "count": 11,
+    "msg": "(11건)"
    },
    "dart": {
     "ok": true,
@@ -697,7 +736,10 @@
     "msg": "(최근 10년, 1967일, 2018-12-21 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:49.480Z",
+    "count": 4,
+    "msg": "(4건)"
    },
    "dart": {
     "ok": true,
@@ -748,7 +790,10 @@
     "msg": "(최근 10년, 1969일, 2018-12-19 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:48.141Z",
+    "count": 1,
+    "msg": "(1건)"
    },
    "dart": {
     "ok": true,
@@ -799,7 +844,10 @@
     "msg": "(최근 10년, 1319일, 2021-08-06 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:46.247Z",
+    "count": 4,
+    "msg": "(4건)"
    },
    "dart": {
     "ok": true,
@@ -850,7 +898,10 @@
     "msg": "(최근 10년, 1592일, 2020-07-02 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:51.868Z",
+    "count": 2,
+    "msg": "(2건)"
    },
    "dart": {
     "ok": true,
@@ -901,7 +952,10 @@
     "msg": "(최근 10년, 1085일, 2022-07-21 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:55.738Z",
+    "count": 6,
+    "msg": "(6건)"
    },
    "dart": {
     "ok": true,
@@ -952,7 +1006,10 @@
     "msg": "(최근 10년, 1415일, 2021-03-23 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:51.338Z",
+    "count": 3,
+    "msg": "(3건)"
    },
    "dart": {
     "ok": true,
@@ -1003,7 +1060,10 @@
     "msg": "(최근 10년, 1005일, 2022-11-17 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:48.405Z",
+    "count": 5,
+    "msg": "(5건)"
    },
    "dart": {
     "ok": true,
@@ -1054,7 +1114,10 @@
     "msg": "(최근 10년, 2473일, 2016-11-28 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:42.038Z",
+    "count": 3,
+    "msg": "(3건)"
    },
    "dart": {
     "ok": true,
@@ -1105,7 +1168,10 @@
     "msg": "(최근 10년, 588일, 2024-07-29 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:43.003Z",
+    "count": 20,
+    "msg": "(20건)"
    },
    "dart": {
     "ok": true,
@@ -1156,7 +1222,10 @@
     "msg": "(최근 10년, 2473일, 2016-11-28 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:43.284Z",
+    "count": 3,
+    "msg": "(3건)"
    },
    "dart": {
     "ok": true,
@@ -1207,7 +1276,10 @@
     "msg": "(최근 10년, 2473일, 2016-11-28 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:43.542Z",
+    "count": 5,
+    "msg": "(5건)"
    },
    "dart": {
     "ok": true,
@@ -1258,7 +1330,10 @@
     "msg": "(최근 10년, 2473일, 2016-11-28 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:43.801Z",
+    "count": 3,
+    "msg": "(3건)"
    },
    "dart": {
     "ok": true,
@@ -1309,7 +1384,10 @@
     "msg": "(최근 10년, 2473일, 2016-11-28 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:44.619Z",
+    "count": 9,
+    "msg": "(9건)"
    },
    "dart": {
     "ok": true,
@@ -1360,7 +1438,10 @@
     "msg": "(최근 10년, 2473일, 2016-11-28 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:45.152Z",
+    "count": 20,
+    "msg": "(20건)"
    },
    "dart": {
     "ok": true,
@@ -1411,7 +1492,10 @@
     "msg": "(최근 10년, 2473일, 2016-11-28 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:45.431Z",
+    "count": 8,
+    "msg": "(8건)"
    },
    "dart": {
     "ok": true,
@@ -1462,7 +1546,10 @@
     "msg": "(최근 10년, 2473일, 2016-11-28 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:45.726Z",
+    "count": 2,
+    "msg": "(2건)"
    },
    "dart": {
     "ok": true,
@@ -1513,7 +1600,10 @@
     "msg": "(최근 10년, 2473일, 2016-11-28 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:45.977Z",
+    "count": 3,
+    "msg": "(3건)"
    },
    "dart": {
     "ok": true,
@@ -1564,7 +1654,10 @@
     "msg": "(최근 10년, 2464일, 2016-12-09 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:46.508Z",
+    "count": 10,
+    "msg": "(10건)"
    },
    "dart": {
     "ok": true,
@@ -1615,7 +1708,10 @@
     "msg": "(최근 10년, 2464일, 2016-12-09 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:46.781Z",
+    "count": 5,
+    "msg": "(5건)"
    },
    "dart": {
     "ok": true,
@@ -1666,7 +1762,10 @@
     "msg": "(최근 10년, 2464일, 2016-12-09 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:47.590Z",
+    "count": 1,
+    "msg": "(1건)"
    },
    "dart": {
     "ok": true,
@@ -1717,7 +1816,10 @@
     "msg": "(최근 10년, 2464일, 2016-12-09 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:48.664Z",
+    "count": 5,
+    "msg": "(5건)"
    },
    "dart": {
     "ok": true,
@@ -1768,7 +1870,10 @@
     "msg": "(최근 10년, 2463일, 2016-12-12 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:48.934Z",
+    "count": 5,
+    "msg": "(5건)"
    },
    "dart": {
     "ok": true,
@@ -1819,7 +1924,10 @@
     "msg": "(최근 10년, 2463일, 2016-12-12 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:49.760Z",
+    "count": 2,
+    "msg": "(2건)"
    },
    "dart": {
     "ok": true,
@@ -1870,7 +1978,10 @@
     "msg": "(최근 10년, 2463일, 2016-12-12 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:50.026Z",
+    "count": 5,
+    "msg": "(5건)"
    },
    "dart": {
     "ok": true,
@@ -1921,7 +2032,10 @@
     "msg": "(최근 10년, 2463일, 2016-12-12 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:50.553Z",
+    "count": 3,
+    "msg": "(3건)"
    },
    "dart": {
     "ok": true,
@@ -1972,7 +2086,10 @@
     "msg": "(최근 10년, 2472일, 2016-11-29 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:50.806Z",
+    "count": 3,
+    "msg": "(3건)"
    },
    "dart": {
     "ok": true,
@@ -2023,7 +2140,10 @@
     "msg": "(최근 10년, 2463일, 2016-12-12 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:51.073Z",
+    "count": 2,
+    "msg": "(2건)"
    },
    "dart": {
     "ok": true,
@@ -2074,7 +2194,10 @@
     "msg": "(최근 10년, 2463일, 2016-12-12 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:51.608Z",
+    "count": 5,
+    "msg": "(5건)"
    },
    "dart": {
     "ok": true,
@@ -2125,7 +2248,10 @@
     "msg": "(최근 10년, 2458일, 2016-12-19 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:52.700Z",
+    "count": 3,
+    "msg": "(3건)"
    },
    "dart": {
     "ok": true,
@@ -2183,7 +2309,10 @@
     "msg": "(최근 10년, 2458일, 2016-12-19 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:52.959Z",
+    "count": 8,
+    "msg": "(8건)"
    },
    "dart": {
     "ok": true,
@@ -2234,7 +2363,10 @@
     "msg": "(최근 10년, 2458일, 2016-12-19 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:53.502Z",
+    "count": 4,
+    "msg": "(4건)"
    },
    "dart": {
     "ok": true,
@@ -2285,7 +2417,10 @@
     "msg": "(최근 10년, 2457일, 2016-12-20 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:54.335Z",
+    "count": 5,
+    "msg": "(5건)"
    },
    "dart": {
     "ok": true,
@@ -2336,7 +2471,10 @@
     "msg": "(최근 10년, 2457일, 2016-12-20 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:54.615Z",
+    "count": 6,
+    "msg": "(6건)"
    },
    "dart": {
     "ok": true,
@@ -2387,7 +2525,10 @@
     "msg": "(최근 10년, 2457일, 2016-12-20 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:54.889Z",
+    "count": 1,
+    "msg": "(1건)"
    },
    "dart": {
     "ok": true,
@@ -2438,7 +2579,10 @@
     "msg": "(최근 10년, 2455일, 2016-12-22 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:55.174Z",
+    "count": 8,
+    "msg": "(8건)"
    },
    "dart": {
     "ok": true,
@@ -2489,7 +2633,10 @@
     "msg": "(최근 10년, 2454일, 2016-12-23 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:55.460Z",
+    "count": 4,
+    "msg": "(4건)"
    },
    "dart": {
     "ok": true,
@@ -2540,7 +2687,10 @@
     "msg": "(최근 10년, 2453일, 2016-12-26 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:56.003Z",
+    "count": 3,
+    "msg": "(3건)"
    },
    "dart": {
     "ok": true,
@@ -2591,7 +2741,10 @@
     "msg": "(최근 10년, 2451일, 2016-12-28 ~ 2026-12-29)"
    },
    "news": {
-    "skipped": "네이버 키(NAVER_CLIENT_ID/SECRET) 없음"
+    "ok": true,
+    "at": "2026-12-29T15:13:56.289Z",
+    "count": 4,
+    "msg": "(4건)"
    },
    "dart": {
     "ok": true,
