@@ -34,7 +34,7 @@ t('수수료/세금 자동 계산 및 부분매도 후 잔여', () => {
   const lot = SM.addLot(st, { qty: 100, price: 10000 }, S); // 수수료 자동 = 150
   approx(lot.fee, 150);
   const c = SM.computeSale(st, [{ lotId: lot.id, qty: 40 }], { price: 12000, date: '2026-11-01' }, S);
-  approx(c.sellFee, 40 * 12000 * 0.00015); approx(c.tax, 40 * 12000 * 0.0018);
+  approx(c.sellFee, 40 * 12000 * 0.00015); approx(c.tax, 40 * 12000 * 0.002);
   approx(c.pnlLocal, 40 * 12000 - c.sellFee - c.tax - (40 * 10000 + 60));
   SM.recordSale(st, c);
   approx(SM.lotRem(st, lot), 60);
@@ -1312,6 +1312,13 @@ t('앱 아이콘: 설정 파일·index.html·style.css·오프라인 목록이 �
   assert.ok(L.length >= 6); for (const x of L) { assert.ok(fs.existsSync(path.join(R, x)), x); assert.ok(sw.includes(`'${x}'`), 'sw ' + x); }
   for (const x of m.icons) { const b = fs.readFileSync(path.join(R, x.src.split('?')[0])); assert.equal(`${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`, x.sizes); }
   assert.ok(m.icons.some((x) => x.purpose === 'maskable'));
+});
+t('휴장일: 연말·대체공휴일을 건너뛴 다음 장, 안내 문장, 거래세 기본값은 예전 값만 한 번 바꿈', () => {
+  assert.equal(SM.nextOpen('2026-12-29'), '2026-12-30'); assert.equal(SM.nextOpen('2026-12-30'), '2027-01-04'); assert.equal(SM.nextOpen('2027-02-05'), '2027-02-10'); assert.equal(SM.nextOpen('2027-04-30'), '2027-05-04');
+  assert.ok(!SM.isOpenDay('2028-12-31') && !SM.isOpenDay('2027-07-19') && SM.isOpenDay('2027-07-20'));
+  assert.equal(SM.holidayNote('2026-12-30'), '12/31(목)·1/1(금) 휴장 · 다음 장은 1/4(월) 오전 10시'); assert.equal(SM.holidayNote('2026-12-29'), '12/31(목)·1/1(금) 휴장 · 12/30(수) 다음 장은 1/4(월) 오전 10시'); assert.equal(SM.holidayNote('2026-12-28'), ''); assert.equal(SM.holidayNote('2027-05-04'), '5/5(수) 휴장 · 다음 장은 5/6(목)');
+  const a = SM.normalizeState({ settings: { kr: { sellTax: 0.18, buyFee: 0.01 } } }); assert.equal(a.settings.kr.sellTax, 0.2); assert.equal(a.settings.kr.buyFee, 0.01); assert.equal(SM.normalizeState({ settings: { kr: { sellTax: 0.15 } } }).settings.kr.sellTax, 0.15);
+  a.settings.kr.sellTax = 0.18; assert.equal(SM.normalizeState(JSON.parse(JSON.stringify(a))).settings.kr.sellTax, 0.18, '다시 직접 고치면 유지'); assert.equal(SM.newState().settings.kr.sellTax, 0.2);
 });
 console.log(ok + ' passed');
 t('수급: 금액(원)→수량(주) 환산 저장', () => {

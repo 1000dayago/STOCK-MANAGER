@@ -5,7 +5,7 @@
 
   const DEFAULT_SETTINGS = () => ({
     // 요율은 % 단위. 기본값은 예시일 뿐이며 증권사/시기에 따라 다릅니다. 설정에서 직접 확인·수정하세요.
-    kr: { buyFee: 0.015, sellFee: 0.015, sellTax: 0.18 },
+    kr: { buyFee: 0.015, sellFee: 0.015, sellTax: 0.2 },
     us: { buyFee: 0.25, sellFee: 0.25, sellTax: 0, taxRate: 22, deduction: 2500000 },
     fxNow: 1400,
     todoBudget: 0, // 오늘 할 일: 총 투자 한도(원, 0이면 제한 없음)
@@ -66,6 +66,18 @@
   function newState() {
     return { v: 2, updatedAt: 0, settings: DEFAULT_SETTINGS(), stocks: [], layout: { held: [], watch: [] }, strategies: [], seeded: [], stratFolders: [], follows: [], stratLimits: {}, noteIdx: {}, lastBackupAt: 0 };
   }
+  /* ---------- 거래소 휴장일(주말 말고 쉬는 평일). 12/31·1/1은 해마다, 나머지는 그 해 달력을 넣어야 함(해마다 12월에 다음 해 추가). 달력이 없는 해는 주말만 뺌 ---------- */
+  const KRX_OFF = { 2027: '02-08 02-09 03-01 05-03 05-05 05-13 07-19 08-16 09-14 09-15 09-16 10-04 10-11 12-27' };
+  const ymdAdd = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10), dowOf = (d) => new Date(d + 'T00:00:00Z').getUTCDay();
+  const isHoliday = (d) => /-(12-31|01-01)$/.test(d) || (KRX_OFF[d.slice(0, 4)] || '').split(' ').includes(d.slice(5));
+  const isOpenDay = (d) => dowOf(d) % 6 !== 0 && !isHoliday(d);
+  const nextOpen = (d) => { let x = ymdAdd(d, 1); while (!isOpenDay(x)) x = ymdAdd(x, 1); return x; };
+  const mdw = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}(${'일월화수목금토'[dowOf(d)]})`;
+  /* base = 장이 끝난 마지막 날. 다음 장까지, 또는 그다음 장까지 사이에 쉬는 평일이 있으면 알림 문장 */
+  function holidayNote(base) {
+    const offs = (a, b) => { const L = []; for (let x = ymdAdd(a, 1); x < b; x = ymdAdd(x, 1)) if (dowOf(x) % 6 !== 0) L.push(mdw(x)); return L; }, n1 = nextOpen(base), n2 = nextOpen(n1), o1 = offs(base, n1), L = o1.length ? o1 : offs(n1, n2), n = o1.length ? n1 : n2;
+    return L.length ? `${L.join('·')} 휴장 · ${o1.length ? '다음 장은' : `${mdw(n1)} 다음 장은`} ${mdw(n)}${n.slice(0, 4) !== base.slice(0, 4) ? ' 오전 10시' : ''}` : '';
+  }
   function normalizeState(obj) {
     const s = newState();
     if (!obj || typeof obj !== 'object') return s;
@@ -73,7 +85,8 @@
     const d = DEFAULT_SETTINGS();
     const o = obj.settings || {};
     s.settings = {
-      kr: Object.assign(d.kr, o.kr || {}),
+      kr: Object.assign(d.kr, o.kr || {}, !o.taxV && o.kr && +o.kr.sellTax === 0.18 ? { sellTax: 0.2 } : null), /* 예전 기본 거래세(0.18%)는 2026년 세율 0.20%로 한 번만 바꿈(taxV). 직접 고친 값과 이미 기록한 매도는 그대로 */
+      taxV: 2026,
       us: Object.assign(d.us, o.us || {}),
       fxNow: o.fxNow || d.fxNow,
       todoBudget: Number.isFinite(+o.todoBudget) && +o.todoBudget > 0 ? Math.round(+o.todoBudget) : 0,
@@ -919,7 +932,7 @@
     paperStock, paperSettings, paperStats, tagPaper, isPre, watchGap, addPlan, removePlan, planPreview,
     qtyForAmount, lotPreview, compareVersions, setPrice, applyAutoPrice, applyLivePrice, cleanQuoteUrl, priceNote, addDividend, removeDividend, dividendTotals, DIV_TAX, priceAge, splitAdjust, addEvent, removeEvent, upcomingEvents, fillLink, linksFor, portfolio, allocSet, allocOf, noteKey, noteKeysOfStock,
     DEFAULT_SETTINGS, uid, todayStr, num, isBlank, daysBetween, fmtNum, fmtMoney, fmtPct, curOf, ratesOf,
-    newState, normalizeState, newStock, dayChange, lotSold, lotRem, lotFeePerShare, addLot, addStrat, updateLot, deleteLot,
+    isOpenDay, nextOpen, holidayNote, mdw, newState, normalizeState, newStock, dayChange, lotSold, lotRem, lotFeePerShare, addLot, addStrat, updateLot, deleteLot,
     mergeLots, unmergeLot, splitLot, stockSummary, lotView, computeSale, allocate, remainingAfter,
     recordSale, isClosed, lotStrats, lotMain, cfgVer, cfgVerKeep, sigLogAdd, sigLogReport, krTick, roundTick, SALE_REASONS, stratLedger, pnlReport, orderedList, layoutMove, layoutMoveBlock, layoutMoveGroupStep, layoutGroupSpan, layoutAddGroup, layoutRename, layoutRemoveGroup, avgCalc, qtyForTarget, breakEvenPrice, autoBuyFee,
   });

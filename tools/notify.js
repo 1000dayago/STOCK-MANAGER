@@ -29,6 +29,7 @@ function messageOf(plan, paper, opt) {
   if (plan.stale && plan.stale.length) L.push('', `⚠️ 보유 종목 ${plan.stale.length}개는 이날 시세가 없어 계산하지 못했습니다.`);
   const ck = opt.check, H = ck && ck.hold ? Object.values(ck.hold) : [];
   if (ck && ck.date) { if (ck.date < plan.date) L.push('', '⚠️ 자료 검산이 이날 것까지 되지 않았습니다.'); else if (H.length) L.push('', `🔎 자료 검산: ${H.length}종목은 자료 이상·거래정지로 매수 신호에서 뺐습니다(${esc(H.slice(0, 5).map((x) => x.n).join(', '))}${H.length > 5 ? ' 외' : ''}).`); else L.push('', `🔎 자료 검산: ${ck.n}종목 이상 없음`); }
+  const hol = SM.holidayNote(plan.date); if (hol) L.push('', '🗓 ' + esc(hol));
   L.push('', '체결은 다음 거래일 시가 기준입니다. 주문은 직접 확인 후 넣으세요.', `<a href="${APP_URL}">앱 열기</a>`);
   let t = L.join('\n'); if (t.length > 4000) t = t.slice(0, 3990) + '\n…';
   return t;

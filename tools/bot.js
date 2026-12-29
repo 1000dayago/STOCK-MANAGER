@@ -36,7 +36,7 @@ function newBot() { return { v: 1, plan: null, pos: {}, log: [], eq: [], halt: n
 function ctlOf(c) { const x = Object.assign({}, DEF, c || {}); x.strats = (Array.isArray(x.strats) ? x.strats : []).filter((s) => s && s.cfg && s.sid).slice(0, 2); return x; }
 
 // 실행 시각 확인: 평일 08:30~08:58(KST)만 주문(장전 동시호가 = 시가 체결, 백테스트와 같은 전제)
-function timeOk(t) { const k = kstNow(t); return k.dow >= 1 && k.dow <= 5 && k.hm >= 830 && k.hm <= 858; }
+function timeOk(t) { const k = kstNow(t); return SM.isOpenDay(k.date) && k.hm >= 830 && k.hm <= 858; }
 
 // 체결 반영: 장부에 있는 주문(odno)의 누적 체결 수량이 늘어난 만큼만 보유에 더하거나 뺌(여러 번 돌려도 같은 결과)
 function applyOrders(bot, rows) {

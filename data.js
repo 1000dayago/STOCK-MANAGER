@@ -67,10 +67,10 @@
 
   /* ---------- 오늘 종가 채우기: 저녁 수집 전이라도 시세 서버(Cloudflare Worker)의 /bars 로 장 마감 확정 일봉을 덧붙임(저장은 하지 않음) ---------- */
   D.barsBase = () => { try { return String((SM.app && SM.app.getState && SM.app.getState().settings.quoteUrl) || '').trim(); } catch (e) { return ''; } };
-  // 장 마감(15:40 한국시간)이 지난 가장 최근 평일
+  // 장 마감(15:40 한국시간)이 지난 가장 최근 거래일(주말·휴장일 제외)
   D.closedDay = (nowMs) => {
     const now = nowMs == null ? Date.now() : nowMs, H = 3600000; let day = Date.UTC(new Date(now + 9 * H).getUTCFullYear(), new Date(now + 9 * H).getUTCMonth(), new Date(now + 9 * H).getUTCDate());
-    for (let k = 0; k < 8; k++, day -= 24 * H) { const dow = new Date(day).getUTCDay(); if (dow === 0 || dow === 6) continue; if (day + (15 + 40 / 60) * H - 9 * H > now) continue; return new Date(day).toISOString().slice(0, 10); }
+    for (let k = 0; k < 14; k++, day -= 24 * H) { const dow = new Date(day).getUTCDay(); if (dow === 0 || dow === 6 || !SM.isOpenDay(new Date(day).toISOString().slice(0, 10))) continue; if (day + (15 + 40 / 60) * H - 9 * H > now) continue; return new Date(day).toISOString().slice(0, 10); }
     return '';
   };
   D.fetchBars = async (base, codes, opt) => {
@@ -236,7 +236,7 @@
   };
   D.expectedClose = (nowMs) => {
     const now = nowMs == null ? Date.now() : nowMs, H = 3600000; let day = Date.UTC(new Date(now + 9 * H).getUTCFullYear(), new Date(now + 9 * H).getUTCMonth(), new Date(now + 9 * H).getUTCDate());
-    for (let k = 0; k < 8; k++, day -= 24 * H) { const dow = new Date(day).getUTCDay(); if (dow === 0 || dow === 6) continue; if (day + 22.5 * H - 9 * H > now) continue; return new Date(day).toISOString().slice(0, 10); }
+    for (let k = 0; k < 14; k++, day -= 24 * H) { const dow = new Date(day).getUTCDay(); if (dow === 0 || dow === 6 || !SM.isOpenDay(new Date(day).toISOString().slice(0, 10))) continue; if (day + 22.5 * H - 9 * H > now) continue; return new Date(day).toISOString().slice(0, 10); }
     return '';
   };
   // 자동 수집이 늦어졌는지: 평일 밤 9시(한국시간) 수집이 22:30까지는 끝났어야 하는데 마지막 수집 시각(status.updatedAt)이 그보다 이전이면 지연.

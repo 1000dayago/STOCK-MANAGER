@@ -2376,3 +2376,7 @@ button.rkm { cursor: pointer; } button.rkm::after { content: ''; position: absol
 .rkm.top { width: 20px; height: 20px; padding: 0; border: 0; background: linear-gradient(140deg, #ffe9a3, #f5b93d 60%, #e09a1c); color: #4a2c00; font-weight: 800; font-size: 12px; box-shadow: 0 1px 3px rgba(190, 120, 0, .4); }
 .trow b .rkm { margin: 0 0 0 5px; }
 .hrow .hstr { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 12px; color: var(--muted); } .hrow .hstr > span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 0; }
+
+/* v1.241 휴장 안내 · 하락장 매수 표시 */
+.holi { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--tone-indigo) 10%, transparent); font-size: 13px; font-weight: 600; } .mhead .holi { margin: 6px 0 0; }
+button.deepc { position: relative; border: 0; cursor: pointer; font-family: inherit; } button.deepc::after { content: ''; position: absolute; inset: -10px -4px; }

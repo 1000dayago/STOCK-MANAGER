@@ -11,7 +11,7 @@
   const PA_MAX = 15, MIX_MAX = 5, EQ_MAX = 1000, FILL_MAX = 1500, VOL_CAP = 0.01, LIMIT_UP = 0.295;
   const n0 = (v, d) => { const x = Number(v); return Number.isFinite(x) ? x : d; };
   const clone = (o) => JSON.parse(JSON.stringify(o));
-  const ratesFor = (settings) => (SM.ratesOf ? SM.ratesOf(settings, 'KR') : { buyFee: 0.015, sellFee: 0.015, sellTax: 0.18 });
+  const ratesFor = (settings) => (SM.ratesOf ? SM.ratesOf(settings, 'KR') : { buyFee: 0.015, sellFee: 0.015, sellTax: 0.2 });
   const ymd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
   // 새 가상 계좌. o: {sid, name, cfg, start(첫 신호를 볼 날짜 = 보통 마지막 수집일), cash(시작 자금), per(종목당 한도), slots(자금 배분 칸 수, 0 = 안 씀), slip(%)}
