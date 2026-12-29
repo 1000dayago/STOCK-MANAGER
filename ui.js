@@ -522,7 +522,8 @@
     /* 일정 */
     const evs = (st.events || []).slice();
     if (!st.temp) T.info += section('events', '일정 <small class="muted">실적·배당·주총</small>', evs.length, `
-      ${evs.length ? `<ul class="evlist">${evs.map((e) => { const d = SM.daysBetween(todayStr(), e.date); return `<li class="${d < 0 ? 'past' : d <= 3 ? 'soon' : ''}"><span class="evd">${e.date}</span><span class="evk">${esc(e.kind)}</span><span class="grow">${esc(e.title)} <small class="muted">${d === 0 ? '오늘' : d > 0 ? d + '일 후' : -d + '일 지남'}</small></span><button class="ab danger" data-act="delEvent" data-id="${e.id}" title="삭제"><i>${ic('trash')}</i></button></li>`; }).join('')}</ul>` : '<p class="muted">등록된 일정이 없습니다.</p>'}
+      ${evs.length ? `<ul class="evlist">${evs.map((e) => { const d = SM.daysBetween(todayStr(), e.date); return `<li class="${d < 0 ? 'past' : d <= 3 ? 'soon' : ''}"><span class="evd">${e.date}</span><span class="evk">${esc(e.kind)}</span><span class="grow">${esc(e.title)} <small class="muted">${d === 0 ? '오늘' : d > 0 ? d + '일 후' : -d + '일 지남'}</small></span><button class="ab danger" data-act="delEvent" data-id="${e.id}" title="삭제"><i>${ic('trash')}</i></button></li>`; }).join('')}</ul>` : '<p class="muted">직접 등록한 일정이 없습니다.</p>'}
+      <div id="evAuto"></div>
       <div class="evform"><input type="date" id="evDate" class="inp" value="${todayStr()}"><select id="evKind" class="inp">${EVENT_KINDS.map((k) => `<option>${k}</option>`).join('')}</select><input id="evTitle" class="inp" placeholder="예: 3분기 실적 발표"><button class="btn primary sm" data-act="addEvent">추가</button></div>`);
 
     /* 종목 메모 */

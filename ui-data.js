@@ -25,31 +25,63 @@
     }).join('')}</div>`;
   }
 
+  /* 재무 표: 최근 기간부터. 반기보고서의 손익은 2분기 석 달 치라 ‘2분기’로 적음(누적만 있는 드문 경우는 ‘누적’ 표시) */
+  const REP = { 11011: [4, '연간'], 11014: [3, '3분기'], 11012: [2, '2분기'], 11013: [1, '1분기'] };
+  function finTable(fin) {
+    const ps = ((fin && fin.periods) || []).slice().sort((a, b) => b.year - a.year || (REP[b.report] || [0])[0] - (REP[a.report] || [0])[0]).slice(0, 8);
+    if (!ps.length) return '<p class="muted">수집된 재무 자료가 없습니다.</p>';
+    const pc = (a, b, n) => (a != null && b ? SM.fmtNum(a / b * 100, n) + '%' : '-'), neg = (v) => (v < 0 ? ' class="fall"' : '');
+    const row = (p) => { const R = REP[p.report] || [0, p.label], cum = (R[0] === 2 || R[0] === 3) && p.revenue && p.revenue === p.revenueAdd;
+      return `<tr${R[0] === 4 ? ' class="yr"' : ''}><td>${String(p.year).slice(2)}년 ${esc(R[1])}${cum ? ' <small class="muted">누적</small>' : ''}${p.fs === '별도' ? '*' : ''}</td><td>${eok(p.revenue)}</td><td${neg(p.op)}>${eok(p.op)}</td><td${neg(p.op)}>${pc(p.op, p.revenue, 1)}</td><td${neg(p.net)}>${eok(p.net)}</td><td>${pc(p.liab, p.equity, 0)}</td></tr>`; };
+    return `<div class="tablewrap"><table class="mini fintab"><thead><tr><th>기간</th><th>매출</th><th>영업익</th><th>이익률</th><th>순이익</th><th>부채율</th></tr></thead><tbody>${ps.map(row).join('')}</tbody></table></div><p class="hint">단위 억원 · DART 공시 기준. 분기는 그 석 달 치, 연간은 한 해 전체입니다. 이익률은 영업이익 ÷ 매출, 부채율은 부채 ÷ 자본입니다.${ps.some((p) => p.fs === '별도') ? ' * 자회사를 뺀 별도 기준' : ''}</p>`;
+  }
+  const outLink = (url, t) => `<div class="btns">${A.linkA(url, esc(t) + ic('ext'), { cls: 'btn sm' })}</div>`;
+  const dartUrl = (st) => 'https://dart.fss.or.kr/dsab007/main.do?textCrpNm=' + encodeURIComponent(st.name), newsUrl = (st) => `https://m.stock.naver.com/domestic/stock/${st.code}/news`;
+  const tabBar = (tabs) => `<div class="seg2 autotabs">${tabs.map(([k, l]) => `<button class="${ui.autoTab === k ? 'on' : ''}" data-act="autoTab" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const TABS = [['dart', '공시'], ['news', '뉴스'], ['fin', '재무'], ['px', '시세·수급']];
+  /* 넓은 종목: 시세·수급·재무는 받아 둔 것을 보여 주고, 공시·뉴스는 바깥 화면으로 연결 */
+  function uniContent(st, d) {
+    const u = d.uni, t = ui.autoTab;
+    const body = t === 'fin' ? finTable(d.fin)
+      : t === 'px' ? `<p>시세 <b>${esc(u.last || '-')}</b>까지 · 수급 <b>${esc(u.flow || '-')}</b>까지 받았습니다.</p>`
+        : `<p class="muted">이 종목은 시세·수급·재무만 자동으로 받습니다. 관심에 넣고 수집 대상에 올리면 ${t === 'news' ? '뉴스' : '공시'}도 여기에 나옵니다.</p>${t === 'news' ? outLink(newsUrl(st), '네이버에서 뉴스 보기') : outLink(dartUrl(st), 'DART에서 공시 찾기')}`;
+    return `${tabBar(TABS)}${body}<div class="row between wrap"><small class="muted">넓은 종목 수집 ${esc(when(d.uniAt))}</small></div>`;
+  }
+
+  /* 일정 칸: 이미 받은 공시에서 배당·주주총회·실적 관련만 골라 보여 줌(날짜는 공시가 올라온 날) */
+  const EV_RE = [['배당', /배당/], ['주총', /주주총회/], ['실적', /잠정\)?실적|실적공시예고|기업설명회/]];
+  D.eventNotices = (items) => { const seen = new Set(); return (items || []).map((x) => { const k = EV_RE.find((q) => q[1].test(x.title)); return k ? { kind: k[0], date: x.date, title: x.title, url: x.url } : null; }).filter((x) => { if (!x) return false; const key = x.date + x.kind; if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 8); };
+  function fillNotices(d) {
+    const el = document.getElementById('evAuto'); if (!el) return;
+    const L = D.eventNotices(d.dart && d.dart.items);
+    el.innerHTML = L.length ? `<h4 class="evh">관련 공시 <small class="muted">날짜는 공시가 올라온 날</small></h4><ul class="alist">${L.map((x) => `<li><span class="ad">${esc(x.date.slice(5))}</span><span class="evk">${x.kind}</span><span class="grow">${A.linkA(x.url, esc(x.title) + ic('ext'), { title: x.title })}</span></li>`).join('')}</ul>` : '';
+    const c = el.closest('details').querySelector('summary .count'); if (c) c.textContent = Number(c.dataset.own || (c.dataset.own = c.textContent)) + L.length;
+  }
+
   function content(st, d) {
     const code = st.code;
     const btns = `<div class="btns"><button class="btn sm" data-act="goSettings" data-tab="auto">${ic('sliders')}설정 열기</button><button class="btn sm ghost" data-act="autoRefresh">${ic('download')}다시 확인</button></div>`;
+    if (d.uni) return uniContent(st, d);
     if (!d.watch.length) return `<div class="empty-note"><p>아직 자동 수집이 설정되지 않았습니다. 설정 화면의 <b>자동 수집</b>에서 키를 등록하고 수집 대상을 올리면, 이곳에 최근 공시·뉴스·재무가 표시됩니다.</p>${btns}</div>`;
     if (!d.watch.some((w) => w.code === code)) return `<div class="empty-note"><p><b>${esc(st.name)}</b>은(는) 자동 수집 대상에 없습니다. 설정 › 자동 수집에서 대상 목록에 추가하세요.</p>${btns}</div>`;
     if (!d.status) return `<div class="empty-note"><p><b>${esc(st.name)}</b>은(는) 수집 대상으로 등록되어 있지만 아직 수집 기록이 없습니다. 저장소 Actions 탭에서 <b>자료 수집</b>을 한 번 실행해 보세요.</p>${btns}</div>`;
     const sst = d.status.stocks && d.status.stocks[code];
     if (!sst) return `<div class="empty-note"><p><b>${esc(st.name)}</b>은(는) 대상 목록에 올라 있지만 다음 수집 때부터 자료가 생깁니다. Actions 탭에서 바로 실행할 수도 있습니다.</p>${btns}</div>`;
-    const tabs = [['dart', '공시'], ['news', '뉴스'], ['fin', '재무'], ['px', '시세·수급']];
     let body = '';
     if (ui.autoTab === 'dart') {
       const items = (d.dart && d.dart.items) || [];
       body = items.length ? `<ul class="alist">${items.slice(0, 12).map((x) => `<li><span class="ad">${esc(x.date.slice(5))}</span>${A.linkA(x.url, esc(x.title) + ic('ext'), { title: x.title })}</li>`).join('')}</ul>` : '<p class="muted">수집된 공시가 없습니다.</p>';
     } else if (ui.autoTab === 'news') {
       const items = (d.news && d.news.items) || [];
-      body = items.length ? `<ul class="alist">${items.slice(0, 12).map((x) => `<li><span class="ad">${esc((x.date || '').slice(5, 10))}</span><span class="grow">${A.linkA(x.url, esc(x.title) + ic('ext'), { title: x.title })} <small class="muted">${esc(domain(x.url))}</small></span></li>`).join('')}</ul><p class="hint">제목과 링크만 보여줍니다. 내용은 원문에서 확인하세요.</p>` : '<p class="muted">수집된 뉴스가 없습니다.</p>';
+      body = items.length ? `<ul class="alist">${items.slice(0, 12).map((x) => `<li><span class="ad">${esc((x.date || '').slice(5, 10))}</span><span class="grow">${A.linkA(x.url, esc(x.title) + ic('ext'), { title: x.title })} <small class="muted">${esc(x.press || domain(x.url))}</small></span></li>`).join('')}</ul><p class="hint">제목과 링크만 보여줍니다. 내용은 원문에서 확인하세요.</p>` : '<p class="muted">수집된 뉴스가 없습니다.</p>';
     } else if (ui.autoTab === 'fin') {
-      const ps = (d.fin && d.fin.periods) || [];
-      body = ps.length ? `<div class="tablewrap"><table class="mini"><thead><tr><th>기간</th><th>매출(억)</th><th>영업이익(억)</th><th>영업이익률</th><th>순이익(억)</th><th>부채비율</th></tr></thead><tbody>${ps.slice(0, 8).map((p) => `<tr><td>${esc(p.label)} <small class="muted">${esc(p.fs || '')}</small></td><td>${eok(p.revenue)}</td><td>${eok(p.op)}</td><td>${p.revenue && p.op != null ? SM.fmtNum(p.op / p.revenue * 100, 1) + '%' : '-'}</td><td>${eok(p.net)}</td><td>${p.equity && p.liab != null ? SM.fmtNum(p.liab / p.equity * 100, 0) + '%' : '-'}</td></tr>`).join('')}</tbody></table></div><p class="hint">DART 공시 기준 요약입니다. 분기·반기 수치는 보고서에 따라 누적일 수 있어 기간 간 단순 비교는 조심하세요.</p>` : '<p class="muted">수집된 재무 자료가 없습니다.</p>';
+      body = finTable(d.fin);
     } else {
       const px = sst.prices;
       const fl = sst.flow, pxOk = px && px.ok, flOk = fl && fl.ok;
-      body = pxOk || flOk ? `${pxOk ? `<p>일봉 <b>${px.count}일</b> 수집됨 · ${px.from ? esc(px.from) + ' ~ ' : '마지막 '}<b>${esc(px.last)}</b>${px.source === 'naver' ? ` <small class="muted">(네이버, 설정 ${esc(px.range || (px.years || '-') + '년')})</small>` : ''}</p>` : ''}${flOk ? `<p>외국인·기관·개인 순매수 <b>${fl.count}일</b> · ${fl.from ? esc(fl.from) + ' ~ ' : '마지막 '}<b>${esc(fl.last)}</b> <small class="muted">(단위: 주${fl.range ? ', 설정 ' + esc(fl.range) : ''})</small></p>` : ''}<div class="btns"><button class="btn sm primary" data-act="autoToBt" data-code="${esc(code)}">${ic('lab')}시뮬레이션으로 불러오기</button></div>${pxOk ? `<p class="hint">${px.source === 'naver' ? '네이버 모바일 증권(비공식 주소)에서 받은 일봉입니다. 수정주가인지는 확인되지 않았으니 액면분할·배당이 있었다면 가격이 어긋날 수 있습니다. 장이 끝나기 전의 당일 값은 받지 않습니다.' : '공공데이터포털 시세이며 <b>수정주가가 아닙니다</b>(액면분할·배당 미반영). 당일 시세는 늦게 반영될 수 있어 다음 수집 때 이어받습니다.'}</p>` : ''}${flOk ? '<p class="hint">수급은 네이버 모바일 증권에서 설정한 기간만큼 받고, 이후에는 마지막 날짜 근처부터 이어 붙입니다(수집을 쉬어도 비지 않습니다). 비공식 주소라 형식이 바뀌면 실패할 수 있습니다.</p>' : ''}` : '<p class="muted">수집된 시세·수급이 없습니다.</p>';
+      body = pxOk || flOk ? `${pxOk ? `<p>일봉 <b>${px.count}일</b> 수집됨 · ${px.from ? esc(px.from) + ' ~ ' : '마지막 '}<b>${esc(px.last)}</b>${px.source === 'naver' ? ` <small class="muted">(네이버, 설정 ${esc(px.range || (px.years || '-') + '년')})</small>` : ''}</p>` : ''}${flOk ? `<p>외국인·기관·개인 순매수 <b>${fl.count}일</b> · ${fl.from ? esc(fl.from) + ' ~ ' : '마지막 '}<b>${esc(fl.last)}</b> <small class="muted">(단위: 주${fl.range ? ', 설정 ' + esc(fl.range) : ''})</small></p>` : ''}<div class="btns"><button class="btn sm primary" data-act="autoToBt" data-code="${esc(code)}">${ic('lab')}시뮬레이션으로 불러오기</button></div>${pxOk ? `<p class="hint">${px.source === 'naver' ? '네이버 모바일 증권(비공식 주소)에서 받은 일봉입니다. 한국거래소 정규장 종가라, 저녁까지 거래된 가격을 보여 주는 네이버 첫 화면과 다를 수 있습니다. 장이 끝나기 전의 당일 값은 받지 않습니다.' : '공공데이터포털 시세이며 <b>수정주가가 아닙니다</b>(액면분할·배당 미반영). 당일 시세는 늦게 반영될 수 있어 다음 수집 때 이어받습니다.'}</p>` : ''}${flOk ? '<p class="hint">수급은 네이버 모바일 증권에서 설정한 기간만큼 받고, 이후에는 마지막 날짜 근처부터 이어 붙입니다(수집을 쉬어도 비지 않습니다). 비공식 주소라 형식이 바뀌면 실패할 수 있습니다.</p>' : ''}` : '<p class="muted">수집된 시세·수급이 없습니다.</p>';
     }
-    return `<div class="seg2 autotabs">${tabs.map(([k, l]) => `<button class="${ui.autoTab === k ? 'on' : ''}" data-act="autoTab" data-v="${k}">${l}</button>`).join('')}</div>${body}${statusLine(sst)}
+    return `${tabBar(TABS)}${body}${statusLine(sst)}
       <div class="row between wrap"><small class="muted">마지막 수집 ${esc(when(d.status.updatedAt))}</small><button class="btn sm ghost" data-act="autoRefresh">${ic('download')}새로고침</button></div>`;
   }
 
@@ -66,7 +98,7 @@
     const d = await D.all(stc.code, force);
     const cur = document.getElementById('autoBody');
     if (!cur || cur.dataset.code !== st.code) return; // 그 사이에 화면이 바뀜
-    cur.innerHTML = content(stc, d);
+    cur.innerHTML = content(stc, d); fillNotices(d);
   }
 
   /* ---------- 수집 대상 자동 반영(암호): 앱에만 있는 종목을 Worker 를 거쳐 저장소 수집 목록에 더함(추가만) ---------- */
@@ -368,7 +400,7 @@
           <li><b>키 3개 발급</b> (모두 무료, 개인용 신청)
             <ul><li><a href="https://www.data.go.kr" target="_blank" rel="noopener noreferrer">공공데이터포털${ic('ext')}</a> 가입 → <b>“금융위원회_주식시세정보”</b> 검색 → 활용신청 → 마이페이지의 <b>일반 인증키</b> 복사 (승인까지 시간이 걸릴 수 있습니다) — <b>건너뛰어도 됩니다.</b> 키가 없으면 일봉 시세는 네이버에서 받아 옵니다</li>
             <li><a href="https://opendart.fss.or.kr" target="_blank" rel="noopener noreferrer">DART 오픈API${ic('ext')}</a> 가입 → 인증키 신청 → 키 복사</li>
-            <li><a href="https://developers.naver.com" target="_blank" rel="noopener noreferrer">네이버 개발자센터${ic('ext')}</a> → Application → 애플리케이션 등록 → 사용 API <b>검색</b> 선택 → <b>Client ID / Client Secret</b> 복사</li></ul></li>
+            <li><a href="https://developers.naver.com" target="_blank" rel="noopener noreferrer">네이버 개발자센터${ic('ext')}</a> → Application → 애플리케이션 등록 → 사용 API <b>검색</b> 선택 → <b>Client ID / Client Secret</b> 복사 — <b>건너뛰어도 됩니다.</b> 키가 없으면 네이버 증권의 종목 뉴스를 받아 옵니다</li></ul></li>
           <li>${link(repo && repo.secrets, 'GitHub 저장소 Settings › Secrets and variables › Actions')}에서 <b>New repository secret</b>으로 아래 4개를 등록합니다. 이름은 정확히 같아야 합니다.
             <div class="tablewrap"><table class="mini"><thead><tr><th>이름(Name)</th><th>넣을 값</th></tr></thead><tbody><tr><td><code>DATA_GO_KR_KEY</code></td><td>공공데이터포털 일반 인증키</td></tr><tr><td><code>DART_API_KEY</code></td><td>DART 인증키</td></tr><tr><td><code>NAVER_CLIENT_ID</code></td><td>네이버 Client ID</td></tr><tr><td><code>NAVER_CLIENT_SECRET</code></td><td>네이버 Client Secret</td></tr></tbody></table></div>
             <small class="muted">키는 채팅이나 코드에 붙여 넣지 마세요. 일부만 등록해도 되며, 없는 항목은 건너뜁니다.</small></li>
@@ -396,7 +428,7 @@
     if (!st) { el.innerHTML = `<span class="as skip">${ic('info')}아직 수집 기록이 없습니다.</span> <small class="muted">대상 종목 ${wl.length}개 등록됨. 위 설정 방법을 따라 한 번 실행해 보세요.</small>`; return; }
     const k = st.keys || {};
     const bad = Object.values(st.stocks || {}).flatMap((s) => Object.entries(s).filter(([, v]) => v && v.ok === false).map(([kind, v]) => `${KIND[kind] || kind}: ${v.error}`));
-    el.innerHTML = `<div><span class="as ok">${ic('check')}마지막 수집 ${esc(when(st.updatedAt))}</span> <small class="muted">· 종목 ${Object.keys(st.stocks || {}).length}개 · 키: 시세 ${k.prices ? '있음' : '없음'} / DART ${k.dart ? '있음' : '없음'} / 뉴스 ${k.news ? '있음' : '없음'}</small></div>
+    el.innerHTML = `<div><span class="as ok">${ic('check')}마지막 수집 ${esc(when(st.updatedAt))}</span> <small class="muted">· 종목 ${Object.keys(st.stocks || {}).length}개 · 키: 시세 ${k.prices ? '있음' : '없음'} / DART ${k.dart ? '있음' : '없음'} / 뉴스 ${k.news ? '있음' : '키 없이 받는 중'}</small></div>
       ${bad.length ? `<div class="autostat">${[...new Set(bad)].slice(0, 6).map((b) => `<span class="as bad">${ic('alert')}${esc(b.slice(0, 160))}</span>`).join('')}</div>` : ''}
       ${(st.skipped || []).length ? `<small class="muted">제외된 항목: ${esc(st.skipped.join(', '))}</small>` : ''}`;
   }

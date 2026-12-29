@@ -136,7 +136,11 @@
   D.all = async (c, force) => {
     const watch = await D.watchlist(force);
     const out = { watch, status: null, news: null, dart: null, fin: null };
-    if (!watch.some((w) => w.code === c)) return out;
+    if (!watch.some((w) => w.code === c)) { // 넓은 종목(시세·수급·재무만 받음)
+      const us = await D.uniStatus(force).catch(() => null), u = us && us.stocks && us.stocks[c];
+      if (u) { out.uni = u; out.uniAt = us.updatedAt; out.fin = u.fin ? await D.uniFin(c, force).catch(() => null) : null; }
+      return out;
+    }
     out.status = await D.status(force);
     const sst = out.status && out.status.stocks && out.status.stocks[c];
     if (!sst) return out;

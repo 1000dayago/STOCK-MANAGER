@@ -243,6 +243,21 @@ async function fetchNews(name, id, secret, fetchFn) {
     return { title: cleanText(it.title), url: it.originallink || it.link, naver: it.link, desc: cleanText(it.description), date: Number.isFinite(t) ? new Date(t).toISOString() : '' };
   }).filter((x) => x.title && /^https?:\/\//.test(x.url || ''));
 }
+/* 키 없이 받는 종목 뉴스(네이버 증권 종목 뉴스). 검색 API 키가 없을 때 씁니다.
+   제목이나 본문 앞부분에 종목 이름이 있는 기사만 남기고, 그런 기사가 하나도 없으면 받은 것을 그대로 둡니다. 날짜는 한국시간. */
+const NEWS_STOCK = 'https://m.stock.naver.com/api/news/stock';
+async function fetchStockNews(code, name, fetchFn) {
+  const { status, text } = await getText(fetchFn, `${NEWS_STOCK}/${code}?pageSize=20&page=1`);
+  let j;
+  try { j = JSON.parse(text); } catch (e) { throw new Error('뉴스 응답이 JSON이 아닙니다 (HTTP ' + status + ')'); }
+  if (!Array.isArray(j)) throw new Error('뉴스 응답 형식이 다릅니다 (HTTP ' + status + ')');
+  const all = j.map((g) => (g && g.items && g.items[0]) || null).filter((x) => x && x.officeId && x.articleId).map((x) => {
+    const d = String(x.datetime || ''), title = cleanText(x.titleFull || x.title), body = cleanText(x.body), key = String(name).replace(/\s+/g, '');
+    return { title, url: `https://n.news.naver.com/mnews/article/${x.officeId}/${x.articleId}`, press: cleanText(x.officeName), date: /^\d{12}/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}T${d.slice(8, 10)}:${d.slice(10, 12)}:00+09:00` : '', own: (title + body).replace(/\s+/g, '').includes(key) };
+  }).filter((x) => x.title && x.date);
+  const own = all.filter((x) => x.own);
+  return (own.length ? own : all).map(({ own: _, ...x }) => x);
+}
 function mergeList(oldList, newList, keyFn, sortFn, cap) {
   const map = new Map();
   for (const x of oldList || []) map.set(keyFn(x), x);
@@ -420,6 +435,9 @@ function parseFinancials(list) {
   }
   return out;
 }
+// 최근 기간부터: 사업보고서(연간) → 3분기 → 반기(2분기) → 1분기. 보고서 번호(11011·11014·11012·11013)는 시간 순서가 아닙니다
+const REP_ORDER = { 11011: 4, 11014: 3, 11012: 2, 11013: 1 };
+const sortPeriods = (list) => list.sort((a, b) => b.year - a.year || REP_ORDER[b.report] - REP_ORDER[a.report]);
 async function fetchFinancials(corpCode, years, key, fetchFn) {
   const periods = [];
   for (const y of years) {
@@ -431,7 +449,7 @@ async function fetchFinancials(corpCode, years, key, fetchFn) {
       await sleep(250);
     }
   }
-  return periods.sort((a, b) => (a.year !== b.year ? b.year - a.year : b.report.localeCompare(a.report)));
+  return sortPeriods(periods);
 }
 
 /* ---------- 실행 ---------- */
@@ -564,10 +582,11 @@ async function run(opt = {}) {
       return { range: label, from: m.rows[0].d, last: m.rows[m.rows.length - 1].d, count: m.rows.length, msg: `(${label}, ${m.rows.length}일, ${m.rows[0].d} ~ ${m.rows[m.rows.length - 1].d}${pl.skip ? ', 이미 수집됨' : ''})` };
     });
     // 뉴스
-    await step(s.code, 'news', !!(keys.newsId && keys.newsSecret), '네이버 키(NAVER_CLIENT_ID/SECRET) 없음', async () => {
+    const newsKey = !!(keys.newsId && keys.newsSecret); // 검색 API 키가 없으면 키 없이 받는 종목 뉴스(COLLECT_NEWS_NAVER=0 이면 끔)
+    await step(s.code, 'news', newsKey || env.COLLECT_NEWS_NAVER !== '0', '뉴스 수집을 껐습니다(COLLECT_NEWS_NAVER=0)', async () => {
       const f = path.join(dir, 'news', `${s.code}.json`);
       const old = readJSON(f, { items: [] });
-      const items = mergeList(old.items, await fetchNews(s.name, keys.newsId, keys.newsSecret, fetchFn), (x) => x.url, (a, b) => (a.date < b.date ? 1 : -1), 60);
+      const items = mergeList(old.items, newsKey ? await fetchNews(s.name, keys.newsId, keys.newsSecret, fetchFn) : await fetchStockNews(s.code, s.name, fetchFn), (x) => x.url, (a, b) => Date.parse(b.date) - Date.parse(a.date), newsKey ? 60 : 30);
       if (writeJSON(f, { updatedAt: new Date().toISOString(), query: s.name, items })) changed++;
       return { count: items.length, msg: `(${items.length}건)` };
     });
@@ -637,4 +656,4 @@ async function run(opt = {}) {
 if (require.main === module) {
   run().then((r) => { if (r.attempts > 0 && r.failures === r.attempts) process.exitCode = 2; }).catch((e) => { console.error('수집 중 예기치 않은 오류:', e.message); process.exitCode = 1; });
 }
-module.exports = { fetchDailyPrices, chkRows, NXT_FROM, loadCorpMap, fetchFilings, fnv, recentPart, buildRecent, RECENT_N, classifyEvent, buildEvents, fetchEventList, buildQuarters, filingDates, parseFilingName, parseFinancials, run, isYmd, fetchNaverPrices, clampYears, fetchFlow, mergeFlowRows, parseFlowCsv, fetchPrices, mergePrices, parseCsvRows, fetchNews, cleanText, unzipFirst, parseCorpXml, fetchDisclosures, fetchFinancials, parseFinancials, readWatchlist, encKey, makeMask, mergeList, apiErrorFromText };
+module.exports = { fetchStockNews, sortPeriods, fetchDailyPrices, chkRows, NXT_FROM, loadCorpMap, fetchFilings, fnv, recentPart, buildRecent, RECENT_N, classifyEvent, buildEvents, fetchEventList, buildQuarters, filingDates, parseFilingName, parseFinancials, run, isYmd, fetchNaverPrices, clampYears, fetchFlow, mergeFlowRows, parseFlowCsv, fetchPrices, mergePrices, parseCsvRows, fetchNews, cleanText, unzipFirst, parseCorpXml, fetchDisclosures, fetchFinancials, parseFinancials, readWatchlist, encKey, makeMask, mergeList, apiErrorFromText };

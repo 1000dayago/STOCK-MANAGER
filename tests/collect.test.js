@@ -73,6 +73,7 @@ function mockFetch(state) {
       const fd = state.flowDays || ['20260107', '20260106', '20260105'];
       return resp(JSON.stringify(fd.map((d, i) => ({ itemCode: '015760', bizdate: d, foreignerPureBuyQuant: i === 0 ? '-970,498' : '+1,000', organPureBuyQuant: '+477,979', individualPureBuyQuant: '+496,820', closePrice: '29,750' }))));
     }
+    if (url.includes('m.stock.naver.com/api/news/stock/')) return state.newsFail ? resp('<html>점검중</html>') : resp(JSON.stringify(state.news || []));
     if (url.includes('corpCode.xml')) return resp(makeZip('CORPCODE.xml', CORP_XML));
     if (url.includes('/list.json') && url.includes('pblntf_ty=A') && state.filings) {
       state.filingCalls = (state.filingCalls || 0) + 1;
@@ -121,6 +122,17 @@ const KEYS = { DATA_GO_KR_KEY: 'pub+key/with=chars', DART_API_KEY: 'dartSecret12
     assert.equal(C.encKey('a+b/c='), 'a%2Bb%2Fc%3D'); assert.equal(C.encKey('a%2Bb'), 'a%2Bb');
     const m = C.makeMask(['sec ret', 'abc']);
     assert.equal(m('url?k=sec%20ret&x=abc'), 'url?k=***&x=***');
+  });
+  await t('키 없는 종목 뉴스: 종목 이름이 있는 기사만, 언론사·한국시간 날짜, 하나도 없으면 그대로, 형식이 다르면 오류', async () => {
+    const it = (n, title, body) => ({ total: 1, items: [{ officeId: '015', articleId: n, officeName: '한국경제', datetime: '202612290805', titleFull: title, body }] });
+    const L = await C.fetchStockNews('062040', '산일 전기', mockFetch({ news: [it('1', '&quot;산일전기&quot; 수주'), it('2', '코스피 마감', '미국 증시'), it('3', '변압기 강세', '산일전기 등이 올랐다')] }));
+    assert.deepEqual(L.map((x) => x.url.split('/').pop()), ['1', '3']); assert.deepEqual(L[0], { title: '"산일전기" 수주', url: 'https://n.news.naver.com/mnews/article/015/1', press: '한국경제', date: '2026-12-29T08:05:00+09:00' });
+    assert.equal((await C.fetchStockNews('062040', '산일전기', mockFetch({ news: [it('2', '코스피 마감', '')] }))).length, 1);
+    await assert.rejects(C.fetchStockNews('062040', '산일전기', mockFetch({ newsFail: true })));
+  });
+  await t('재무 기간 순서: 연간 → 3분기 → 반기 → 1분기, 최근 해부터', () => {
+    const L = C.sortPeriods([['2025', '11013'], ['2026', '11013'], ['2026', '11012'], ['2025', '11011'], ['2026', '11014']].map(([y, r]) => ({ year: +y, report: r })));
+    assert.equal(L.map((p) => p.year % 100 + ':' + p.report).join(), '26:11014,26:11012,26:11013,25:11011,25:11013');
   });
   await t('뉴스 정리(태그·엔티티), 시세 병합(덮어쓰기·정렬)', () => {
     assert.equal(C.cleanText('<b>한국전력</b> &quot;A&quot; &amp; B&nbsp;C'), '한국전력 "A" & B C');
@@ -181,7 +193,7 @@ const KEYS = { DATA_GO_KR_KEY: 'pub+key/with=chars', DART_API_KEY: 'dartSecret12
   await t('키가 없으면 건너뜀, 일부 실패해도 계속, 오류 메시지에 키 미노출', async () => {
     const dir = tmp();
     fs.writeFileSync(path.join(dir, 'watchlist.json'), JSON.stringify([{ code: '015760', name: '한국전력' }]));
-    let r = await C.run({ env: { COLLECT_FLOW: '0', COLLECT_PRICE_NAVER: '0', COLLECT_INDEX: '0' }, dataDir: dir, fetch: async () => { throw new Error('호출되면 안 됨'); }, log: () => {} });
+    let r = await C.run({ env: { COLLECT_FLOW: '0', COLLECT_PRICE_NAVER: '0', COLLECT_INDEX: '0', COLLECT_NEWS_NAVER: '0' }, dataDir: dir, fetch: async () => { throw new Error('호출되면 안 됨'); }, log: () => {} });
     assert.equal(r.attempts, 0); assert(r.status.stocks['015760'].prices.skipped);
     const failing = async (url) => { if (url.includes('apis.data.go.kr')) throw new Error('boom ' + url); return mockFetch({})(url, { headers: { 'X-Naver-Client-Id': 'nid' } }); };
     r = await C.run({ env: KEYS, dataDir: dir, fetch: failing, today: new Date('2026-11-27T00:00:00Z'), log: () => {} });
@@ -346,11 +358,11 @@ const KEYS = { DATA_GO_KR_KEY: 'pub+key/with=chars', DART_API_KEY: 'dartSecret12
     // 같은 설정으로 다시 실행하면 요청 없음
     const st2 = { flowAll: all, pxDays: st.pxDays }; const f2 = mockFetch(st2);
     const r2 = await C.run({ env: {}, dataDir: dir, fetch: f2, today: new Date('2026-11-28T19:00:00Z'), log: () => {}, pageDelayMs: 0 });
-    assert.equal(r2.failures, 0); assert(!f2.calls.some((u) => (u.includes('m.stock.naver.com') && !u.includes('/api/index/'))), '이미 있는 구간을 다시 받음'); assert(/이미 수집됨/.test(r2.status.stocks['003490'].flow.msg));
+    assert.equal(r2.failures, 0); assert(!f2.calls.some((u) => (u.includes('m.stock.naver.com') && !u.includes('/api/index/') && !u.includes('/api/news/'))), '이미 있는 구간을 다시 받음'); assert(/이미 수집됨/.test(r2.status.stocks['003490'].flow.msg));
     // 잘못된 날짜(시작 > 종료): 시세·수급 모두 건너뛰고 이유 기록, 요청 없음
     const dir2 = tmp(); fs.writeFileSync(path.join(dir2, 'watchlist.json'), JSON.stringify({ from: '2025-10-01', to: '2025-03-01', stocks: [{ code: '003490', name: 'x' }] }));
     const f3 = mockFetch({}); const r3 = await C.run({ env: {}, dataDir: dir2, fetch: f3, today: new Date('2026-11-27T19:00:00Z'), log: () => {}, pageDelayMs: 0 });
-    assert(/시작일이 종료일보다 늦습니다/.test(r3.status.stocks['003490'].flow.skipped)); assert(!f3.calls.some((u) => (u.includes('m.stock.naver.com') && !u.includes('/api/index/'))));
+    assert(/시작일이 종료일보다 늦습니다/.test(r3.status.stocks['003490'].flow.skipped)); assert(!f3.calls.some((u) => (u.includes('m.stock.naver.com') && !u.includes('/api/index/') && !u.includes('/api/news/'))));
     // 날짜 형식 검증
     assert.equal(C.isYmd('2025-03-03'), true); assert.equal(C.isYmd('2025-3-3'), false); assert.equal(C.isYmd('abc'), false);
     const dir4 = tmp(); fs.writeFileSync(path.join(dir4, 'watchlist.json'), JSON.stringify({ from: '잘못', stocks: [{ code: '003490', name: 'x', to: '2025-13-45' }] }));
