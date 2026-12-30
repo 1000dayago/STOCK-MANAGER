@@ -801,7 +801,7 @@
           let f = fit.get(lk(p));
           if (f === undefined) {
             f = 0; const i = p.ix.get(d), pc = i > 0 ? p.data.c[i - 1] : p.price, amt = ((eq.length ? eq[eq.length - 1].v : 0) + capital) / slots, tq = lotQ.get(lk(p)), unit = p.cost / p.qty, want = Math.floor(amt / pc), q = Math.min(want, Math.floor(cash / unit));
-            if (cur || held.size >= slots) rejected.slots++; else if (want < 1) rejected.per++; else if (q < 1 || (q < want && q * pc < amt / 2)) rejected.cash++; else f = q / tq;
+            if (cur || held.size >= slots || (opt.cap && opt.cap.src.has(p.src) && new Set(open.filter((x) => opt.cap.src.has(x.src)).map((x) => x.code)).size >= opt.cap.n)) rejected.slots++; /* cap: 정한 전략들이 합쳐 쓸 수 있는 칸(균형형) */ else if (want < 1) rejected.per++; else if (q < 1 || (q < want && q * pc < amt / 2)) rejected.cash++; else f = q / tq;
             fit.set(lk(p), f); if (!f) rejected.count++;
           }
           if (!f) continue; p.qty *= f; p.cost *= f; if (p.pnlRealized != null) p.pnlRealized *= f;

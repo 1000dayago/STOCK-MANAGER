@@ -16,13 +16,25 @@
 
   // 새 가상 계좌. o: {sid, name, cfg, start(첫 신호를 볼 날짜 = 보통 마지막 수집일), cash(시작 자금), per(종목당 한도), slots(자금 배분 칸 수, 0 = 안 씀), slip(%)}
   const slotsOf = (a) => { const n = Math.round(n0(a && a.slots, 0)); return n > 0 ? Math.min(50, Math.max(3, n)) : 0; };
+  /* 균형형(v1.252): 섞은 계좌의 손실을 줄이는 두 규칙. ① 시장 조건이 있는 전략(상승장 전략)은 코스피·코스닥이 둘 다 120일선 위일 때만 새로 삼 ② 시장 조건 없이도 사는 전략(하락 매수)은 합쳐서 전체 칸의 30%까지만.
+     ①은 전략 설정에 조건을 덧붙여 고정하므로 신호·쉬는 이유·백테스트가 따로 손댈 것 없이 같음. 원래 설정 버전은 src에 남김 */
+  const BAL_MA = 120, BAL_CAP = 0.3, sidesOf = (c) => [c && c.entries, ...((c && c.rules) || [])].filter(Boolean);
+  const hasMkt = (x) => { const e = SM.exprOf(x); return e.op !== 'OR' && e.items.some((c) => c.type === 'mkt' && c.dir === 'above'); };
+  const balGated = (cfg) => { const s = sidesOf(cfg); return s.length > 0 && s.every(hasMkt); };
+  function balGate(cfg) {
+    const c = clone(cfg);
+    for (const x of sidesOf(c)) { const e = clone(SM.exprOf(x)); for (const idx of ['KOSPI', 'KOSDAQ']) if (!e.items.some((q) => q.type === 'mkt' && q.idx === idx && q.ma === 'sma' && q.n === BAL_MA && q.dir === 'above')) e.items.push({ type: 'mkt', idx, ma: 'sma', n: BAL_MA, dir: 'above' }); x.expr = e; x.conds = SM.exprLeaves(e); }
+    return c;
+  }
+  const balCap = (slots) => Math.max(1, Math.round(slots * BAL_CAP)), balSids = (a) => new Set(a && a.bal && a.mix ? a.mix.filter((m) => !m.flt).map((m) => m.sid) : []);
   function paNew(o) {
     const slots = slotsOf(o), cash = n0(o.cash, 10000000);
     const strip = (c) => { c = clone(c || {}); delete c.from; delete c.to; return c; }, vOf = (c) => (SM.cfgVer ? SM.cfgVer(c) : '');
     /* 섞은 계좌: 여러 전략이 한 자금(칸)을 나눠 씀. o.mix = [{sid, name, cfg}] 2~MIX_MAX개. 자금 배분(slots)에서만 */
-    const mix = slots && Array.isArray(o.mix) && o.mix.length > 1 ? o.mix.slice(0, MIX_MAX).map((m) => { const c = strip(m.cfg); return { sid: String(m.sid), name: String(m.name || '전략').slice(0, 80), cfg: c, ver: vOf(c) }; }) : null;
+    const mix = slots && Array.isArray(o.mix) && o.mix.length > 1 ? o.mix.slice(0, MIX_MAX).map((m) => { const c0 = strip(m.cfg), flt = !!o.bal && balGated(c0), c = flt ? balGate(c0) : c0; return Object.assign({ sid: String(m.sid), name: String(m.name || '전략').slice(0, 80), cfg: c, ver: vOf(c) }, flt ? { flt: 1, src: vOf(c0) } : {}); }) : null;
+    const bal = !!(mix && o.bal && mix.some((m) => m.flt)); if (bal) mix.sort((x, y) => (y.flt || 0) - (x.flt || 0)); /* 같은 종목에 신호가 겹치면 상승장 전략으로 삼 */
     const cfg = mix ? mix[0].cfg : strip(o.cfg); if (mix) o = Object.assign({}, o, { sid: 'mix:' + mix.map((m) => m.sid).join('+') });
-    return Object.assign(mix ? { mix } : {}, { id: o.id || 'pa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), sid: String(o.sid || ''), name: String(o.name || '전략').slice(0, 80), ver: mix ? vOf({ mix: mix.map((m) => m.cfg) }) : vOf(cfg), cfg,
+    return Object.assign(mix ? { mix } : {}, bal ? { bal: { cap: balCap(slots) } } : {}, { id: o.id || 'pa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), sid: String(o.sid || ''), name: String(o.name || '전략').slice(0, 80), ver: mix ? vOf({ mix: mix.map((m) => m.cfg) }) : vOf(cfg), cfg,
       start: String(o.start || ''), createdAt: Date.now(), cash0: cash, cash, per: slots ? Math.floor(cash / slots) : Math.max(0, n0(o.per, 2000000)), slots, /* 배분 계좌의 per = 시작할 때 한 칸 금액(참고용) */ slip: Math.max(0, n0(o.slip, 0.2)), rule: n0(o.rule, 3), wide: !!o.wide,
       last: '', pos: {}, pend: [], fills: [], eq: [], skipped: 0 });
   }
@@ -130,7 +142,7 @@
   /* D일 종가로 다음 거래일 주문 만들기. 가상 계좌와 모의 자동 주문(tools/bot.js)이 같은 함수를 써서 수량이 같음.
      acct: {cfg, cash, pos, slots, per, slip, rule}, opt.strats = [{sid, cfg}](여러 전략이 한 자금을 쓸 때). 반환 {orders, slotAmt, free, skipped, dear} */
   function paPlan(acct, univ, D, settings, opt) {
-    opt = opt || {}; const slots = slotsOf(acct), rates = ratesFor(settings), slip = n0(acct.slip, 0) / 100, strats = opt.strats || stratsOf(acct), extra = ruleOf(acct) >= 3, orders = [], nm = (code) => (opt.names && opt.names.get(code)) || code; let skipped = 0, dear = 0;
+    opt = opt || {}; const slots = slotsOf(acct), rates = ratesFor(settings), slip = n0(acct.slip, 0) / 100, strats = opt.strats || stratsOf(acct), extra = ruleOf(acct) >= 3, orders = [], nm = (code) => (opt.names && opt.names.get(code)) || code; let skipped = 0, dear = 0, capped = 0;
     const selling = new Set(); let budget = acct.cash;
     for (const [code, p] of Object.entries(acct.pos)) {
       const d = univ.get(code), i = d ? idxAt(d, D) : -1; if (i < 0) continue; const v = viewOf(d), sv = strats.find((x) => p.sid && x.sid === p.sid) || strats[0]; if (!sv) continue; const lots = p.lots.map((l) => ({ date: l.date, qty: l.qty, price: l.price, partDone: l.partDone }));
@@ -142,6 +154,8 @@
     }
     /* 자금 배분: 한 칸 = 오늘 종가 평가금 ÷ 칸 수, 빈 칸 = 칸 수 − 내일도 들고 있을 종목 */
     const slotAmt = slots ? Math.floor(Math.round(acct.cash + valueOn(acct, univ, D)) / slots) : 0; let free = slots ? slots - Object.keys(acct.pos).filter((c) => !selling.has(c)).length : 0;
+    /* 균형형: 하락 매수 전략이 더 살 수 있는 칸(내일도 들고 있을 종목은 뺌) */
+    const capS = opt.strats ? new Set() : balSids(acct); let capLeft = capS.size ? acct.bal.cap - Object.entries(acct.pos).filter(([c, p]) => !selling.has(c) && capS.has(p.sid)).length : Infinity;
     const cands = [], seen = new Set();
     for (const { sid, cfg } of strats) { const maxLots = Math.max(0, Math.floor(n0(cfg.maxLots, 0)));
     for (const [code, d] of univ) {
@@ -160,9 +174,9 @@
     } }
     if (acct.rule >= 2) { /* 추첨 순서로, 쓸 수 있는 돈(현금 + 내일 팔 금액)까지만 주문. 못 넣은 신호는 개수만 셈 */
       cands.sort((x, y) => y.val - x.val || (x.od.code < y.od.code ? -1 : 1));
-      for (const { od } of cands) { const unit = od.px * (1 + slip) * (1 + rates.buyFee / 100), q = Math.min(od.qty, Math.floor(budget / unit)); if (!(q > 0) || (slots && (free < 1 || (q < od.qty && q * od.px < slotAmt / 2)))) { skipped++; continue; } od.qty = q; budget -= q * unit; free--; orders.push(od); }
+      for (const { od } of cands) { const cp = capS.has(od.sid); if (cp && capLeft < 1) { capped++; continue; } const unit = od.px * (1 + slip) * (1 + rates.buyFee / 100), q = Math.min(od.qty, Math.floor(budget / unit)); if (!(q > 0) || (slots && (free < 1 || (q < od.qty && q * od.px < slotAmt / 2)))) { skipped++; continue; } od.qty = q; budget -= q * unit; free--; if (cp) capLeft--; orders.push(od); }
     } else for (const { od } of cands) orders.push(od);
-    return { orders, slotAmt, free, skipped, dear };
+    return { orders, slotAmt, free, skipped, dear, capped };
   }
   // 계좌를 end 날짜까지 이어서 처리. univ: Map(code → {d,o,h,l,c,v}), names: Map(code → 이름)(선택). 처리한 날 수를 돌려줌
   function paStep(acct, univ, settings, opt) {
@@ -209,7 +223,7 @@
         if (x.n > IDLE_OUT && x.has && x.c > 0) { const base = { d: D, sd: D, code, name: p.name || nm(code), side: 'S', why: '거래 끊김 정리', note: `마지막 거래 ${x.d} 가격`, dead: 1 }; if (p.sid) base.sid = p.sid; sellPos(p, posQty(p), x.c, null, 1, base); }
       }
       // ② D 종가로 다음 날 주문 만들기: 매도(보유분) 먼저, 그다음 매수
-      const pl = paPlan(acct, univ, D, settings, opt); acct.pend = pl.orders; if (pl.dear) acct.dear = (acct.dear || 0) + pl.dear; if (pl.skipped) acct.skipped = (acct.skipped || 0) + pl.skipped;
+      const pl = paPlan(acct, univ, D, settings, opt); acct.pend = pl.orders; if (pl.capped) acct.capped = (acct.capped || 0) + pl.capped; if (pl.dear) acct.dear = (acct.dear || 0) + pl.dear; if (pl.skipped) acct.skipped = (acct.skipped || 0) + pl.skipped;
       // ③ 평가금
       const mv = valueOn(acct, univ, D, true);
       acct.eq.push([D, Math.round(acct.cash + mv)]); acct.last = D;
@@ -251,7 +265,7 @@
   }
   function paBtSum(acct, items, settings) {
     const rank = acct.rule >= 2 ? (it, date) => { const i = idxAt(it.data, date); return i > 0 ? drawOf(it.data.d[i - 1], it.code) : 0; } : null;
-    const r = SM.portfolioReplay(items, { capital: acct.cash0, perStock: slotsOf(acct) ? 0 : acct.per, slots: slotsOf(acct), rank }, settings); return r && !r.error && Number.isFinite(r.ret) ? r.ret : null;
+    const r = SM.portfolioReplay(items, { capital: acct.cash0, perStock: slotsOf(acct) ? 0 : acct.per, slots: slotsOf(acct), rank, cap: balSids(acct).size ? { n: acct.bal.cap, src: balSids(acct) } : null }, settings); return r && !r.error && Number.isFinite(r.ret) ? r.ret : null;
   }
   // 실전 전환 점검 기준(사용자가 바꿀 수 있음)
   /* mdd 0 = 기간에 맞춰 자동(ddRange). v = 기준 모양: 1(표시 없음)의 15는 예전 기본값이라 자동으로 바꿈(직접 정한 값은 v 2로 저장) */
@@ -430,6 +444,6 @@
     /* 장별 순위(v1.244): 하락장·상승장이던 날의 연 수익률(EX_REG) 순. 같으면 종합 순위가 앞선 것. rk = { d: [순위, 연 %], u: [순위, 연 %] } */
     const RG = SM.EX_REG || {}, H = L.filter((o) => RG[o.id] && RG[o.id][2] === o.ver); ['d', 'u'].forEach((k, q) => { H.slice().sort((x, y) => RG[y.id][q] - RG[x.id][q] || x.n - y.n).forEach((o, i) => { (o.rk = o.rk || {})[k] = [i + 1, RG[o.id][q]]; }); }); return (rankMemo = m);
   }
-  Object.assign(SM, { ddRange, stratRanks, IDLE_WARN, IDLE_OUT, PA_MAX, MIX_MAX, paWait, paRuleOf: ruleOf, paGate: gateOfAcct, paStrats: stratsOf, paBtItems, paBtItem, paBtSum, paNew, paStep, paPlan, takeLots, valueOn, paSummary, paEndDate, paSettled, dataStatus, riskyAvgDown, paNormalize, usedStratIds, coreStratIds, CORE_IDS, DUP_OF, LOW_IDS, AUTO_HIDE, hiddenIds, noExitStocks, drawOf, myStratScope, myPlan, brokerRecon, paCheck, luckOf, tTail, LUCK_MIN, goCrit, GO_DEF });
+  Object.assign(SM, { balGated, balCap, balSids, ddRange, stratRanks, IDLE_WARN, IDLE_OUT, PA_MAX, MIX_MAX, paWait, paRuleOf: ruleOf, paGate: gateOfAcct, paStrats: stratsOf, paBtItems, paBtItem, paBtSum, paNew, paStep, paPlan, takeLots, valueOn, paSummary, paEndDate, paSettled, dataStatus, riskyAvgDown, paNormalize, usedStratIds, coreStratIds, CORE_IDS, DUP_OF, LOW_IDS, AUTO_HIDE, hiddenIds, noExitStocks, drawOf, myStratScope, myPlan, brokerRecon, paCheck, luckOf, tTail, LUCK_MIN, goCrit, GO_DEF });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof window !== 'undefined' ? window : globalThis);
