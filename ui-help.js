@@ -62,14 +62,14 @@
   function closePop() { const e = document.getElementById('qmpop'); if (e) e.remove(); }
   A.handlers.qm = (el, ev) => {
     if (ev) ev.stopPropagation(); const had = document.getElementById('qmpop'); const same = had && had.dataset.for === (el.dataset.t || '').slice(0, 40); closePop(); if (same) return;
-    const pop = document.createElement('div'); pop.id = 'qmpop'; pop.className = 'qmpop'; pop.setAttribute('role', 'tooltip'); pop.dataset.for = (el.dataset.t || '').slice(0, 40);
+    const pop = document.createElement('div'); popY = window.scrollY; pop.id = 'qmpop'; pop.className = 'qmpop'; pop.setAttribute('role', 'tooltip'); pop.dataset.for = (el.dataset.t || '').slice(0, 40);
     pop.textContent = el.dataset.t || ''; if (el.classList.contains('warn')) pop.classList.add('warn'); document.body.appendChild(pop);
     const r = el.getBoundingClientRect(), w = Math.min(320, window.innerWidth - 24); pop.style.width = w + 'px';
     let left = Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2)); pop.style.left = left + 'px';
     const below = r.bottom + 8, h = pop.offsetHeight; pop.style.top = (below + h < window.innerHeight - 70 ? below : Math.max(8, r.top - h - 8)) + 'px';
   };
-  document.addEventListener('click', (e) => { if (!(e.target.closest && e.target.closest('.qm,.rkm,.deepc,#qmpop'))) closePop(); });
-  window.addEventListener('scroll', closePop, { passive: true });
+  document.addEventListener('click', (e) => { if (!(e.target.closest && e.target.closest('[data-act=qm],.deepc,#qmpop'))) closePop(); });
+  let popY = 0; window.addEventListener('scroll', () => { if (Math.abs(window.scrollY - popY) > 24) closePop(); }, { passive: true }); /* 누를 때의 작은 흔들림에는 닫지 않음 */
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePop(); });
   A.help = (text) => `<button type="button" class="qm" data-act="qm" aria-label="자세한 설명 보기" data-t="${String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}">?</button>`;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1729,6 +1729,19 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
       await page.evaluate(() => { const L = SM.app.paAccts(), i = L.findIndex((x) => x.id === 'pastk1'); if (i >= 0) L.splice(i, 1); });
     }
     ok('8) 오류 없음(휴대폰)', errs.length === 0, errs); await ctx.close(); }
+  if (part()) { const { ctx, page } = await open(390, 844, { noData: true }); await addStocks(page); // v1.248 편의성
+    const v = await page.evaluate(async () => { const A = SM.app, S = A.getState(), W = (ms) => new Promise((r) => setTimeout(r, ms)), st = S.stocks[0], o = { px0: S.stocks[0].price }; A.fillTodo = () => {}; st.price = 1000;
+      A.todo.res = { date: '2099-01-02', sells: [{ id: st.id, name: st.name, qty: 1, close: 1, avg: 2, text: '평단 손절: 시험', sname: '시험 전략' }], sheet: { buys: [{ code: st.code, name: st.name, qty: 7, amt: 7, sids: [], hits: [] }], skipped: [] } };
+      A.ui.dTab = 'chart'; A.handlers.goStock({ dataset: { id: st.id, dt: 'trade' } }); await W(150); o.tab = A.ui.dTab; o.why = (document.querySelector('.sellwhy') || {}).textContent || '';
+      A.handlers.addLot(); await W(100); const F = document.getElementById('mform'); o.qty = F.elements.qty.value; o.amt = F.elements.amount.value; const vis = () => { const r = document.querySelector('#mform button[type=submit]').getBoundingClientRect(); return r.bottom <= innerHeight && r.top > 0; }; o.save = vis(); A.closeModal();
+      o.none = A.buyHint('999999'); A.handlers.openSell({ dataset: {} }); await W(150); o.sell = vis(); A.closeModal();
+      A.handlers.dTab({ dataset: { v: 'chart' } }); await W(150); const h = (q) => { const e = document.querySelector(q); return e ? e.offsetHeight : -1; }; o.slim = h('.stockhead .shslim') > 0 && h('.stockhead .cards') === 0; A.handlers.dTab({ dataset: { v: 'trade' } }); await W(150); o.full = h('.stockhead .cards') > 0;
+      const b = document.createElement('button'); b.className = 'rkr'; b.dataset.act = 'qm'; b.dataset.t = '장 순위 설명'; b.id = 'rkT'; document.querySelector('main').prepend(b); b.click(); window.dispatchEvent(new Event('scroll')); o.pop = !!document.getElementById('qmpop'); return o; });
+    ok('홈 매도 후보를 누르면 매매·보유 탭과 파는 이유가 나옴', v.tab === 'trade' && /평단 손절: 시험/.test(v.why), JSON.stringify(v));
+    ok('오늘 매수 후보의 매수 창은 수량·금액이 채워져 있고, 후보가 아니면 비움', v.qty === '7' && v.amt === '7,000' && v.none === null, JSON.stringify(v));
+    ok('휴대폰: 매수·매도 창의 저장 버튼이 처음부터 화면 안에 보임', v.save && v.sell, JSON.stringify(v));
+    ok('휴대폰: 차트 탭에서는 보유 요약이 한 줄, 매매 탭에서는 카드', v.slim && v.full, JSON.stringify(v));
+    ok('장 순위 표시(하락 1위)를 누르면 설명이 떠 있음', v.pop, JSON.stringify(v)); await ctx.close(); }
   if (part()) { const { ctx, page, errs } = await open(1440, 900); const id = await addStocks(page); await go(page, 'stocks', { stockTab: 'held', stockId: id, dTab: 'chart' }); await page.waitForSelector('canvas.stockchart', { timeout: 10000 });
     const r = await page.evaluate(() => { const d = document.querySelector('.dock'), t = document.querySelector('.dtabs'), c = document.getElementById('chartCard').getBoundingClientRect(), db = d.getBoundingClientRect(); return { pos: getComputedStyle(d).position, inBar: !!d.closest('.dbar'), sameRow: Math.abs(db.top - t.getBoundingClientRect().top) < 20, overChart: db.bottom > c.top && db.top < c.bottom }; });
     ok('PC(1440×900): 매수·매도 버튼은 탭 줄 오른쪽에 붙어 있고 차트를 가리지 않음', r.pos === 'static' && r.inBar && r.sameRow && !r.overChart, r);
