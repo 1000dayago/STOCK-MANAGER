@@ -1,6 +1,27 @@
 {
- "updatedAt": "2026-12-30T03:07:27.920Z",
+ "updatedAt": "2026-12-30T12:07:26.782Z",
  "items": [
+  {
+   "date": "2026-12-30",
+   "title": "타법인주식및출자증권취득결정",
+   "rcpNo": "20261230801039",
+   "by": "삼성SDI",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261230801039"
+  },
+  {
+   "date": "2026-12-30",
+   "title": "특수관계인과의내부거래",
+   "rcpNo": "20261230000922",
+   "by": "삼성SDI",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261230000922"
+  },
+  {
+   "date": "2026-12-30",
+   "title": "특수관계인과의보험거래",
+   "rcpNo": "20261230000917",
+   "by": "삼성SDI",
+   "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261230000917"
+  },
   {
    "date": "2026-12-08",
    "title": "최대주주등소유주식변동신고서",
