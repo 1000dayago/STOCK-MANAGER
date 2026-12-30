@@ -2433,3 +2433,12 @@ table.fintab { width: 100%; font-variant-numeric: tabular-nums; } table.fintab {
 }
 /* v1.249 모의 주문: 내 투자금에 맞추기 */
 .botmine { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; margin: 8px 0 12px; border: 1px solid var(--line); border-radius: 12px; } .botmine small { display: block; } .botmine .btn { flex: none; }
+/* v1.251 점검표: 휴대폰에서 항목 아래에 지금·기준을 나란히(표 칸 너비 규칙보다 우선) */
+@media (max-width: 699px) {
+  #paCard table.gotab, #paCard table.gotab > tbody { display: block; width: 100%; } #paCard table.gotab > thead { display: none; }
+  #paCard table.gotab > tbody > tr { display: grid; grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1fr); gap: 4px 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+  #paCard table.gotab > tbody > tr > td { display: block; width: auto !important; min-width: 0 !important; max-width: none; border: 0; padding: 0; }
+  #paCard table.gotab > tbody > tr > td:nth-child(2) { grid-column: 2 / -1; font-weight: 600; } #paCard table.gotab > tbody > tr > td:nth-child(2) small { font-weight: 400; }
+  #paCard table.gotab > tbody > tr > td:nth-child(3) { grid-column: 2; }
+  #paCard table.gotab > tbody > tr > td:nth-child(n+3)::before { display: block; font-size: 11px; color: var(--muted); } #paCard table.gotab > tbody > tr > td:nth-child(3)::before { content: '지금'; } #paCard table.gotab > tbody > tr > td:nth-child(4)::before { content: '기준'; }
+}

@@ -254,8 +254,16 @@
     const r = SM.portfolioReplay(items, { capital: acct.cash0, perStock: slotsOf(acct) ? 0 : acct.per, slots: slotsOf(acct), rank }, settings); return r && !r.error && Number.isFinite(r.ret) ? r.ret : null;
   }
   // 실전 전환 점검 기준(사용자가 바꿀 수 있음)
-  const GO_DEF = { days: 60, trades: 30, mdd: 15, edge: 5, btGap: 5 };
-  function goCrit(c) { const o = Object.assign({}, GO_DEF); for (const k of Object.keys(GO_DEF)) { const v = Number(c && c[k]); if (Number.isFinite(v) && v >= 0) o[k] = v; } return o; }
+  /* mdd 0 = 기간에 맞춰 자동(ddRange). v = 기준 모양: 1(표시 없음)의 15는 예전 기본값이라 자동으로 바꿈(직접 정한 값은 v 2로 저장) */
+  const GO_DEF = { days: 60, trades: 30, mdd: 0, edge: 5, btGap: 5, v: 2 };
+  /* 과거 같은 기간의 낙폭(%): 주요 전략 6개를 9년 동안 20거래일(칸 수가 다르면 60일)마다 새로 시작해, 그 기간까지의 최대 낙폭을 작은 순으로 세워 90%째 값. {칸 수: [20·60·120·250·500·750거래일]}.
+     고정 15%는 오래 돌릴수록 좋은 계좌도 떨어뜨림(1년이면 40~62%만 통과) */
+  const DD_DAYS = [20, 60, 120, 250, 500, 750], DD_90 = { 10: [11, 19, 23, 27, 36, 40], 20: [8, 16, 20, 25, 28, 30], 30: [7, 14, 18, 21, 26, 29] }, DD_NOTE = 15;
+  function ddRange(days, slots) {
+    const at = (L) => { const D = DD_DAYS, n = Math.min(D[D.length - 1], Math.max(D[0], +days || 0)); for (let i = 1; i < D.length; i++) if (n <= D[i]) return L[i - 1] + ((n - D[i - 1]) / (D[i] - D[i - 1])) * (L[i] - L[i - 1]); return L[L.length - 1]; };
+    const s = Math.min(30, Math.max(10, +slots > 0 ? +slots : 20)), a = s < 20 ? 10 : 20; return Math.round(at(DD_90[a]) + ((s - a) / 10) * (at(DD_90[a + 10]) - at(DD_90[a])));
+  }
+  function goCrit(c) { const o = Object.assign({}, GO_DEF); for (const k of Object.keys(GO_DEF)) { const v = Number(c && c[k]); if (Number.isFinite(v) && v >= 0) o[k] = v; } if (c && !(c.v >= 2) && Number(c.mdd) === 15) o.mdd = 0; o.v = 2; return o; }
   /* 운일 가능성: 평균 수익이 0인(버는 힘이 없는) 전략이 우연히 이만큼 넘게 벌 확률. 매도 1건마다의 수익률(수수료·세금 뺀)로 계산.
      같은 달에 판 종목은 함께 오르내리므로 달끼리 묶어 오차를 잡음(묶지 않으면 버는 힘이 없어도 ‘5% 이하’가 100회에서 최대 25% 나옴 → 묶으면 약 1%). 큰 오차 쪽을 쓰는 조심스러운 값
      반환 {n, g(판 달 수), p(null = 아직 판단 불가), lv: na|low|mid|high, more(5%까지 더 필요한 매도 횟수, null = 셀 수 없음)} */
@@ -285,7 +293,8 @@
     items.push({ k: 'trades', label: '매매 횟수(매도 완료)', val: nS + '회', goal: `${cr.trades}회 이상`, ok: nS >= cr.trades, tip: '10~20회는 운으로도 좋은 결과가 나옴' });
     items.push({ k: 'exp', label: '1회 평균 손익(수수료·세금 뺀)', val: exp == null ? '-' : Math.round(exp).toLocaleString('en-US') + '원', goal: '0원 초과', ok: exp == null ? null : exp > 0, tip: '승률보다 중요. 이게 마이너스면 오래 할수록 손해' });
     items.push({ k: 'edge', label: '승률·손익비 우위', val: wr == null ? '-' : `승률 ${Math.round(wr * 100)}% · 손익비 ${payoff === Infinity ? '∞' : payoff == null ? '-' : payoff.toFixed(2)}`, goal: `우위 ${cr.edge}%p 이상`, ok: edge == null ? null : edge * 100 >= cr.edge, tip: '승률이 높아도 한 번 크게 잃으면 소용없음(우위 = 승률 − 패율 ÷ 손익비)', extra: edge == null ? '' : '우위 ' + (edge * 100).toFixed(1) + '%p' });
-    items.push({ k: 'mdd', label: '최대 낙폭(MDD)', val: pct(sm.mdd), goal: `-${cr.mdd}% 이내`, ok: sm.days >= 2 ? sm.mdd >= -cr.mdd / 100 : null, tip: '실전에서 중간에 포기하게 만드는 가장 큰 원인' });
+    const ddL = cr.mdd > 0 ? cr.mdd : ddRange(sm.days, acct.slots);
+    items.push({ k: 'mdd', label: '최대 낙폭(MDD)', val: pct(sm.mdd), goal: cr.mdd > 0 ? `-${cr.mdd}% 이내(직접 정함)` : `-${ddL}% 이내(과거 ${Math.max(20, Math.min(750, sm.days))}거래일 동안 10번 중 9번의 범위)`, ok: sm.days >= 2 ? sm.mdd >= -ddL / 100 : null, tip: '과거 같은 기간보다 유난히 크게 떨어졌다면 전략이 예전처럼 통하지 않는 신호', extra: sm.mdd < -DD_NOTE / 100 && sm.mdd >= -ddL / 100 ? `주의: ${DD_NOTE}% 넘게 떨어진 적이 있음` : '' });
     const bt = acct.bt && Number.isFinite(acct.bt.ret) ? acct.bt : null;
     items.push({ k: 'bt', label: '같은 기간 백테스트와 차이', val: bt ? `가상 ${pct(sm.ret)} · 백테스트 ${pct(bt.ret)}${bt.last && bt.last !== acct.last ? ` (${bt.last} 기준)` : ''}` : '비교 안 함', goal: `백테스트보다 ${cr.btGap}%p 넘게 나쁘지 않음`, ok: bt ? sm.ret >= bt.ret - cr.btGap / 100 : null, tip: '크게 나쁘면 과거에만 맞춘 전략(과최적화)을 의심', act: acct.wide ? '' : 'paCompare' });
     let mk = null; const K = opt.kospi;
@@ -307,8 +316,8 @@
   /* 거의 같이 움직이는 전략(한 계좌로 2017-12~2026-12을 굴린 5일 수익률 상관 0.85 이상): 성적이 나은 쪽만 보이고 나머지는 기본으로 숨김 {숨김: 남긴 전략} */
   const DUP_OF = { 'tr-rsi4': 'tr-ens', 'wp-bb10': 'wp-rsi2', 'rsi2-a': 'wp-ret2', 'down-streak': 'wp-ret2', 'fq-ret2': 'wp-ret2', 'up-gc': 'fl-pure', 'mg-hi': 'fl-pure', 'up-stoch': 'up-pull', 'k-bb-merge': 'k-bb' };
   /* 과거 9년 매매가 시장 평균보다 0.5%p 넘게 못한 전략(data/edge-base.json 등급 ‘못함’, 이미 닮아서 숨긴 것은 뺌). 앱과 서버 후보가 같아야 하므로 날마다 바뀌는 등급이 아니라 고정 목록. tests/edge.test.js 가 등급과 맞는지 확인 */
-  const LOW_IDS = ['bb-mid', 'up-pull', 'down-stoch', 'nw-flow', 'k-rsi'], AUTO_HIDE = [...Object.keys(DUP_OF), ...LOW_IDS];
-  /* 숨긴 전략 = 직접 숨긴 것 + 닮은 전략 + 시장보다 못한 전략. 직접 켠 것(showStrats)과 직접 고른 ‘내 전략’은 숨기지 않음(내 기록에 쓰인 전략은 부르는 쪽에서 뺌) */
+  const LOW_IDS = ['bb-mid', 'up-pull', 'down-stoch', 'nw-flow', 'k-rsi'], AUTO_HIDE = [...Object.keys(DUP_OF), ...LOW_IDS, ...(SM.CAUTION_IDS || [])]; /* 비용에 약한 전략도 처음부터 숨김 */
+  /* 숨긴 전략 = 직접 숨긴 것 + 닮은 전략 + 시장보다 못한 전략 + 비용에 약한 전략. 직접 켠 것(showStrats)과 직접 고른 ‘내 전략’은 숨기지 않음(내 기록에 쓰인 전략은 부르는 쪽에서 뺌) */
   function hiddenIds(state) { const s = (state && state.settings) || {}, show = new Set([...(s.showStrats || []), ...(Array.isArray(s.myStrats) ? s.myStrats : [])]), h = new Set(s.hiddenStrats || []); for (const id of AUTO_HIDE) if (!show.has('seed-' + id)) h.add('seed-' + id); return h; }
   function usedStratIds(state) { const u = new Set(); for (const st of (state && state.stocks) || []) { (st.strats || []).forEach((q) => q.id && u.add(q.id)); (st.lots || []).forEach((l) => SM.lotStrats(l).forEach((x) => x.id && u.add(x.id))); } return u; }
   const okStrat = (q) => !!(q && q.cfg && q.folder !== SM.CAUTION_FOLDER && (q.cfg.market || 'KR') === 'KR');
@@ -421,6 +430,6 @@
     /* 장별 순위(v1.244): 하락장·상승장이던 날의 연 수익률(EX_REG) 순. 같으면 종합 순위가 앞선 것. rk = { d: [순위, 연 %], u: [순위, 연 %] } */
     const RG = SM.EX_REG || {}, H = L.filter((o) => RG[o.id] && RG[o.id][2] === o.ver); ['d', 'u'].forEach((k, q) => { H.slice().sort((x, y) => RG[y.id][q] - RG[x.id][q] || x.n - y.n).forEach((o, i) => { (o.rk = o.rk || {})[k] = [i + 1, RG[o.id][q]]; }); }); return (rankMemo = m);
   }
-  Object.assign(SM, { stratRanks, IDLE_WARN, IDLE_OUT, PA_MAX, MIX_MAX, paWait, paRuleOf: ruleOf, paGate: gateOfAcct, paStrats: stratsOf, paBtItems, paBtItem, paBtSum, paNew, paStep, paPlan, takeLots, valueOn, paSummary, paEndDate, paSettled, dataStatus, riskyAvgDown, paNormalize, usedStratIds, coreStratIds, CORE_IDS, DUP_OF, LOW_IDS, AUTO_HIDE, hiddenIds, noExitStocks, drawOf, myStratScope, myPlan, brokerRecon, paCheck, luckOf, tTail, LUCK_MIN, goCrit, GO_DEF });
+  Object.assign(SM, { ddRange, stratRanks, IDLE_WARN, IDLE_OUT, PA_MAX, MIX_MAX, paWait, paRuleOf: ruleOf, paGate: gateOfAcct, paStrats: stratsOf, paBtItems, paBtItem, paBtSum, paNew, paStep, paPlan, takeLots, valueOn, paSummary, paEndDate, paSettled, dataStatus, riskyAvgDown, paNormalize, usedStratIds, coreStratIds, CORE_IDS, DUP_OF, LOW_IDS, AUTO_HIDE, hiddenIds, noExitStocks, drawOf, myStratScope, myPlan, brokerRecon, paCheck, luckOf, tTail, LUCK_MIN, goCrit, GO_DEF });
   if (typeof module !== 'undefined' && module.exports) module.exports = SM;
 })(typeof window !== 'undefined' ? window : globalThis);

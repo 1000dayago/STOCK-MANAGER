@@ -226,10 +226,10 @@
     const c = crit();
     A.openModal(`<h3>실전 전환 기준</h3><p class="hint keep">모든 가상 계좌에 같은 기준이 적용됩니다. 기준을 느슨하게 하면 운 좋은 결과를 실력으로 착각하기 쉽습니다.</p>
       <div class="grid2"><label>검증 기간(거래일) <small class="muted">60 ≈ 3개월</small><input name="days" value="${c.days}" inputmode="numeric"></label><label>매도 완료 횟수<input name="trades" value="${c.trades}" inputmode="numeric"></label>
-      <label>최대 낙폭 한도(%)<input name="mdd" value="${c.mdd}" inputmode="decimal"></label><label>승률·손익비 우위(%p)<input name="edge" value="${c.edge}" inputmode="decimal"></label>
+      <label>최대 낙폭 한도(%) <small class="muted">비우면 자동(60일 ${SM.ddRange(60)}% · 1년 ${SM.ddRange(250)}%)</small><input name="mdd" value="${c.mdd || ''}" placeholder="자동" inputmode="decimal"></label><label>승률·손익비 우위(%p)<input name="edge" value="${c.edge}" inputmode="decimal"></label>
       <label>백테스트보다 나빠도 되는 폭(%p)<input name="btGap" value="${c.btGap}" inputmode="decimal"></label></div>
       <div class="btns"><button class="btn primary" type="submit">저장</button><button class="btn" type="button" data-act="goCritReset">기본값</button><button class="btn" type="button" data-act="closeModal">취소</button></div>`, (fd) => {
-      const o = {}; for (const k of Object.keys(SM.GO_DEF)) o[k] = Number(String(fd.get(k) || '').replace(/,/g, ''));
+      const o = {}; for (const k of Object.keys(SM.GO_DEF)) o[k] = Number(String(fd.get(k) || '').replace(/,/g, '')); o.v = 2;
       accts(); P.crit = SM.goCrit(o); P.critAt = Date.now(); pSave([]); A.closeModal(); paint(); toast('실전 전환 기준을 저장했습니다');
     });
   };
@@ -287,7 +287,7 @@
   A.handlers.paGoAcct = (el) => { const id = el.dataset.id; A.pnlGo('paper'); setTimeout(() => A.handlers.paJump({ dataset: { id } }), 60); };
   A.changeHandlers.manualPaperTog = (el) => { const S = A.getState(); S.settings.manualPaper = !!el.checked; A.save(); toast(el.checked ? '종목 화면에 수동 가상 매매를 보입니다' : '수동 가상 매매를 숨겼습니다(기록은 그대로)'); };
   const manualBox = () => {
-    const S = A.getState(), ms = S.stocks.filter(A.hasManualPaper), on = A.manualPaperOn();
+    const S = A.getState(), ms = S.stocks.filter(A.hasManualPaper), on = A.manualPaperOn(); if (!ms.length && !on) return ''; /* 예전 기록이 없으면 보이지 않음 */
     return `<details class="perfbox manualpa"><summary>수동 가상 매매 <small class="muted">예전 방식 · ${ms.length ? ms.length + '종목 기록' : '기록 없음'}</small></summary>
       <p class="hint keep">가상 매매는 위 <b>자동 가상 계좌</b>로 하나로 모았습니다(사람 손 없이 매일 같은 규칙 → 실전 점검표 근거). 직접 입력하던 종목별 가상 매수·매도는 결과를 알고 넣을 수 있어 검증 근거로 약해서 기본으로 숨겼습니다. 기록은 지우지 않았고, 기록이 있는 종목에서는 그대로 보입니다.</p>
       <label class="chk"><input type="checkbox" data-change="manualPaperTog" ${on ? 'checked' : ''}> 모든 종목 화면에 수동 ‘가상 매수’ 버튼 보이기</label>

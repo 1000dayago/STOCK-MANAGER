@@ -588,8 +588,8 @@ t('자금 자동 배분: 총 자산 ÷ 칸, 손익 따라 변함, 보유·빈 �
 t('닮은 전략·시장보다 못한 전략 자동 숨김: 직접 켠 것·직접 고른 내 전략은 보이고, 남긴 전략·핵심 전략은 숨기지 않음', () => {
   const ids = SM.EXAMPLES.map((e) => e.id), st = SM.newState(), dup = Object.keys(SM.DUP_OF), low = SM.LOW_IDS;
   dup.forEach((k) => assert.ok(ids.includes(k) && ids.includes(SM.DUP_OF[k]) && !SM.DUP_OF[SM.DUP_OF[k]] && !SM.CORE_IDS.includes(k), k));
-  assert.ok(low.every((k) => ids.includes(k) && !dup.includes(k))); assert.equal(SM.hiddenIds(st).size, dup.length + low.length); st.settings.showStrats = ['seed-up-gc']; st.settings.myStrats = ['seed-mg-hi']; st.settings.hiddenStrats = ['x'];
-  const h = SM.hiddenIds(SM.normalizeState(JSON.parse(JSON.stringify(st)))); assert.ok(h.has('x') && !h.has('seed-up-gc') && !h.has('seed-mg-hi') && h.has('seed-wp-bb10')); assert.equal(h.size, dup.length + low.length - 1); assert.ok(h.has('seed-nw-flow'));
+  assert.ok(low.every((k) => ids.includes(k) && !dup.includes(k))); const cau = SM.CAUTION_IDS; assert.ok(cau.every((k) => SM.hiddenIds(st).has('seed-' + k) && !dup.includes(k) && !low.includes(k))); assert.equal(SM.hiddenIds(st).size, dup.length + low.length + cau.length); st.settings.showStrats = ['seed-up-gc']; st.settings.myStrats = ['seed-mg-hi']; st.settings.hiddenStrats = ['x'];
+  const h = SM.hiddenIds(SM.normalizeState(JSON.parse(JSON.stringify(st)))); assert.ok(h.has('x') && !h.has('seed-up-gc') && !h.has('seed-mg-hi') && h.has('seed-wp-bb10')); assert.equal(h.size, dup.length + low.length + cau.length - 1); assert.ok(h.has('seed-nw-flow'));
 });
 t('매도 기준 없는 보유 종목: 전략 연결·매도 조건·알림 끔·관심·미국 주식 구분', () => {
   const x = { type: 'holdDays', n: 3 }, cfg = Object.assign(SM.blankCfg(), { exits: { mode: 'OR', conds: [x], expr: { op: 'OR', items: [x] } } }), none = Object.assign(SM.blankCfg(), { exits: { mode: 'OR', conds: [], expr: { op: 'OR', items: [] } } });
@@ -800,6 +800,11 @@ t('실전 전환 점검표(paCheck): 기간·횟수·기대값·승률·손익�
   let g = SM.paCheck(a, { kospi: K });
   const ok = Object.fromEntries(g.items.map((x) => [x.k, x.ok]));
   assert.deepEqual(ok, { days: true, trades: true, exp: true, edge: true, mdd: true, bt: null, mkt: true }); assert.equal(g.n, 6); assert.equal(g.pass, false);
+  /* 낙폭 기준: 기간에 맞춰 자동(직접 정하면 그 값), 15%를 넘으면 통과해도 주의 */
+  assert.deepEqual([20, 60, 120, 250, 500, 900].map((n) => SM.ddRange(n, 20)), [8, 16, 20, 25, 28, 30]); assert.ok(SM.ddRange(60, 10) === 19 && SM.ddRange(60, 30) === 14 && SM.ddRange(60, 0) === 16 && SM.ddRange(5) === 8 && SM.ddRange(90, 15) > SM.ddRange(90, 20));
+  assert.deepEqual([SM.goCrit({ mdd: 15, trades: 40 }).mdd, SM.goCrit({ mdd: 15, v: 2 }).mdd, SM.goCrit({ mdd: 20 }).mdd, SM.goCrit(SM.goCrit({ mdd: 15, v: 2 })).mdd], [0, 15, 20, 15]);
+  { const L = Array.from({ length: 250 }, (_, i) => new Date(Date.UTC(2026, 0, 1) + i * 864e5).toISOString().slice(0, 10)), m = (dd, n, c) => { const q = SM.paNew({ sid: 's', cfg: {}, start: L[0], cash: 1e7, slots: 20 }); q.eq = L.slice(0, n).map((d, i) => [d, i === n - 2 ? 1e7 * (1 - dd) : 1e7]); q.last = L[n - 1]; return SM.paCheck(q, { crit: c }).items.find((x) => x.k === 'mdd'); };
+    assert.equal(m(0.2, 60).ok, false); assert.equal(m(0.2, 250).ok, true); assert.ok(/주의: 15%/.test(m(0.2, 250).extra) && !m(0.1, 250).extra && /250거래일/.test(m(0.2, 250).goal)); assert.equal(m(0.3, 250).ok, false); assert.equal(m(0.2, 250, { mdd: 15, v: 2 }).ok, false); }
   a.bt = { ret: 0.2, last: a.last }; g = SM.paCheck(a, { kospi: K }); assert.equal(g.items.find((x) => x.k === 'bt').ok, false); // 가상 +6.9% vs 백테스트 +20% → 5%p 넘게 나쁨
   a.bt.ret = 0.09; g = SM.paCheck(a, { kospi: K }); assert.ok(g.pass, JSON.stringify(g.items));
   // 승률이 높아도 손익비가 나쁘면 우위·기대값 불통과(9번 조금 벌고 1번 크게 잃음)
