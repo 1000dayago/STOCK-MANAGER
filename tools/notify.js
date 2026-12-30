@@ -21,14 +21,14 @@ function messageOf(plan, paper, opt) {
   for (const s of plan.sells.slice(0, 15)) L.push(`• ${esc(s.name)} ${won(s.qty)}주 — ${esc(s.sname)}: ${esc(s.why)}${s.avg ? ` (평단 대비 ${pct(s.close / s.avg - 1)})` : ''}`);
   const top = opt.top || 8;
   L.push('', `🔺 <b>매수 후보</b> ${plan.buys.length ? plan.buys.length + '종목' + (plan.buys.length > top ? `(상위 ${top})` : '') : '없음'}${plan.scope ? ` <i>· ${{ mine: '내 전략', core: '핵심 전략', all: '전체 전략' }[plan.scope]} ${plan.stratN}개 기준</i>` : ''}`);
-  for (const b of plan.buys.slice(0, top)) L.push(`• ${esc(b.name)} ${won(b.close)}원 — 전략 ${b.n}개: ${esc(b.strats.slice(0, 3).join(', '))}${b.strats.length > 3 ? ' 외' : ''}`);
+  const RK = (opt.check && opt.check.risk) || {}; for (const b of plan.buys.slice(0, top)) L.push(`• ${RK[b.code] ? '⚠️' : ''}${esc(b.name)}${RK[b.code] ? '(시장경보)' : ''} ${won(b.close)}원 — 전략 ${b.n}개: ${esc(b.strats.slice(0, 3).join(', '))}${b.strats.length > 3 ? ' 외' : ''}`);
   if (paper && paper.length) {
     L.push('', '🧪 <b>자동 가상매매</b>');
     for (const p of paper) L.push(`• ${esc(p.name)}${p.wide ? ' (넓은 종목)' : ''}: ${pct(p.sum.ret)} · 보유 ${p.sum.pos.length} · 내일 주문 ${p.sum.pend.length}`);
   }
   if (plan.stale && plan.stale.length) L.push('', `⚠️ 보유 종목 ${plan.stale.length}개는 이날 시세가 없어 계산하지 못했습니다.`);
   const ck = opt.check, H = ck && ck.hold ? Object.values(ck.hold) : [];
-  if (ck && ck.date) { if (ck.date < plan.date) L.push('', '⚠️ 자료 검산이 이날 것까지 되지 않았습니다.'); else if (H.length) L.push('', `🔎 자료 검산: ${H.length}종목은 자료 이상·거래정지로 매수 신호에서 뺐습니다(${esc(H.slice(0, 5).map((x) => x.n).join(', '))}${H.length > 5 ? ' 외' : ''}).`); else L.push('', `🔎 자료 검산: ${ck.n}종목 이상 없음`); }
+  if (ck && ck.date) { if (ck.date < plan.date) L.push('', '⚠️ 자료 검산이 이날 것까지 되지 않았습니다.'); else if (H.length) L.push('', `🔎 자료 검산: ${H.length}종목은 자료 이상·거래정지·관리종목이라 매수 신호에서 뺐습니다(${esc(H.slice(0, 5).map((x) => x.n).join(', '))}${H.length > 5 ? ' 외' : ''}).`); else L.push('', `🔎 자료 검산: ${ck.n}종목 이상 없음`); }
   const hol = SM.holidayNote(plan.date); if (hol) L.push('', '🗓 ' + esc(hol));
   L.push('', '체결은 다음 거래일 시가 기준입니다. 주문은 직접 확인 후 넣으세요.', `<a href="${APP_URL}">앱 열기</a>`);
   let t = L.join('\n'); if (t.length > 4000) t = t.slice(0, 3990) + '\n…';
