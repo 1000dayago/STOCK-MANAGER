@@ -805,7 +805,8 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           const w2 = await page.evaluate(() => window.__ctl[window.__ctl.length - 1].approve);
           ok('체크한 주문만 승인(기준일과 함께 저장)', w2 && w2.date === '2026-12-18' && w2.keys.length === 1 && w2.keys[0] === '2026-12-18|005930|S', w2);
           ok('승인 후 상태: 승인 1건', /승인 1건/.test(await page.textContent('#botCard')));
-          await page.evaluate(() => { const c = window.__ctl[window.__ctl.length - 1]; SM.app.botSetDocs(c, { halt: { reason: '하루 손실 한도(-3%) 넘음', at: Date.now() - 1000 }, log: [], eq: [] }); });
+          await page.evaluate(() => { const c = window.__ctl[window.__ctl.length - 1]; SM.app.botSetDocs(c, { halt: { loss: 1, reason: '하루 손실 한도(-3%) 넘음', at: Date.now() - 1000 }, log: [], eq: [] }); });
+          ok('손실 한도로 멈추면 ‘매수 정지 · 파는 주문은 계속’으로 안내', /매수 정지: 하루 손실 한도\(-3%\) 넘음\. 파는 주문은 계속합니다/.test(await page.textContent('#botCard')));
           await page.waitForSelector('#botCard [data-act=botResume]'); await page.click('#botCard [data-act=botResume]'); await page.waitForTimeout(150);
           const w3 = await page.evaluate(() => ({ ack: window.__ctl[window.__ctl.length - 1].ack > 0, txt: /재개를 눌렀습니다/.test(document.getElementById('botCard').textContent) }));
           ok('자동 정지 표시 → ‘재개’는 확인 시각(ack)을 저장', w3.ack && w3.txt, w3);

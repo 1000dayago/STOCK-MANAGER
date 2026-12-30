@@ -62,16 +62,16 @@ function applyOrders(bot, rows) {
   }
   return ch;
 }
-// 안전 점검: 장부 보유 ↔ 모의 계좌 잔고, 하루 손실·누적 낙폭. 걸리면 {reason}
+// 안전 점검: 장부 보유 ↔ 모의 계좌 잔고, 하루 손실·누적 낙폭. 걸리면 {reason, loss}. loss = 손실 한도: 새로 사는 것만 멈추고 파는 주문은 계속. loss 없음 = 장부가 어긋남: 모두 멈춤
 function safety(bot, ctl, bal, today) {
   const bh = new Map((bal.hold || []).map((h) => [h.code, h.qty])), diffs = [];
   for (const code of new Set([...Object.keys(bot.pos), ...bh.keys()])) { const a = posQty(bot.pos[code]), b = bh.get(code) || 0; if (Math.abs(a - b) > 1e-9) diffs.push(code); }
   const tot = Math.round(equityOf(bot, ctl, bal));
   if (tot > 0) { const last = bot.eq[bot.eq.length - 1]; if (last && last[0] === today) last[1] = tot; else bot.eq.push([today, tot]); if (bot.eq.length > EQ_MAX) bot.eq.splice(0, bot.eq.length - EQ_MAX); }
   if (diffs.length) return { reason: `장부와 모의 계좌 잔고가 다름(${diffs.length}종목) — 직접 주문했거나 체결 반영이 어긋남`, codes: diffs };
-  const eq = bot.pkFrom ? bot.eq.filter((e) => e[0] >= bot.pkFrom) : bot.eq; /* 재개했으면 재개한 날의 금액부터 다시 셈(아니면 재개해도 곧바로 또 멈춤) */ if (eq.length >= 2) { const a = eq[eq.length - 2][1], b = eq[eq.length - 1][1]; if (a > 0 && (b / a - 1) * 100 < -n0(ctl.lossDay, 3)) return { reason: `하루 손실 한도(-${ctl.lossDay}%) 넘음` }; }
+  const eq = bot.pkFrom ? bot.eq.filter((e) => e[0] >= bot.pkFrom) : bot.eq; /* 재개했으면 재개한 날의 금액부터 다시 셈(아니면 재개해도 곧바로 또 멈춤) */ if (eq.length >= 2) { const a = eq[eq.length - 2][1], b = eq[eq.length - 1][1]; if (a > 0 && (b / a - 1) * 100 < -n0(ctl.lossDay, 3)) return { loss: 1, reason: `하루 손실 한도(-${ctl.lossDay}%) 넘음` }; }
   let pk = 0; for (const [, v] of eq) pk = Math.max(pk, v); const cur = eq.length ? eq[eq.length - 1][1] : 0;
-  if (pk > 0 && cur > 0 && (cur / pk - 1) * 100 < -n0(ctl.lossTotal, 10)) return { reason: `누적 낙폭 한도(-${ctl.lossTotal}%) 넘음` };
+  if (pk > 0 && cur > 0 && (cur / pk - 1) * 100 < -n0(ctl.lossTotal, 10)) return { loss: 1, reason: `누적 낙폭 한도(-${ctl.lossTotal}%) 넘음` };
   return null;
 }
 /* 다음 거래일 주문 계획(D = 마지막 수집일 종가 기준). 무엇을 몇 주 살지·팔지는 가상 계좌와 같은 SM.paPlan이 정하고,
@@ -114,6 +114,7 @@ const credsOf = (env) => {
 };
 const planText = (pl, mode) => {
   const esc = N.esc, won = N.won, nx = SM.nextOpen(pl.date), L = [`🤖 <b>모의 자동 주문 계획</b> (${esc(pl.date)} 종가 기준 · ${SM.mdw(nx)} ${hmTxt(openHm(nx) + 5)} 실행)`];
+  if (pl.sellOnly) L.push('⛔ 손실 한도로 매수는 멈춤 · 매도만 계속');
   if (!pl.orders.length) L.push('주문 없음');
   for (const o of pl.orders) L.push(`• ${o.side === 'B' ? '매수' : '매도'} ${esc(o.name)} ${won(o.qty)}주 ${o.side === 'B' ? '지정가 ' + won(o.price) : '시장가'}`);
   if (pl.cut) L.push(`<i>안전 한도 때문에 줄이거나 뺀 매수 ${pl.cut}건</i>`);
@@ -123,23 +124,24 @@ const planText = (pl, mode) => {
 
 async function runPlan(ctx) {
   const { ctl, bot, kis, univ, names, settings, now } = ctx, today = kstNow(now).date, out = { notes: [] };
-  if (bot.halt && ctl.ack && ctl.ack > bot.halt.at) { bot.halt = null; bot.pkFrom = today; } // 앱에서 ‘재개’를 누름
+  if (bot.halt && ctl.ack && ctl.ack > bot.halt.at) { if (bot.halt.loss) bot.pkFrom = today; bot.halt = null; } // 앱에서 ‘재개’를 누름
   const from = kstNow(now - 10 * 86400000).date, rows = await kis.fills(from, today).then((x) => x.map((f) => Object.assign({}, f))).catch(() => null);
   if (rows) { const allRows = []; for (const e of bot.log) if (e.odno && e.d >= from) { const r = rows.filter((f) => f.odno === e.odno && f.d === e.d); if (r.length) allRows.push({ d: e.d, odno: e.odno, qty: r.reduce((a, f) => a + f.qty, 0), px: r.reduce((a, f) => a + f.qty * f.px, 0) / r.reduce((a, f) => a + f.qty, 0) }); } applyOrders(bot, allRows); }
   const bal = await kis.balance();
-  if (!bot.halt) { const h = safety(bot, ctl, bal, today); if (h) { bot.halt = Object.assign(h, { at: Date.now() }); out.halted = true; } } else safety(bot, ctl, bal, today);
-  if (bot.halt) { bot.status = 'halt'; bot.msg = bot.halt.reason; return out; }
+  const h = safety(bot, ctl, bal, today); if (h && (!bot.halt || (bot.halt.loss && !h.loss))) { bot.halt = Object.assign(h, { at: Date.now() }); out.halted = true; } /* 손실로 멈춘 중에 장부까지 어긋나면 모두 멈춤으로 바꿈 */
+  if (bot.halt && !bot.halt.loss) { bot.status = 'halt'; bot.msg = bot.halt.reason; return out; }
   const pl = makePlan(bot, ctl, univ, names, bal.cash && bal.cash.d2, settings, ctx.at, equityOf(bot, ctl, bal));
+  if (bot.halt) { pl.orders = pl.orders.filter((o) => o.side === 'S'); pl.cuts = []; }
   if (!pl.date) { bot.status = 'warn'; bot.msg = '시세 자료를 읽지 못함'; return out; }
   if (bot.plan && bot.plan.date >= pl.date) { bot.status = 'ok'; bot.msg = '같은 기준일 계획 유지(새 시세 없음)'; return out; } // 아침 보완 수집 등 — 승인 상태를 지우지 않음
-  bot.plan = { date: pl.date, at: Date.now(), mode: ctl.mode, orders: pl.orders, miss: pl.miss, cut: pl.cuts.length, slotAmt: pl.slotAmt || 0, done: '' };
-  bot.status = 'ok'; bot.msg = pl.miss.length ? `보유 ${pl.miss.length}종목은 시세가 없어 매도 신호를 보지 못함` : ''; out.newPlan = true;
+  bot.plan = { date: pl.date, at: Date.now(), mode: ctl.mode, orders: pl.orders, miss: pl.miss, cut: pl.cuts.length, slotAmt: pl.slotAmt || 0, done: '' }; if (bot.halt) bot.plan.sellOnly = 1;
+  bot.status = bot.halt ? 'halt' : 'ok'; bot.msg = pl.miss.length ? `보유 ${pl.miss.length}종목은 시세가 없어 매도 신호를 보지 못함` : ''; out.newPlan = true;
   return out;
 }
 async function runExec(ctx) {
   const { ctl, bot, kis, univ, now, ignoreTime } = ctx, today = kstNow(now).date, out = { sent: 0, skipped: 0, errors: 0 };
   const pl = bot.plan;
-  if (bot.halt) { bot.msg = '정지 상태: ' + bot.halt.reason; return out; }
+  if (bot.halt && !bot.halt.loss) { bot.msg = '정지 상태: ' + bot.halt.reason; return out; }
   if (pl && pl.done && pl.done === today) return out; // 오늘 이미 실행함: 늦게 도는 GitHub 예약이 아침 결과 문구를 덮어쓰지 않게
   if (!pl || !pl.orders || pl.done) { bot.msg = pl && pl.done ? '이미 실행한 계획' : '실행할 계획 없음'; return out; }
   if (!ignoreTime && !timeOk(now)) { const o = openHm(today); bot.msg = `주문 시간(거래일 ${hmTxt(o)}~${hmTxt(o + 28)})이 아님 — 시가 체결 전제와 달라 건너뜀`; pl.missed = today; return out; }
@@ -149,6 +151,7 @@ async function runExec(ctx) {
   const ord = pl.orders.slice().sort((a, b) => (a.side === b.side ? 0 : a.side === 'S' ? -1 : 1));
   for (const o of ord) {
     const base = { d: today, key: o.key, side: o.side, code: o.code, name: o.name, qty: o.qty, price: o.price, sigPx: o.close, sid: o.sid, why: o.why }; if (o.take) base.take = o.take;
+    if (bot.halt && o.side === 'B') { bot.log.push(Object.assign(base, { st: 'skip', note: '손실 한도로 매수 멈춤' })); out.skipped++; continue; }
     if (!ok.has(o.key)) { bot.log.push(Object.assign(base, { st: 'skip', note: '승인 안 됨' })); out.skipped++; continue; }
     if (exSet.has(o.code + '|' + o.side) || bot.log.some((e) => e.key === o.key && e.odno)) { out.skipped++; continue; } // 이미 낸 주문(다시 실행돼도 중복 없음)
     try { const odno = await sendOrder(kis, o); bot.log.push(Object.assign(base, { st: 'sent', odno, fillQty: 0 })); out.sent++; } catch (e) { bot.log.push(Object.assign(base, { st: 'error', note: e.message })); out.errors++; }
@@ -180,8 +183,8 @@ async function main() {
     bot.runAt = new Date().toISOString(); bot.lastRun = mode;
     await N.writeDoc(sa, tok, uid, 'bot', bot);
     if (tg.token && tg.chat) {
-      if (out.halted) await N.sendTg(tg.token, tg.chat, `⛔ <b>모의 자동 주문 정지</b>: ${N.esc(bot.halt.reason)}\n앱 손익 화면 ‘모의 자동 주문’에서 확인 후 ‘재개’를 누르세요.`).catch(() => {});
-      else if (out.newPlan) await N.sendTg(tg.token, tg.chat, planText(bot.plan, ctl.mode)).catch(() => {});
+      if (out.halted) await N.sendTg(tg.token, tg.chat, `⛔ <b>모의 자동 주문 ${bot.halt.loss ? '매수 정지' : '정지'}</b>: ${N.esc(bot.halt.reason)}${bot.halt.loss ? `\n파는 주문은 계속합니다${ctl.mode === 'approve' ? '(승인형이라 매도도 앱에서 승인해야 나갑니다)' : ''}.` : ''}\n앱 손익 화면 ‘모의 자동 주문’에서 확인 후 ‘재개’를 누르세요.`).catch(() => {});
+      if (out.newPlan) await N.sendTg(tg.token, tg.chat, planText(bot.plan, ctl.mode)).catch(() => {});
       else if (mode === 'exec' && (out.sent || out.errors)) await N.sendTg(tg.token, tg.chat, `🤖 모의 자동 주문 실행: ${N.esc(bot.msg)}`).catch(() => {});
     }
     console.log(mode === 'exec' ? '실행 단계 완료' : '계획 단계 완료'); // 내용은 쓰지 않음(공개 기록)
