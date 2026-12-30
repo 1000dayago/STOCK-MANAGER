@@ -72,11 +72,14 @@
   const isHoliday = (d) => /-(12-31|01-01)$/.test(d) || (KRX_OFF[d.slice(0, 4)] || '').split(' ').includes(d.slice(5));
   const isOpenDay = (d) => dowOf(d) % 6 !== 0 && !isHoliday(d);
   const nextOpen = (d) => { let x = ymdAdd(d, 1); while (!isOpenDay(x)) x = ymdAdd(x, 1); return x; };
+  /* 1시간 늦게 여는 날(오전 10시 개장): 해마다 첫 거래일 + 수능일(그 해 달력을 넣을 때 함께 추가, 3월 시행계획에서 다시 확인) */
+  const KRX_LATE = { 2027: '11-18' };
+  const lateOpen = (d) => isOpenDay(d) && ((KRX_LATE[d.slice(0, 4)] || '').split(' ').includes(d.slice(5)) || nextOpen(`${+d.slice(0, 4) - 1}-12-31`) === d);
   const mdw = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}(${'일월화수목금토'[dowOf(d)]})`;
   /* base = 장이 끝난 마지막 날. 다음 장까지, 또는 그다음 장까지 사이에 쉬는 평일이 있으면 알림 문장 */
   function holidayNote(base) {
     const offs = (a, b) => { const L = []; for (let x = ymdAdd(a, 1); x < b; x = ymdAdd(x, 1)) if (dowOf(x) % 6 !== 0) L.push(mdw(x)); return L; }, n1 = nextOpen(base), n2 = nextOpen(n1), o1 = offs(base, n1), L = o1.length ? o1 : offs(n1, n2), n = o1.length ? n1 : n2;
-    return L.length ? `${L.join('·')} 휴장 · ${o1.length ? '다음 장은' : `${mdw(n1)} 다음 장은`} ${mdw(n)}${n.slice(0, 4) !== base.slice(0, 4) ? ' 오전 10시' : ''}` : '';
+    return L.length ? `${L.join('·')} 휴장 · ${o1.length ? '다음 장은' : `${mdw(n1)} 다음 장은`} ${mdw(n)}${lateOpen(n) ? ' 오전 10시' : ''}` : lateOpen(n1) ? `${mdw(n1)} 장은 오전 10시에 엽니다` : '';
   }
   function normalizeState(obj) {
     const s = newState();
@@ -926,6 +929,10 @@
     const pf = portfolio(state), value = heldValue(pf), equity = Math.max(0, Math.round(a.total + allocProfit(state, pf) - a.base)), pct = a.pct > 0 ? a.pct : 100, pool = Math.floor((equity * pct) / 100), per = Math.floor(pool / a.slots); /* pool: 주식에 쓸 돈. 나머지(keep)는 현금으로 남김 */
     return { equity, value, pct, pool, keep: equity - pool, loss: a.loss > 0 ? Math.round(equity * a.loss) : 0, full: pct < 100 && value >= pool, cash: Math.max(0, pool - value), over: Math.max(0, value - equity), per, slots: a.slots, used: pf.holdings, free: Math.max(0, a.slots - pf.holdings), at: a.at, big: pf.weights.filter((w) => per > 0 && w.valueKRW > per * 2).map((w) => w.name) };
   }
+  /* 자동 주문을 멈출 손실(%). 누적: 견딜 손실을 정했으면 그 금액 ÷ 주식에 쓸 돈, 아니면 과거 최대 낙폭 × 1.3.
+     하루: 핵심 전략 6개를 9년 굴렸을 때 -3%는 1년에 5~9번이라 자주 멈추고, -8%는 2~3년에 한 번쯤(가장 나쁜 날 -10~-17%) */
+  const BOT_DAY = 8;
+  function botLimits(slots, al) { return { lossDay: BOT_DAY, lossTotal: Math.min(90, Math.ceil(al && al.loss > 0 && al.pool > 0 ? (al.loss / al.pool) * 100 - 1e-6 : allocDd(slots) * ALLOC_PAD)) }; }
   const noteKey = (type, id) => type + '_' + id;
   function noteKeysOfStock(stock) {
     const keys = ['stock_' + stock.id];
@@ -936,9 +943,9 @@
 
   Object.assign(SM, {
     paperStock, paperSettings, paperStats, tagPaper, isPre, watchGap, addPlan, removePlan, planPreview,
-    qtyForAmount, lotPreview, compareVersions, setPrice, applyAutoPrice, applyLivePrice, cleanQuoteUrl, priceNote, addDividend, removeDividend, dividendTotals, DIV_TAX, priceAge, splitAdjust, addEvent, removeEvent, upcomingEvents, fillLink, linksFor, portfolio, allocSet, allocOf, allocShare, allocDd, noteKey, noteKeysOfStock,
+    qtyForAmount, lotPreview, compareVersions, setPrice, applyAutoPrice, applyLivePrice, cleanQuoteUrl, priceNote, addDividend, removeDividend, dividendTotals, DIV_TAX, priceAge, splitAdjust, addEvent, removeEvent, upcomingEvents, fillLink, linksFor, portfolio, allocSet, allocOf, allocShare, allocDd, botLimits, noteKey, noteKeysOfStock,
     DEFAULT_SETTINGS, uid, todayStr, num, isBlank, daysBetween, fmtNum, fmtMoney, fmtPct, curOf, ratesOf,
-    isOpenDay, nextOpen, holidayNote, mdw, newState, normalizeState, newStock, dayChange, lotSold, lotRem, lotFeePerShare, addLot, addStrat, updateLot, deleteLot,
+    isOpenDay, nextOpen, lateOpen, holidayNote, mdw, newState, normalizeState, newStock, dayChange, lotSold, lotRem, lotFeePerShare, addLot, addStrat, updateLot, deleteLot,
     mergeLots, unmergeLot, splitLot, stockSummary, lotView, computeSale, allocate, remainingAfter,
     recordSale, isClosed, lotStrats, lotMain, cfgVer, cfgVerKeep, sigLogAdd, sigLogReport, krTick, roundTick, SALE_REASONS, stratLedger, pnlReport, orderedList, layoutMove, layoutMoveBlock, layoutMoveGroupStep, layoutGroupSpan, layoutAddGroup, layoutRename, layoutRemoveGroup, avgCalc, qtyForTarget, breakEvenPrice, autoBuyFee,
   });

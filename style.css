@@ -2431,3 +2431,5 @@ table.fintab { width: 100%; font-variant-numeric: tabular-nums; } table.fintab {
   .scf > tbody > tr:not(.open) .chip { padding: 2px 9px; margin: 0; } .scf > tbody > tr:not(.open) td small { display: none !important; }
   .sigtab td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; color: var(--muted); }
 }
+/* v1.249 모의 주문: 내 투자금에 맞추기 */
+.botmine { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; margin: 8px 0 12px; border: 1px solid var(--line); border-radius: 12px; } .botmine small { display: block; } .botmine .btn { flex: none; }

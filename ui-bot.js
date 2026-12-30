@@ -7,7 +7,7 @@
   const fmt = (v) => (v == null || !isFinite(v) ? '-' : Math.round(Number(v)).toLocaleString('en-US'));
   const pc = (v) => (v == null || !isFinite(v) ? '-' : (v >= 0 ? '+' : '') + (v * 100).toFixed(2) + '%');
   const shortNm = (s) => String(s || '').replace(/ : .*$/, '').replace(/^예시 · /, '');
-  const DEF = { on: false, mode: 'approve', strats: [], slots: 20, fund: 10000000, per: 2000000, maxOrders: 20, maxDayAmt: 10000000, buyCap: 3, lossDay: 3, lossTotal: 10 };
+  const DEF = { on: false, mode: 'approve', strats: [], slots: 20, fund: 10000000, per: 2000000, maxOrders: 20, maxDayAmt: 10000000, buyCap: 3, lossDay: 8, lossTotal: 52 };
   let ctl = null, bot = null, at = 0, busy = false, editing = false;
   const user = () => { const sy = SM.sync && SM.sync.S; return sy && sy.user; };
   async function load(force) {
@@ -25,24 +25,35 @@
     try { await A.botWrite(next); ctl = next; mark(); paint(); if (msg) toast(msg); return true; } catch (e) { toast('저장하지 못했습니다: ' + (e.message || e), true); return false; }
   }
   const ST = { sent: ['neu', '주문 들어감'], filled: ['up', '체결'], partial: ['warnc', '일부 체결'], cancel: ['off', '취소·거부'], error: ['down', '실패'], skip: ['off', '승인 안 됨'] };
+  /* 내 투자금 설정(추천 › 자금 자동 배분)을 자동 주문 값으로 */
+  const mine = () => { const al = SM.allocOf(A.getState()); return al && al.pool > 0 ? Object.assign({ slots: al.slots, fund: al.pool, maxDayAmt: al.pool, maxOrders: Math.min(30, Math.max(20, al.slots)) }, SM.botLimits(al.slots, al)) : null; };
+  const same = (c, m) => ['slots', 'maxDayAmt', 'fund', 'lossTotal', 'lossDay', 'maxOrders'].every((k) => Number(c[k]) === m[k]);
+  function limHtml(c) {
+    const n = c.slots > 0 ? c.slots : 20, dd = Math.round(SM.allocDd(n)), t = Number(c.lossTotal) || 0, d = Number(c.lossDay) || 0, w = (p) => (c.fund > 0 ? ` (약 ${fmt((c.fund * p) / 100)}원)` : '');
+    return `<p class="hint keep">고점에서 <b>${t}%</b>${w(t)} 떨어지거나 하루에 <b>${d}%</b>${w(d)} 넘게 잃으면 매수와 매도 주문을 모두 멈춥니다.</p>${t <= dd ? `<p class="hint warn keep">비슷한 전략이 과거에 최대 약 ${dd}% 떨어졌습니다. 한도가 이보다 작으면 도중에 멈춰 끝까지 시험하지 못할 수 있습니다.</p>` : ''}${d < 5 ? `<p class="hint warn keep">하루 -3%는 과거에 1년에 5~9번 있었습니다. ${SM.botLimits(n).lossDay}%를 추천합니다.</p>` : ''}`;
+  }
   function formHtml(c) {
+    const m = mine(); if (!ctl && m) c = Object.assign({}, c, m); /* 처음 켤 때는 내 투자금 설정을 미리 채움 */
     const S = A.getState(), svs = (S.strategies || []).filter((x) => x.cfg && x.folder !== SM.CAUTION_FOLDER && (x.cfg.market || 'KR') === 'KR'), on = new Set((c.strats || []).map((x) => x.sid));
     const paSids = new Set((A.paAccts ? A.paAccts() : []).flatMap((a) => (a.mix ? a.mix.map((m) => m.sid) : [a.sid])));
     return `<form id="botForm" class="botform">
       <p><b>방식</b> <label class="chk"><input type="radio" name="mode" value="approve" ${c.mode !== 'auto' ? 'checked' : ''}> 승인형 <small class="muted">(저녁 계획 → 내가 승인한 주문만 아침에 실행)</small></label> <label class="chk"><input type="radio" name="mode" value="auto" ${c.mode === 'auto' ? 'checked' : ''}> 완전 자동</label></p>
       <p><b>전략</b> <small class="muted">최대 2개 · 켤 때의 설정을 고정(나중에 전략을 고쳐도 자동 주문은 그대로)</small></p>
       <div class="stratlist palist">${svs.map((x) => `<label class="chk"><input type="checkbox" name="botSid" value="${esc(x.id)}" ${on.has(x.id) ? 'checked' : ''}> <span>${esc(shortNm(x.name))}${paSids.has(x.id) ? ' <small class="muted">가상 계좌로 검증 중</small>' : ''}</span></label>`).join('') || '<p class="muted">저장된 전략이 없습니다.</p>'}</div>
-      <div class="grid2"><label>몇 칸으로 나눌까요 <small class="muted">가상 계좌와 같은 규칙</small><select class="inp" name="slots">${[...new Set([10, 15, 20, 25, 30].concat(c.slots > 0 ? [c.slots] : []))].sort((a, b) => a - b).map((n) => `<option value="${n}" ${n === c.slots ? 'selected' : ''}>${n}칸${n === 20 ? ' (추천)' : ''}</option>`).join('')}<option value="0" ${c.slots > 0 ? '' : 'selected'}>안 나눔(전략에 적힌 금액)</option></select></label><label>굴릴 돈(원) <small class="muted">가상 계좌 시작 자금과 같게 · 0이면 모의 계좌 전체</small><input name="fund" value="${fmt(c.fund)}" inputmode="numeric"></label>
+      ${m ? `<div class="botmine"><span><b>내 투자금에 맞추기</b> <small class="muted">주식에 쓸 돈 ${fmt(m.fund)}원 · ${m.slots}칸 · ${m.lossTotal}%에서 멈춤</small></span><button type="button" class="btn sm" data-act="botMine" ${same(c, m) ? 'disabled' : ''}>${same(c, m) ? '맞춰짐' : '맞추기'}</button></div>` : '<p class="hint keep">종목 › 추천에서 ‘살 금액 자동으로 정하기’를 켜면 견딜 손실에 맞춘 값이 여기에 채워집니다.</p>'}
+      <div class="grid2"><label>몇 칸으로 나눌까요 <small class="muted">가상 계좌와 같은 규칙</small><select class="inp" name="slots" data-change="botLim">${[...new Set([10, 15, 20, 25, 30].concat(c.slots > 0 ? [c.slots] : []))].sort((a, b) => a - b).map((n) => `<option value="${n}" ${n === c.slots ? 'selected' : ''}>${n}칸${n === 20 ? ' (추천)' : ''}</option>`).join('')}<option value="0" ${c.slots > 0 ? '' : 'selected'}>안 나눔(전략에 적힌 금액)</option></select></label><label>굴릴 돈(원) <small class="muted">가상 계좌 시작 자금과 같게 · 0이면 모의 계좌 전체</small><input name="fund" data-input="botLim" value="${fmt(c.fund)}" inputmode="numeric"></label>
       <label>종목당 한도(원) <small class="muted">안 나눔일 때만 씀</small><input name="per" value="${fmt(c.per)}" inputmode="numeric"></label><label>하루 최대 주문 건수<input name="maxOrders" value="${c.maxOrders}" inputmode="numeric"></label>
       <label>하루 매수 총액 한도(원)<input name="maxDayAmt" value="${fmt(c.maxDayAmt)}" inputmode="numeric"></label><label>매수 지정가 상한(전일 종가 +%) <small class="muted">이보다 높게 시작하면 안 삼</small><input name="buyCap" value="${c.buyCap}" inputmode="decimal"></label>
-      <label>하루 손실 한도(%) <small class="muted">넘으면 자동 정지</small><input name="lossDay" value="${c.lossDay}" inputmode="decimal"></label><label>누적 낙폭 한도(%) <small class="muted">고점 대비, 넘으면 자동 정지</small><input name="lossTotal" value="${c.lossTotal}" inputmode="decimal"></label></div>
+      <label>하루 손실 한도(%) <small class="muted">넘으면 자동 정지</small><input name="lossDay" data-input="botLim" value="${c.lossDay}" inputmode="decimal"></label><label>누적 낙폭 한도(%) <small class="muted">고점 대비, 넘으면 자동 정지</small><input name="lossTotal" data-input="botLim" value="${c.lossTotal}" inputmode="decimal"></label></div>
+      <div id="botLimBox">${limHtml(c)}</div>
       <div class="btns"><button type="button" class="btn primary" data-act="botSave">${c.on ? '설정 저장' : '저장하고 켜기'}</button>${editing ? '<button type="button" class="btn" data-act="botEditCancel">취소</button>' : ''}</div></form>`;
   }
   function planHtml(c, b) {
     const pl = b && b.plan; if (!pl) return '<p class="muted">아직 주문 계획이 없습니다. 켜 두면 다음 수집(저녁) 뒤에 계획이 만들어집니다.</p>';
     const appr = c.approve && c.approve.date === pl.date ? new Set(c.approve.keys || []) : null, approveMode = c.mode !== 'auto';
     const rows = (pl.orders || []).map((o) => `<tr><td>${approveMode && !pl.done ? `<input type="checkbox" class="botok" value="${esc(o.key)}" ${!appr || appr.has(o.key) ? 'checked' : ''}>` : ''}</td><td><span class="chip ${o.side === 'B' ? 'up' : 'down'}">${o.side === 'B' ? '매수' : '매도'}</span></td><td>${esc(o.name)}</td><td>${fmt(o.qty)}</td><td>${o.side === 'B' ? '지정가 ' + fmt(o.price) : '시장가'}</td><td>${fmt(o.close)}</td><td><small>${esc(o.why || '')}${o.cut ? ` · ${esc(o.cut)}` : ''}</small></td></tr>`).join('');
-    const stTxt = pl.done ? `${esc(pl.done)} 실행함` : approveMode ? (appr ? `승인 ${appr.size}건 · 다음 거래일 08:35 실행` : '⏳ 승인 대기 — 승인한 주문만 실행') : '다음 거래일 08:35 자동 실행';
+    const nx = SM.nextOpen(pl.date), when = `${SM.mdw(nx)} ${SM.lateOpen(nx) ? '09:35(10시 개장)' : '08:35'}`;
+    const stTxt = pl.done ? `${esc(pl.done)} 실행함` : approveMode ? (appr ? `승인 ${appr.size}건 · ${when} 실행` : '⏳ 승인 대기 — 승인한 주문만 실행') : `${when} 자동 실행`;
     return `<p><b>${esc(pl.date)} 종가 기준 계획</b> <span class="chip ${pl.done ? 'off' : appr || !approveMode ? 'neu' : 'warnc'}">${stTxt}</span>${pl.missed ? ` <span class="chip down">${esc(pl.missed)} 주문 시간 놓침</span>` : ''}</p>
       ${(pl.orders || []).length ? `<div class="tablewrap"><table class="cytab bottab"><thead><tr><th></th><th>구분</th><th>종목</th><th>수량</th><th>주문</th><th>신호 종가</th><th>사유</th></tr></thead><tbody>${rows}</tbody></table></div>${approveMode && !pl.done ? `<div class="btns"><button type="button" class="btn primary sm" data-act="botApprove" data-date="${esc(pl.date)}">체크한 주문 승인</button></div>` : ''}` : '<p class="muted">주문 없음</p>'}${pl.cut ? `<p class="hint keep">안전 한도 때문에 줄이거나 뺀 매수 ${pl.cut}건 · 가상 계좌와 수량이 달라집니다.</p>` : ''}`;
   }
@@ -55,7 +66,7 @@
       <li>KIS Developers에서 <b>모의투자</b> 계좌와 모의투자용 앱키·앱시크릿을 받습니다.</li>
       <li>GitHub Secrets에 <code>KIS_MOCK_APPKEY</code>, <code>KIS_MOCK_APPSECRET</code>, <code>KIS_MOCK_ACCOUNT</code>(<code>12345678-01</code> 꼴). 3단계를 모의 계좌로 설정했다면(<code>KIS_MOCK</code>=1) 그 키를 그대로 씁니다. 2단계 <code>FIREBASE_SA</code>·<code>FB_UID</code>도 필요합니다.</li>
       <li>이 카드에서 전략·한도를 고르고 <b>저장하고 켜기</b>(칸 수·굴릴 돈을 가상 계좌와 같게 두면 살 수량도 같습니다) → 그날 저녁 수집 뒤 계획 → (승인형이면 승인) → 다음 거래일 08:33·08:41·08:49 중 처음 돈 실행이 주문을 넣습니다.</li>
-    </ol><p class="hint keep"><b>안전장치</b>: 모의투자 주소·모의 주문 거래 ID만 허용(실전 주문은 코드에 없음) · 08:30~08:58에만 주문 · 같은 종목·방향은 하루 한 번(다시 실행돼도 중복 없음) · 장부와 모의 계좌 잔고가 다르거나 손실 한도를 넘으면 자동 정지(‘재개’ 전까지) · 이 모의 계좌에서는 <b>직접 주문하지 마세요</b>(잔고가 달라져 정지됨). GitHub는 저장소에 60일 동안 변화가 없으면 예약 실행을 멈출 수 있습니다.</p></details>`;
+    </ol><p class="hint keep"><b>안전장치</b>: 모의투자 주소·모의 주문 거래 ID만 허용(실전 주문은 코드에 없음) · 08:30~08:58에만 주문(새해 첫 거래일·수능일처럼 10시에 여는 날은 09:30~09:58) · 같은 종목·방향은 하루 한 번(다시 실행돼도 중복 없음) · 장부와 모의 계좌 잔고가 다르거나 손실 한도를 넘으면 자동 정지(‘재개’ 전까지) · 이 모의 계좌에서는 <b>직접 주문하지 마세요</b>(잔고가 달라져 정지됨). GitHub는 저장소에 60일 동안 변화가 없으면 예약 실행을 멈출 수 있습니다.</p></details>`;
   function inner() {
     const u = user(), c = Object.assign({}, DEF, ctl || {}), b = bot;
     const head = `<div class="row between"><h2>🤖 모의 자동 주문 <small class="muted">4단계 · 모의투자 계좌 · 장전 동시호가 주문</small></h2>${c.on ? '<button type="button" class="btn sm danger" data-act="botStop">⛔ 즉시 정지</button>' : ''}</div>`;
@@ -71,6 +82,8 @@
   const paint = () => { const el = document.getElementById('botCard'); if (el) el.innerHTML = inner(); };
   for (const v of ['pnl', 'settings']) A.afterRender[v] = ((o) => function () { if (o) o(); if (document.getElementById('botCard') && user()) load().then(paint); })(A.afterRender[v]);
   const numIn = (f, k, d, lo, hi) => { const v = Number(String((f.querySelector(`[name=${k}]`) || {}).value || '').replace(/,/g, '')); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
+  const limPaint = () => { const f = document.getElementById('botForm'), el = document.getElementById('botLimBox'); if (!f || !el) return; el.innerHTML = limHtml({ slots: numIn(f, 'slots', 20, 0, 50), fund: numIn(f, 'fund', 0, 0, 1e13), lossDay: numIn(f, 'lossDay', 8, 0, 90), lossTotal: numIn(f, 'lossTotal', 52, 0, 90) }); const b = f.querySelector('[data-act=botMine]'); if (b) { b.disabled = false; b.textContent = '맞추기'; } };
+  A.inputHandlers.botLim = limPaint; A.changeHandlers.botLim = limPaint;
   Object.assign(A.handlers, {
     botSave: async () => {
       const f = document.getElementById('botForm'); if (!f) return;
@@ -80,14 +93,16 @@
       const strats = ids.map((id) => { const sv = (S.strategies || []).find((x) => x.id === id); if (!sv || !sv.cfg) return null; const cfg = JSON.parse(JSON.stringify(sv.cfg)); delete cfg.from; delete cfg.to; const ver = SM.cfgVer(cfg), p = prev.get(id); if (SM.cfgVerKeep) SM.cfgVerKeep(S, cfg); return p && p.ver === ver ? p : { sid: id, name: sv.name, cfg, ver }; }).filter(Boolean);
       const mode = (f.querySelector('[name=mode]:checked') || {}).value === 'auto' ? 'auto' : 'approve';
       if (mode === 'auto' && !(ctl && ctl.mode === 'auto') && !confirm('완전 자동: 승인 없이 계획된 주문이 매일 아침 모의투자 계좌에 들어갑니다. 켤까요?')) return;
-      const ok = await writeCtl({ on: true, mode, strats, slots: Math.round(numIn(f, 'slots', 20, 0, 50)), fund: numIn(f, 'fund', 10000000, 0, 1e13), per: numIn(f, 'per', 2000000, 0, 1e12), maxOrders: Math.round(numIn(f, 'maxOrders', 20, 0, 30)), maxDayAmt: numIn(f, 'maxDayAmt', 10000000, 0, 1e13), buyCap: numIn(f, 'buyCap', 3, 0, 29), lossDay: numIn(f, 'lossDay', 3, 0.1, 30), lossTotal: numIn(f, 'lossTotal', 10, 0.1, 90) }, '모의 자동 주문 설정을 저장했습니다(켜짐)');
+      const ok = await writeCtl({ on: true, mode, strats, slots: Math.round(numIn(f, 'slots', 20, 0, 50)), fund: numIn(f, 'fund', 10000000, 0, 1e13), per: numIn(f, 'per', 2000000, 0, 1e12), maxOrders: Math.round(numIn(f, 'maxOrders', 20, 0, 30)), maxDayAmt: numIn(f, 'maxDayAmt', 10000000, 0, 1e13), buyCap: numIn(f, 'buyCap', 3, 0, 29), lossDay: numIn(f, 'lossDay', 8, 0.1, 30), lossTotal: numIn(f, 'lossTotal', 52, 0.1, 90) }, '모의 자동 주문 설정을 저장했습니다(켜짐)');
       if (ok) { editing = false; A.save(); paint(); }
     },
+    botMine: () => { const f = document.getElementById('botForm'), m = mine(); if (!f || !m) return; const sl = f.querySelector('[name=slots]'); if (![...sl.options].some((o) => +o.value === m.slots)) sl.add(new Option(m.slots + '칸', m.slots));
+      for (const k of Object.keys(m)) f.querySelector(`[name=${k}]`).value = k === 'fund' || k === 'maxDayAmt' ? fmt(m[k]) : m[k]; limPaint(); const b = f.querySelector('[data-act=botMine]'); b.textContent = '맞춰짐'; b.disabled = true; },
     botEdit: () => { editing = true; paint(); },
     botEditCancel: () => { editing = false; paint(); },
     botReload: async () => { await load(true); paint(); },
     botStop: async () => { if (!confirm('모의 자동 주문을 끌까요? (이미 들어간 주문은 증권사 앱에서 직접 취소)')) return; await writeCtl({ on: false }, '자동 주문을 껐습니다'); },
-    botResume: async () => { if (!confirm('정지 사유를 확인하고 해결했나요? 재개하면 다음 서버 실행 때 다시 점검합니다.')) return; await writeCtl({ ack: Date.now() }, '재개를 기록했습니다'); },
+    botResume: async () => { if (!confirm('정지 사유를 확인하고 해결했나요? 재개하면 다음 서버 실행 때 다시 점검하고, 손실 한도는 그날 금액부터 새로 셉니다.')) return; await writeCtl({ ack: Date.now() }, '재개를 기록했습니다'); },
     botApprove: async (el) => { const keys = [...document.querySelectorAll('#botCard .botok:checked')].map((x) => x.value); await writeCtl({ approve: { date: el.dataset.date, keys, at: Date.now() } }, `${keys.length}건 승인했습니다`); },
   });
 })();

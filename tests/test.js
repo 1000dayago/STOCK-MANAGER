@@ -1591,7 +1591,7 @@ t('주문 수량 맞추기: 백테스트 = 가상 계좌 = 모의 주문(분할 
   const day = days.findIndex((_, i) => i > 0 && [...U.values()].filter((d) => d.v[i] > 5000000).length >= 1), u = cutTo(day), b0 = BT.newBot(), full = BT.makePlan(b0, ctl, u, names, 5e8, S0, '', 1e7), lim = BT.makePlan(b0, Object.assign({}, ctl, { maxDayAmt: 5e5, buyCap: 3 }), u, names, 5e8, S0, '', 1e7);
   assert.equal(full.orders[0].qty, Math.floor(2e6 / full.orders[0].close)); assert.ok(lim.orders[0].qty < full.orders[0].qty && /하루 총액 한도/.test(lim.orders[0].cut) && lim.cuts.length >= 1); assert.equal(BT.makePlan(b0, Object.assign({}, ctl, { maxOrders: 0 }), u, names, 5e8, S0, '', 1e7).orders.length, 0);
   const b1 = BT.newBot(); assert.equal(BT.equityOf(b1, ctl, { cash: { tot: 5e8 } }), 1e7); assert.equal(BT.equityOf(b1, ctl, { cash: { tot: 4.99e8 } }), 9e6); assert.equal(BT.equityOf(b1, Object.assign({}, ctl, { fund: 2e7 }), { cash: { tot: 4.99e8 } }), 2e7); assert.equal(BT.equityOf(b1, Object.assign({}, ctl, { fund: 0 }), { cash: { tot: 4.99e8 } }), 4.99e8); assert.equal(BT.equityOf(b1, ctl, {}), 0);
-  const b2 = BT.newBot(); BT.safety(b2, ctl, { hold: [], cash: { tot: 5e8 } }, '2026-02-03'); assert.ok(/하루 손실/.test(BT.safety(b2, ctl, { hold: [], cash: { tot: 5e8 - 4e5 } }, '2026-02-04').reason)); // 손실 한도도 굴리는 돈 기준(5억 기준이면 -0.08%라 안 걸림)
+  const b2 = BT.newBot(); BT.safety(b2, ctl, { hold: [], cash: { tot: 5e8 } }, '2026-02-03'); assert.ok(/하루 손실/.test(BT.safety(b2, ctl, { hold: [], cash: { tot: 5e8 - 9e5 } }, '2026-02-04').reason)); // 손실 한도도 굴리는 돈 기준(5억 기준이면 -0.18%라 안 걸림)
   /* 내 매매 기록: 일부 판 순번은 분할 익절 신호를 다시 내지 않음 */
   assert.equal(sg({ qty: 8, partDone: true }).qty, 0);
 });
@@ -1776,7 +1776,7 @@ t('버전 비교', () => {
   const mk = (vol, base) => { const d = { d: days.slice(), o: [], h: [], l: [], c: [], v: [] }; days.forEach((_, i) => { const c = (base || 10000) + i * 10; d.o.push(c); d.h.push(c); d.l.push(c); d.c.push(c); d.v.push(i === 29 ? vol : 1000000); }); return d; };
   const univ = new Map([['A', mk(5000000)], ['B', mk(5000000, 20000)], ['C', mk(5000000, 30000)], ['H', mk(10)]]), names = new Map([['A', '에이'], ['B', '비'], ['C', '씨'], ['H', '보유']]);
   const cfg = SM.blankCfg(); Object.assign(cfg, { qtyMode: 'amount', qty: 1000000, maxLots: 1 }); const e = [L('vol', { n: 2000000 })]; cfg.entries = { mode: 'AND', conds: e, expr: { op: 'AND', items: e } }; const x = [L('holdDays', { n: 3 })]; cfg.exits = { mode: 'OR', conds: x, expr: { op: 'OR', items: x } };
-  const ctl = BT.ctlOf({ on: true, mode: 'approve', strats: [{ sid: 's1', name: '전략', cfg }], slots: 0, per: 2000000, maxOrders: 3, maxDayAmt: 2500000, buyCap: 3 });
+  const ctl = BT.ctlOf({ on: true, mode: 'approve', strats: [{ sid: 's1', name: '전략', cfg }], slots: 0, per: 2000000, maxOrders: 3, maxDayAmt: 2500000, buyCap: 3, lossDay: 3, lossTotal: 10 });
   const bot = BT.newBot(); bot.pos.H = { name: '보유', sid: 's1', lots: [{ date: days[10], qty: 5, price: 10000 }] };
   const pl = BT.makePlan(bot, ctl, univ, names, 10000000, {});
   assert.equal(pl.date, D); assert.equal(pl.orders[0].side, 'S'); assert.equal(pl.orders[0].code, 'H'); assert.equal(pl.orders[0].price, 0);
@@ -1801,6 +1801,15 @@ t('버전 비교', () => {
   const kis = BR.kisClient({ appkey: 'k', appsecret: 's', account: '12345678-01', mock: true }, fake);
   const at = (hm) => Date.UTC(2026, 1, 2, Math.floor(hm / 100) - 9, hm % 100); // 2026-02-02 월요일 KST
   assert.ok(BT.timeOk(at(835)) && !BT.timeOk(at(901)) && !BT.timeOk(at(829)) && !BT.timeOk(Date.UTC(2026, 1, 1, -1, 35)));
+  /* 10시에 여는 날: 새해 첫 거래일·수능일은 09:30~09:58, 일찍 시작하면 09:31까지 기다림 */
+  const kt = (d, hm) => Date.parse(`${d}T${hm}:00+09:00`); assert.ok(SM.lateOpen('2027-01-04') && SM.lateOpen('2027-11-18') && !SM.lateOpen('2027-01-05') && !SM.lateOpen('2027-01-01') && SM.lateOpen('2026-01-02'));
+  assert.ok(!BT.timeOk(kt('2027-01-04', '08:35')) && BT.timeOk(kt('2027-01-04', '09:35')) && !BT.timeOk(kt('2027-01-04', '09:59')) && !BT.timeOk(kt('2027-01-05', '09:35')));
+  assert.equal(BT.waitMs(kt('2027-01-04', '08:31')), 60 * 60000); assert.equal(BT.waitMs(kt('2027-01-05', '08:31')), 0); assert.equal(BT.waitMs(kt('2027-01-04', '09:35')), 0); assert.equal(BT.waitMs(kt('2027-01-01', '08:31')), 0);
+  assert.ok(/1\/4\(월\) 09:35 실행/.test(BT.planText({ date: '2026-12-30', orders: [] }, 'auto')) && /1\/5\(화\) 08:35 실행/.test(BT.planText({ date: '2027-01-04', orders: [] }, 'auto'))); assert.equal(SM.holidayNote('2027-11-17'), '11/18(목) 장은 오전 10시에 엽니다');
+  /* 손실 한도: 견딜 손실과 연결, 재개하면 그날부터 다시 셈 */
+  assert.deepEqual(SM.botLimits(20), { lossDay: 8, lossTotal: 52 }); { const sh = SM.allocShare(1e7, 2e6, 20); assert.equal(SM.botLimits(20, { loss: 2e6, pool: sh.stock }).lossTotal, 53); assert.ok(sh.stock * 0.53 <= 2.05e6); }
+  { const b = BT.newBot(), low = { hold: [], cash: { tot: 4e6, d2: 4e6 } }, k0 = { fills: async () => [], balance: async () => low }, c = Object.assign({}, ctl, { lossTotal: 52, lossDay: 90 }); b.eq = [['2026-01-28', 1e7], ['2026-01-29', 4.1e6]];
+    const go = (now, ack) => BT.runPlan({ ctl: Object.assign({}, c, { ack }), bot: b, kis: k0, univ, names, settings: {}, now }); await go(at(2130)); assert.ok(b.halt && /누적/.test(b.halt.reason)); await go(at(2130) + 864e5, Date.now() + 1000); assert.equal(b.halt, null); assert.equal(b.pkFrom, '2026-02-03'); low.cash.tot = 1.8e6; await go(at(2130) + 2 * 864e5, 1); assert.ok(b.halt); }
   const mkBot = () => { const b = BT.newBot(); b.plan = { date: D, orders: clone(pl.orders), done: '' }; return b; }, clone = (o) => JSON.parse(JSON.stringify(o));
   let bb = mkBot(); let r = await BT.runExec({ ctl, bot: bb, kis, univ, now: at(905), wait: 0 }); assert.equal(r.sent, 0); assert.ok(/주문 시간/.test(bb.msg)); assert.equal(bb.plan.done, '');
   r = await BT.runExec({ ctl, bot: bb, kis, univ, now: at(835), wait: 0 }); assert.equal(r.sent, 0); assert.equal(r.skipped, 3); // 승인형인데 승인 없음

@@ -811,6 +811,10 @@ const pickStrat = (page, id) => page.evaluate((v) => SM.app.changeHandlers.btStr
           ok('자동 정지 표시 → ‘재개’는 확인 시각(ack)을 저장', w3.ack && w3.txt, w3);
           await page.click('#botCard [data-act=botStop]'); await page.waitForTimeout(150);
           ok('⛔ 즉시 정지 → 꺼짐 저장, 설정 화면으로', await page.evaluate(() => window.__ctl[window.__ctl.length - 1].on === false && !!document.querySelector('#botForm')));
+          const lm = await page.evaluate(() => { const A = SM.app, S = A.getState(), old = S.settings.alloc, o = {}; S.settings.alloc = { total: 90000000, base: 0, slots: 12, at: '2026-12-01', loss: 0.2, pct: 36 }; A.botSetDocs({ on: false, lossDay: 3, lossTotal: 10 }, null); const q = (n) => document.querySelector(`#botForm [name=${n}]`), tx = () => document.getElementById('botLimBox').textContent;
+            o.warn = tx(); document.querySelector('[data-act=botMine]').click(); const al = SM.allocOf(S); o.v = [q('slots').value, q('fund').value.replace(/,/g, '') === String(al.pool), +q('lossTotal').value >= SM.allocDd(12), q('lossDay').value]; o.ok = tx(); o.off = document.querySelector('[data-act=botMine]').disabled; q('lossTotal').value = '10'; q('lossTotal').dispatchEvent(new Event('input', { bubbles: true })); o.re = tx();
+            A.botSetDocs(null, null); o.pre = q('slots').value; if (old) S.settings.alloc = old; else delete S.settings.alloc; A.botSetDocs({ on: true, mode: 'auto', strats: [] }, { plan: { date: '2026-12-30', orders: [], done: '' }, log: [], eq: [] }); o.when = document.getElementById('botCard').textContent; return o; });
+          ok('모의 자동 주문: 작은 손실 한도는 경고, ‘내 투자금에 맞추기’로 칸·금액·한도가 채워지고 10시 개장일은 09:35로 표시', /도중에 멈춰/.test(lm.warn) && lm.v.join() === '12,true,true,8' && !/도중에 멈춰/.test(lm.ok) && lm.off && /도중에 멈춰/.test(lm.re) && lm.pre === '12' && /1\/4\(월\) 09:35\(10시 개장\)/.test(lm.when), lm);
           await page.evaluate(() => { SM.app.botWriteHook = null; SM.app.botSetDocs(null, null); });
         }
         await page.evaluate(() => { SM.app.ui.view = 'backtest'; SM.app.render(); });
