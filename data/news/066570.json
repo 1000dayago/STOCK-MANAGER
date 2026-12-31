@@ -1,9 +1,15 @@
 {
- "updatedAt": "2026-12-31T12:07:05.078Z",
+ "updatedAt": "2026-12-31T19:36:35.811Z",
  "query": "LG전자",
  "items": [
   {
-   "title": "[단독]LG전자 등 LG 4개 계열사, 입사지원자 개인정보 유출 가능성",
+   "title": "LG전자, CES서 AI 전장 솔루션 ‘온스파이어’ 공개",
+   "url": "https://n.news.naver.com/mnews/article/020/0003773878",
+   "press": "동아일보",
+   "date": "2027-01-01T00:31:00+09:00"
+  },
+  {
+   "title": "[단독]LG 4개 계열사, 입사지원자 개인정보 유출 가능성",
    "url": "https://n.news.naver.com/mnews/article/020/0003773852",
    "press": "동아일보",
    "date": "2026-12-31T20:53:00+09:00"
@@ -175,12 +181,6 @@
    "url": "https://n.news.naver.com/mnews/article/243/0000107724",
    "press": "이코노미스트",
    "date": "2026-12-30T09:01:00+09:00"
-  },
-  {
-   "title": "LG전자 베스트샵 현대 판교점, 1월 ‘새단장 GRAND OPEN’ 가전 행사 실...",
-   "url": "https://n.news.naver.com/mnews/article/241/0003548945",
-   "press": "일간스포츠",
-   "date": "2026-12-30T09:00:00+09:00"
   }
  ]
 }

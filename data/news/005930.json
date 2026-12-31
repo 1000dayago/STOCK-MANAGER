@@ -1,7 +1,31 @@
 {
- "updatedAt": "2026-12-31T12:06:29.132Z",
+ "updatedAt": "2026-12-31T19:35:59.144Z",
  "query": "삼성전자",
  "items": [
+  {
+   "title": "인간 대신 어디까지 할 수 있니? 한·중·미 휴머노이드, CES 격돌",
+   "url": "https://n.news.naver.com/mnews/article/005/0001894692",
+   "press": "국민일보",
+   "date": "2027-01-01T01:26:00+09:00"
+  },
+  {
+   "title": "발목잡힌 中공장 장비 반입, 속 타는 K반도체",
+   "url": "https://n.news.naver.com/mnews/article/020/0003773880",
+   "press": "동아일보",
+   "date": "2027-01-01T00:31:00+09:00"
+  },
+  {
+   "title": "\"주도주는 따로 있다\"…외국인 리턴 신호는 '금리·자사주'",
+   "url": "https://n.news.naver.com/mnews/article/003/0014418345",
+   "press": "뉴시스",
+   "date": "2027-01-01T00:00:00+09:00"
+  },
+  {
+   "title": "반도체 호황에 세수 급증…정부 지원금 안 받는 지자체 7곳",
+   "url": "https://n.news.naver.com/mnews/article/660/0000124900",
+   "press": "kbc광주방송",
+   "date": "2026-12-31T22:48:00+09:00"
+  },
   {
    "title": "새해 첫 주 증시, 이것만은 꼭 챙겨야…삼성전자 실적부터 CES까지 [증...",
    "url": "https://n.news.naver.com/mnews/article/016/0002744084",
@@ -157,30 +181,6 @@
    "url": "https://n.news.naver.com/mnews/article/469/0000974461",
    "press": "한국일보",
    "date": "2026-12-30T11:18:00+09:00"
-  },
-  {
-   "title": "美 '군사기업' 명단서 빠진 CXMT…삼성·SK 추격 빨라지나",
-   "url": "https://n.news.naver.com/mnews/article/277/0005862527",
-   "press": "아시아경제",
-   "date": "2026-12-30T11:18:00+09:00"
-  },
-  {
-   "title": "신한투자증권, 삼전·닉스 목표가 대폭 하향…'32만전자·190만닉스'",
-   "url": "https://n.news.naver.com/mnews/article/374/0000552068",
-   "press": "SBS Biz",
-   "date": "2026-12-30T11:16:00+09:00"
-  },
-  {
-   "title": "\"삼성전자 급락하자 6억어치 사더니\"...자사주 올해만 144억원어치 불...",
-   "url": "https://n.news.naver.com/mnews/article/014/0005626532",
-   "press": "파이낸셜뉴스",
-   "date": "2026-12-30T11:15:00+09:00"
-  },
-  {
-   "title": "노태문 144억·정기선 5978억…자사주 취득액 각각 1위",
-   "url": "https://n.news.naver.com/mnews/article/586/0000145332",
-   "press": "시사저널",
-   "date": "2026-12-30T11:15:00+09:00"
   }
  ]
 }
