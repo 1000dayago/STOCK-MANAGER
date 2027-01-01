@@ -1,7 +1,13 @@
 {
- "updatedAt": "2027-01-01T12:06:13.157Z",
+ "updatedAt": "2027-01-01T19:31:43.398Z",
  "query": "대한항공",
  "items": [
+  {
+   "title": "대한항공, 통합 후 첫 새해 고객맞이...오사카발 승객 환영",
+   "url": "https://n.news.naver.com/mnews/article/052/0002454984",
+   "press": "YTN",
+   "date": "2027-01-01T23:16:00+09:00"
+  },
   {
    "title": "대한항공, 정미년 첫 손님맞이",
    "url": "https://n.news.naver.com/mnews/article/009/0005785791",
@@ -13,6 +19,12 @@
    "url": "https://n.news.naver.com/mnews/article/469/0000974977",
    "press": "한국일보",
    "date": "2027-01-01T11:41:00+09:00"
+  },
+  {
+   "title": "LCC가 키운 일본 소도시 노선…대한항공 진입에 격전지로 [LCC 흔드는 ...",
+   "url": "https://n.news.naver.com/mnews/article/243/0000107804",
+   "press": "이코노미스트",
+   "date": "2027-01-01T07:00:00+09:00"
   },
   {
    "title": "[2027 주목할 인물] 조원태 한진그룹 회장, '하나된 대한항공' 새로운...",

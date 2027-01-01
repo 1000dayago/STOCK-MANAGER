@@ -1,7 +1,13 @@
 {
- "updatedAt": "2027-01-01T12:06:27.817Z",
+ "updatedAt": "2027-01-01T19:31:54.695Z",
  "query": "삼성전자",
  "items": [
+  {
+   "title": "개미들 삼전닉스만 쳐다볼 때 조용히 웃었다…'500% 폭등' 놀라운 성적",
+   "url": "https://n.news.naver.com/mnews/article/215/0001278208",
+   "press": "한국경제TV",
+   "date": "2027-01-01T23:00:00+09:00"
+  },
   {
    "title": "재산만 34조원 이재용도 “겨우 95위”…세계 100대 부자 중 한국인 유...",
    "url": "https://n.news.naver.com/mnews/article/011/0004698739",
@@ -175,12 +181,6 @@
    "url": "https://n.news.naver.com/mnews/article/092/0002451500",
    "press": "지디넷코리아",
    "date": "2026-12-31T11:36:00+09:00"
-  },
-  {
-   "title": "세계 최대 IT·가전 전시회 CES 개막…삼성전자 4분기 잠정실적도 주목...",
-   "url": "https://n.news.naver.com/mnews/article/374/0000552289",
-   "press": "SBS Biz",
-   "date": "2026-12-31T11:25:00+09:00"
   }
  ]
 }
