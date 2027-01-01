@@ -1,7 +1,19 @@
 {
- "updatedAt": "2026-12-31T19:36:00.664Z",
+ "updatedAt": "2027-01-01T03:22:14.003Z",
  "query": "셀트리온",
  "items": [
+  {
+   "title": "[미리보는 제약바이오]K바이오, 수출 넘어 현지 생산 시대",
+   "url": "https://n.news.naver.com/mnews/article/648/0000053940",
+   "press": "비즈워치",
+   "date": "2027-01-01T08:00:00+09:00"
+  },
+  {
+   "title": "K바이오, 새해 벽두 샌프란시스코행… JP모건서 ‘빅딜’ 타진",
+   "url": "https://n.news.naver.com/mnews/article/366/0001215221",
+   "press": "조선비즈",
+   "date": "2027-01-01T06:02:00+09:00"
+  },
   {
    "title": "셀트리온, '스테키마' 자동주사제형 국내 품목허가 획득",
    "url": "https://n.news.naver.com/mnews/article/008/0005462595",
@@ -13,6 +25,18 @@
    "url": "https://n.news.naver.com/mnews/article/123/0002397268",
    "press": "조세일보",
    "date": "2026-12-31T15:41:00+09:00"
+  },
+  {
+   "title": "셀트리온, '스테키마' 자동주사제 국내 품목허가 획득",
+   "url": "https://n.news.naver.com/mnews/article/119/0003172904",
+   "press": "데일리안",
+   "date": "2026-12-31T15:18:00+09:00"
+  },
+  {
+   "title": "피스톤 안 눌러도 된다…셀트리온 '스테키마' 자동주사 국내 허가",
+   "url": "https://n.news.naver.com/mnews/article/014/0005627274",
+   "press": "파이낸셜뉴스",
+   "date": "2026-12-31T14:50:00+09:00"
   },
   {
    "title": "개인 '삼전닉스' 사고 ‘셀트리온’ 팔고…외국인과 정반대 행보",
@@ -157,30 +181,6 @@
    "url": "https://n.news.naver.com/mnews/article/629/0000566378",
    "press": "더팩트",
    "date": "2026-12-30T09:14:00+09:00"
-  },
-  {
-   "title": "프레스티지바이오파마, 항암제 바이오시밀러 美 허가 신청",
-   "url": "https://n.news.naver.com/mnews/article/015/0005371275",
-   "press": "한국경제",
-   "date": "2026-12-30T09:12:00+09:00"
-  },
-  {
-   "title": "코스피 5200선 회복…연초 증시도 수급이 좌우할까 [어제장 오늘장]",
-   "url": "https://n.news.naver.com/mnews/article/374/0000552031",
-   "press": "SBS Biz",
-   "date": "2026-12-30T08:38:00+09:00"
-  },
-  {
-   "title": "[미리 보는 2027]기술수출 넘어 '돈 버는 K-바이오'",
-   "url": "https://n.news.naver.com/mnews/article/648/0000053876",
-   "press": "비즈워치",
-   "date": "2026-12-30T07:10:00+09:00"
-  },
-  {
-   "title": "셀트리온, 자가면역 신약 美·韓 임상 신청",
-   "url": "https://n.news.naver.com/mnews/article/015/0005371129",
-   "press": "한국경제",
-   "date": "2026-12-29T18:26:00+09:00"
   }
  ]
 }
